@@ -6,7 +6,6 @@ import {
   depasseEncadrement,
   energieMensuelle,
   loyerMaxRevenus,
-  partage,
   plafondHonoraires,
   score,
   scorePrix,
@@ -149,11 +148,8 @@ describe('calculs', () => {
     expect(complet.total!).toBeGreaterThan(sansAvis.total!)
   })
 
-  it('répartit le budget', () => {
+  it('applique la règle du tiers', () => {
     expect(loyerMaxRevenus([2000, 1600])).toBe(1200)
-    expect(partage(900, [2000, 1000], 'egal')).toEqual([450, 450])
-    expect(partage(900, [2000, 1000], 'revenus')).toEqual([600, 300])
-    expect(partage(900, [2000, null], 'revenus')).toEqual([450, 450])
   })
 
   it('calcule le coût d’entrée', () => {

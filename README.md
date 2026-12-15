@@ -19,8 +19,8 @@ les données.
 - **Alertes** : critères éliminatoires (meublé, pas de chambre séparée, pas
   de parking, hors budget, DPE G), encadrement des loyers à Lille, plafond
   des honoraires d'agence, dépôt de garantie illégal.
-- **Comparer** côte à côte, **Budget** (règle du tiers, partage 50/50 ou au
-  prorata, coût d'entrée), **Dossier** locataire, rétroplanning du
+- **Comparer** côte à côte, **Budget** (règle du tiers, coût réel par mois,
+  coût d'entrée), **Dossier** locataire, rétroplanning du
   déménagement et lettre de présentation.
 
 ## Qui voit quoi

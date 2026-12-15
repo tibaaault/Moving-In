@@ -265,20 +265,6 @@ export function loyerMaxRevenus(revenus: number[]): number | null {
   return total > 0 ? Math.floor(total / 3) : null
 }
 
-/** Part de chacun : à parts égales ou au prorata des revenus. */
-export function partage(
-  montant: number,
-  revenus: (number | null)[],
-  mode: 'egal' | 'revenus',
-): number[] {
-  const n = revenus.length
-  if (!n) return []
-  const total = revenus.reduce<number>((s, r) => s + (r ?? 0), 0)
-  if (mode === 'egal' || total <= 0 || revenus.some((r) => !r))
-    return revenus.map(() => Math.round(montant / n))
-  return revenus.map((r) => Math.round((montant * (r ?? 0)) / total))
-}
-
 export interface CoutEntree {
   depot: number
   agence: number

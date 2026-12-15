@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Card } from '../../ui/components'
-import { coutEntree, coutMensuel, estElimine, loyerCC, loyerMaxRevenus, partage } from '../calcul'
+import { coutEntree, coutMensuel, estElimine, loyerCC, loyerMaxRevenus } from '../calcul'
 import { majMembre, majReglages } from '../db'
 import { BUDGET_IDEAL, BUDGET_MAX, STATUTS_ACTIFS } from '../regles'
-import type { Reglages, Repartition } from '../types'
+import type { Reglages } from '../types'
 import type { Ctx } from './contexte'
-import { ChampNombre, Choix, euros, Titre } from './kit'
+import { ChampNombre, euros, Titre } from './kit'
 
 export function Budget({ ctx }: { ctx: Ctx }) {
   const { foyer, membres, annonces } = ctx.donnees
@@ -37,7 +37,6 @@ export function Budget({ ctx }: { ctx: Ctx }) {
   const revenus = membres.map((m) => (m.user_id === ctx.user.id ? revenu : m.revenu))
   const tousRenseignes = revenus.every((x) => x != null && x > 0)
   const maxRevenus = tousRenseignes ? loyerMaxRevenus(revenus as number[]) : null
-  const mode: Repartition = r.repartition ?? 'egal'
   const ideal = r.budgetIdeal ?? BUDGET_IDEAL
   const max = r.budgetMax ?? BUDGET_MAX
   const actives = annonces.filter((a) => STATUTS_ACTIFS.includes(a.statut) && !estElimine(a, r) && loyerCC(a) != null)
@@ -87,20 +86,8 @@ export function Budget({ ctx }: { ctx: Ctx }) {
         )}
       </Card>
 
-      <Titre>Qui paie quoi</Titre>
-      <Choix
-        label="Répartition du loyer"
-        options={[
-          { id: 'egal', label: 'Moitié-moitié' },
-          { id: 'revenus', label: 'Au prorata des revenus' },
-        ]}
-        valeur={mode}
-        onChange={(v) => void sauverReglages({ repartition: v ?? 'egal' })}
-      />
-      {mode === 'revenus' && !tousRenseignes && (
-        <p className="mt-2 text-xs text-muted">Il faut les deux revenus pour un partage au prorata ; en attendant, c’est moitié-moitié.</p>
-      )}
-      <div className="mt-2">
+      <Titre>Déménagement</Titre>
+      <div>
         <ChampNombre
           label="Coût du déménagement (camion, cartons…)"
           suffixe="€"
@@ -118,22 +105,17 @@ export function Budget({ ctx }: { ctx: Ctx }) {
           <div className="space-y-3">
             {actives.map((a) => {
               const mensuel = coutMensuel(a)!
-              const parts = partage(mensuel, revenus, mode)
               const entree = coutEntree(a, r.demenagement ?? 300)
-              const partsEntree = partage(entree.total, revenus, mode)
               return (
                 <Card key={a.id} className="!p-4">
                   <div className="font-semibold">{a.titre || 'Sans titre'}</div>
-                  <div className="mt-2 grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1 text-sm">
-                    <span className="text-muted" />
-                    <span className="text-right text-muted">par mois</span>
-                    <span className="text-right text-muted">à l’entrée</span>
-                    <span>Total</span>
-                    <span className="text-right font-semibold tabular-nums">{euros(mensuel)}</span>
-                    <span className="text-right font-semibold tabular-nums">{euros(entree.total)}</span>
-                    {membres.map((m, i) => (
-                      <FragmentLigne key={m.user_id} prenom={m.prenom} mois={parts[i]} entree={partsEntree[i]} />
-                    ))}
+                  <div className="mt-2 flex justify-between text-sm">
+                    <span className="text-muted">Par mois</span>
+                    <span className="font-semibold tabular-nums">{euros(mensuel)}</span>
+                  </div>
+                  <div className="mt-1 flex justify-between text-sm">
+                    <span className="text-muted">À l’entrée</span>
+                    <span className="font-semibold tabular-nums">{euros(entree.total)}</span>
                   </div>
                 </Card>
               )
@@ -158,15 +140,5 @@ export function Budget({ ctx }: { ctx: Ctx }) {
         </a>
       </Card>
     </div>
-  )
-}
-
-function FragmentLigne({ prenom, mois, entree }: { prenom: string; mois: number; entree: number }) {
-  return (
-    <>
-      <span className="text-muted">{prenom}</span>
-      <span className="text-right tabular-nums">{euros(mois)}</span>
-      <span className="text-right tabular-nums">{euros(entree)}</span>
-    </>
   )
 }

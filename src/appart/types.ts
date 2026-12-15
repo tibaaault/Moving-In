@@ -16,8 +16,6 @@ export interface Membre {
   dossier: Record<string, boolean>
 }
 
-export type Repartition = 'egal' | 'revenus'
-
 export interface Poids {
   prix: number
   trajet: number
@@ -31,7 +29,6 @@ export interface Reglages {
   /** Loyer charges comprises à ne pas dépasser. */
   budgetMax?: number
   poids?: Partial<Poids>
-  repartition?: Repartition
   /** Tâches du déménagement cochées. */
   taches?: Record<string, boolean>
   /** Estimation du coût du déménagement lui-même. */
