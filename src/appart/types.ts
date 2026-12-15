@@ -1,0 +1,105 @@
+// Types de l'outil de recherche d'appartement.
+// Ils décrivent les lignes des tables appart_* (voir supabase/appart.sql).
+
+export interface Lieu {
+  label: string
+  lat: number
+  lon: number
+}
+
+export interface Membre {
+  foyer_id: string
+  user_id: string
+  prenom: string
+  travail: Lieu | null
+  revenu: number | null
+  dossier: Record<string, boolean>
+}
+
+export type Repartition = 'egal' | 'revenus'
+
+export interface Poids {
+  prix: number
+  trajet: number
+  avis: number
+  atouts: number
+}
+
+export interface Reglages {
+  /** Loyer charges comprises visé. */
+  budgetIdeal?: number
+  /** Loyer charges comprises à ne pas dépasser. */
+  budgetMax?: number
+  poids?: Partial<Poids>
+  repartition?: Repartition
+  /** Tâches du déménagement cochées. */
+  taches?: Record<string, boolean>
+  /** Estimation du coût du déménagement lui-même. */
+  demenagement?: number
+}
+
+export interface Foyer {
+  id: string
+  nom: string
+  code: string
+  reglages: Reglages
+}
+
+export type Parking = 'aucun' | 'exterieur' | 'souterrain' | 'box'
+export type Stationnement = 'facile' | 'moyen' | 'difficile'
+export type Statut =
+  | 'a_contacter'
+  | 'visite_prevue'
+  | 'visite'
+  | 'dossier_envoye'
+  | 'accepte'
+  | 'refuse'
+  | 'abandonne'
+
+export interface Annonce {
+  id: string
+  foyer_id: string
+  titre: string
+  url: string | null
+  adresse: string | null
+  ville: string | null
+  lat: number | null
+  lon: number | null
+  loyer_hc: number | null
+  charges: number | null
+  surface: number | null
+  pieces: number | null
+  meuble: boolean | null
+  parking: Parking | null
+  stationnement: Stationnement | null
+  balcon: boolean | null
+  etage: string | null
+  dpe: string | null
+  chauffage: string | null
+  frais_agence: number | null
+  depot: number | null
+  loyer_ref_majore: number | null
+  disponible_le: string | null
+  statut: Statut
+  visite_le: string | null
+  contact: string | null
+  notes: string | null
+  checklist: Record<string, boolean | string>
+  texte_source: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Ce que l'on saisit : tout sauf ce que la base remplit elle-même. */
+export type AnnonceSaisie = Partial<
+  Omit<Annonce, 'id' | 'foyer_id' | 'created_by' | 'created_at' | 'updated_at'>
+>
+
+export interface Avis {
+  annonce_id: string
+  user_id: string
+  foyer_id: string
+  notes: Record<string, number>
+  commentaire: string | null
+}

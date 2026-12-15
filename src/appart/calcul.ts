@@ -1,0 +1,301 @@
+// Calculs : coût réel, trajets, alertes et score d'une annonce.
+// Fonctions pures, sans réseau ni base : elles sont testées à part.
+
+import {
+  BUDGET_IDEAL,
+  BUDGET_MAX,
+  POIDS_DEFAUT,
+  VILLES_ENCADREES,
+  VILLES_ZONE_TENDUE,
+} from './regles'
+import type { Annonce, Avis, Lieu, Membre, Poids, Reglages } from './types'
+
+/** « Villeneuve d'Ascq » → « villeneuve-d-ascq », pour comparer des noms de ville. */
+export function slugVille(ville: string | null | undefined): string {
+  return (ville ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/œ/gi, 'oe')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+export function loyerCC(a: Pick<Annonce, 'loyer_hc' | 'charges'>): number | null {
+  if (a.loyer_hc == null) return null
+  return a.loyer_hc + (a.charges ?? 0)
+}
+
+/**
+ * Consommation typique par classe DPE, en kWh/m²/an (milieu de chaque classe,
+ * bornée pour A et G). Au prix moyen de 0,20 €/kWh, on obtient un ordre de
+ * grandeur de la facture : c'est l'écart entre deux appartements qui compte,
+ * pas le montant exact.
+ */
+const KWH_PAR_M2: Record<string, number> = {
+  A: 50, B: 90, C: 145, D: 215, E: 290, F: 380, G: 460,
+}
+export const PRIX_KWH = 0.2
+
+export function energieMensuelle(
+  a: Pick<Annonce, 'dpe' | 'surface'>,
+): number | null {
+  if (!a.dpe || !a.surface || !(a.dpe in KWH_PAR_M2)) return null
+  return Math.round((KWH_PAR_M2[a.dpe] * a.surface * PRIX_KWH) / 12)
+}
+
+export const ASSURANCE_MENSUELLE = 15
+
+/** Loyer + charges + énergie estimée + assurance : ce qui sort vraiment chaque mois. */
+export function coutMensuel(a: Annonce): number | null {
+  const cc = loyerCC(a)
+  if (cc == null) return null
+  return cc + (energieMensuelle(a) ?? 0) + ASSURANCE_MENSUELLE
+}
+
+// --- Trajets ----------------------------------------------------------------
+
+export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const R = 6371
+  const rad = Math.PI / 180
+  const dLat = (b.lat - a.lat) * rad
+  const dLon = (b.lon - a.lon) * rad
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}
+
+export interface Trajet {
+  km: number
+  voiture: number
+  velo: number
+}
+
+/**
+ * Estimation à vol d'oiseau, corrigée d'un facteur 1,35 pour le détour des
+ * routes. Voiture à 30 km/h de moyenne en agglomération, plus 4 minutes pour
+ * sortir et se garer ; vélo à 15 km/h. Le lien « itinéraire » donne le vrai temps.
+ */
+export function trajet(depuis: { lat: number; lon: number }, vers: Lieu): Trajet {
+  const km = distanceKm(depuis, vers) * 1.35
+  return {
+    km: Math.round(km * 10) / 10,
+    voiture: Math.round(4 + (km / 30) * 60),
+    velo: Math.round((km / 15) * 60),
+  }
+}
+
+export function lienItineraire(depuis: string, vers: Lieu): string {
+  const p = new URLSearchParams({
+    api: '1',
+    origin: depuis,
+    destination: `${vers.lat},${vers.lon}`,
+    travelmode: 'driving',
+  })
+  return `https://www.google.com/maps/dir/?${p}`
+}
+
+// --- Règles et alertes ------------------------------------------------------
+
+export function estEncadree(ville: string | null): boolean {
+  return VILLES_ENCADREES.includes(slugVille(ville))
+}
+
+/** Loyer hors charges au m² au-dessus du loyer de référence majoré affiché. */
+export function depasseEncadrement(a: Annonce): number | null {
+  if (!estEncadree(a.ville) || !a.loyer_ref_majore || !a.loyer_hc || !a.surface) return null
+  const max = a.loyer_ref_majore * a.surface
+  return a.loyer_hc > max + 1 ? Math.round(a.loyer_hc - max) : null
+}
+
+/** Plafond légal des honoraires d'agence à la charge du locataire. */
+export function plafondHonoraires(a: Pick<Annonce, 'surface' | 'ville'>): number | null {
+  if (!a.surface) return null
+  const tendue = VILLES_ZONE_TENDUE.includes(slugVille(a.ville))
+  return Math.round(a.surface * ((tendue ? 10 : 8) + 3))
+}
+
+export interface Alerte {
+  niveau: 'bloquant' | 'attention' | 'info'
+  texte: string
+}
+
+export function alertes(a: Annonce, reglages: Reglages = {}): Alerte[] {
+  const out: Alerte[] = []
+  const max = reglages.budgetMax ?? BUDGET_MAX
+  const cc = loyerCC(a)
+
+  if (a.meuble === true) out.push({ niveau: 'bloquant', texte: 'Meublé' })
+  if (a.pieces != null && a.pieces < 2)
+    out.push({ niveau: 'bloquant', texte: 'Pas de chambre séparée' })
+  if (a.parking === 'aucun')
+    out.push({ niveau: 'bloquant', texte: 'Pas de place de parking' })
+  if (a.dpe === 'G')
+    out.push({ niveau: 'bloquant', texte: 'DPE G : interdit à la location depuis 2025' })
+  if (cc != null && cc > max)
+    out.push({ niveau: 'bloquant', texte: `${Math.round(cc - max)} € au-dessus du budget` })
+
+  const exces = depasseEncadrement(a)
+  if (exces)
+    out.push({
+      niveau: 'attention',
+      texte: `Loyer ${exces} € au-dessus du plafond légal (encadrement des loyers)`,
+    })
+  const plafond = plafondHonoraires(a)
+  if (plafond != null && a.frais_agence != null && a.frais_agence > plafond + 1)
+    out.push({
+      niveau: 'attention',
+      texte: `Frais d'agence au-dessus du plafond légal estimé (${plafond} €)`,
+    })
+  if (a.loyer_hc != null && a.depot != null && a.meuble !== true && a.depot > a.loyer_hc + 1)
+    out.push({
+      niveau: 'attention',
+      texte: 'Dépôt de garantie supérieur à un mois de loyer hors charges (illégal en non meublé)',
+    })
+  if (a.dpe === 'F')
+    out.push({ niveau: 'attention', texte: 'DPE F : passoire thermique, factures élevées' })
+  if (a.stationnement === 'difficile')
+    out.push({ niveau: 'attention', texte: 'Stationnement difficile dans la rue' })
+  if (a.parking == null)
+    out.push({ niveau: 'info', texte: 'Parking à vérifier' })
+  if (a.meuble == null) out.push({ niveau: 'info', texte: 'Meublé ou non ? À vérifier' })
+  if (estEncadree(a.ville) && !a.loyer_ref_majore)
+    out.push({ niveau: 'info', texte: 'Loyer de référence majoré absent de l’annonce' })
+  return out
+}
+
+export function estElimine(a: Annonce, reglages: Reglages = {}): boolean {
+  return alertes(a, reglages).some((x) => x.niveau === 'bloquant')
+}
+
+// --- Score -----------------------------------------------------------------
+
+function borne(x: number): number {
+  return Math.max(0, Math.min(100, x))
+}
+
+/** 100 au budget idéal ou en dessous, 0 à 50 € au-delà du maximum. */
+export function scorePrix(cc: number | null, reglages: Reglages = {}): number | null {
+  if (cc == null) return null
+  const ideal = reglages.budgetIdeal ?? BUDGET_IDEAL
+  const zero = (reglages.budgetMax ?? BUDGET_MAX) + 50
+  if (cc <= ideal) return 100
+  return Math.round(borne(100 - ((cc - ideal) / (zero - ideal)) * 100))
+}
+
+/** 100 à 15 minutes de voiture ou moins, 0 à 45 minutes. */
+export function scoreTrajet(minutes: number[]): number | null {
+  if (!minutes.length) return null
+  const moy = minutes.reduce((s, m) => s + m, 0) / minutes.length
+  return Math.round(borne(100 - ((moy - 15) / 30) * 100))
+}
+
+/** Moyenne de toutes les notes de 1 à 5, ramenée sur 100. */
+export function scoreAvis(avis: Avis[]): number | null {
+  const notes = avis.flatMap((a) => Object.values(a.notes).filter((n) => n >= 1 && n <= 5))
+  if (!notes.length) return null
+  const moy = notes.reduce((s, n) => s + n, 0) / notes.length
+  return Math.round(((moy - 1) / 4) * 100)
+}
+
+/** Balcon, parking fermé, rue où l'on se gare, bon DPE. */
+export function scoreAtouts(a: Annonce): number {
+  let s = 0
+  if (a.balcon) s += 35
+  if (a.parking === 'box' || a.parking === 'souterrain') s += 35
+  else if (a.parking === 'exterieur') s += 20
+  if (a.stationnement === 'facile') s += 20
+  else if (a.stationnement === 'moyen') s += 10
+  if (a.dpe && 'ABC'.includes(a.dpe)) s += 10
+  return borne(s)
+}
+
+export interface Score {
+  total: number | null
+  prix: number | null
+  trajet: number | null
+  avis: number | null
+  atouts: number
+}
+
+export function trajetsMembres(a: Annonce, membres: Membre[]): { membre: Membre; trajet: Trajet }[] {
+  if (a.lat == null || a.lon == null) return []
+  const depuis = { lat: a.lat, lon: a.lon }
+  return membres
+    .filter((m) => m.travail)
+    .map((m) => ({ membre: m, trajet: trajet(depuis, m.travail!) }))
+}
+
+/**
+ * Score sur 100. Une composante inconnue (pas encore visité, adresse non
+ * localisée) est ignorée et son poids réparti sur les autres, plutôt que de
+ * compter pour zéro.
+ */
+export function score(
+  a: Annonce,
+  avis: Avis[],
+  membres: Membre[],
+  reglages: Reglages = {},
+): Score {
+  const poids: Poids = { ...POIDS_DEFAUT, ...reglages.poids }
+  const parts = {
+    prix: scorePrix(loyerCC(a), reglages),
+    trajet: scoreTrajet(trajetsMembres(a, membres).map((t) => t.trajet.voiture)),
+    avis: scoreAvis(avis),
+    atouts: scoreAtouts(a),
+  }
+  let somme = 0
+  let total = 0
+  for (const k of Object.keys(parts) as (keyof typeof parts)[]) {
+    const v = parts[k]
+    if (v == null || !poids[k]) continue
+    somme += v * poids[k]
+    total += poids[k]
+  }
+  // Sans prix, un score n'aurait pas de sens : seuls les atouts compteraient.
+  return { ...parts, total: total && parts.prix != null ? Math.round(somme / total) : null }
+}
+
+// --- Budget ----------------------------------------------------------------
+
+/** Règle courante des agences : le loyer ne dépasse pas le tiers des revenus. */
+export function loyerMaxRevenus(revenus: number[]): number | null {
+  const total = revenus.reduce((s, r) => s + r, 0)
+  return total > 0 ? Math.floor(total / 3) : null
+}
+
+/** Part de chacun : à parts égales ou au prorata des revenus. */
+export function partage(
+  montant: number,
+  revenus: (number | null)[],
+  mode: 'egal' | 'revenus',
+): number[] {
+  const n = revenus.length
+  if (!n) return []
+  const total = revenus.reduce<number>((s, r) => s + (r ?? 0), 0)
+  if (mode === 'egal' || total <= 0 || revenus.some((r) => !r))
+    return revenus.map(() => Math.round(montant / n))
+  return revenus.map((r) => Math.round((montant * (r ?? 0)) / total))
+}
+
+export interface CoutEntree {
+  depot: number
+  agence: number
+  premierLoyer: number
+  demenagement: number
+  total: number
+}
+
+export function coutEntree(a: Annonce, demenagement = 300): CoutEntree {
+  const depot = a.depot ?? a.loyer_hc ?? 0
+  const agence = a.frais_agence ?? 0
+  const premierLoyer = loyerCC(a) ?? 0
+  return {
+    depot,
+    agence,
+    premierLoyer,
+    demenagement,
+    total: depot + agence + premierLoyer + demenagement,
+  }
+}

@@ -1,0 +1,128 @@
+@import 'tailwindcss';
+
+/* Palette sobre : peu de couleurs, un seul accent, un contraste confortable
+   en plein soleil comme le soir.
+
+   Le thème clair est la référence. Le sombre s'applique quand le système le
+   demande, ou quand on le force dans les réglages (voir theme.ts) ; à
+   l'inverse, `data-theme="light"` garde le clair sur un téléphone réglé en
+   sombre. Les couleurs sombres redéfinissent les variables plutôt que de
+   passer par un second @theme : Tailwind remonte un @theme hors de sa requête
+   média, et le sombre s'appliquait alors partout, tout le temps. */
+@theme {
+  --color-paper: #faf9f7;
+  --color-ink: #16181a;
+  --color-muted: #5f6672;
+  --color-line: #e4e1dc;
+  --color-surface: #ffffff;
+  --color-accent: #2f6f4e;
+  --color-accent-soft: #e6f0ea;
+  --color-wrong: #a4342b;
+  --color-wrong-soft: #fbeae8;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: ui-serif, Georgia, 'Times New Roman', serif;
+}
+
+:root {
+  color-scheme: light;
+  /* Une teinte par unité du parcours : on se repère à la couleur avant de
+     lire le titre. */
+  --hue-0: #2f6f4e; --hue-0-soft: #e6f0ea;
+  --hue-1: #2b5f8f; --hue-1-soft: #e4edf6;
+  --hue-2: #6b4a9c; --hue-2-soft: #ece6f5;
+  --hue-3: #a8571c; --hue-3-soft: #f6eadf;
+  --hue-4: #a13a5c; --hue-4-soft: #f6e4ea;
+  --hue-5: #1f7178; --hue-5-soft: #e0f0f1;
+}
+
+/* Les deux blocs qui suivent portent les mêmes valeurs : l'un pour le sombre
+   demandé par le système, l'autre pour le sombre forcé. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-paper: #131416;
+    --color-ink: #e9e7e4;
+    --color-muted: #9aa0a6;
+    --color-line: #2a2d31;
+    --color-surface: #1b1d20;
+    --color-accent: #7fb894;
+    --color-accent-soft: #1e2b24;
+    --color-wrong: #e0837a;
+    --color-wrong-soft: #2c1e1d;
+    --hue-0: #7fb894; --hue-0-soft: #1e2b24;
+    --hue-1: #86b3df; --hue-1-soft: #1c2733;
+    --hue-2: #b9a0e0; --hue-2-soft: #272135;
+    --hue-3: #e0a878; --hue-3-soft: #31261c;
+    --hue-4: #e39ab4; --hue-4-soft: #321f27;
+    --hue-5: #7cc4c9; --hue-5-soft: #1a2c2e;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #131416;
+  --color-ink: #e9e7e4;
+  --color-muted: #9aa0a6;
+  --color-line: #2a2d31;
+  --color-surface: #1b1d20;
+  --color-accent: #7fb894;
+  --color-accent-soft: #1e2b24;
+  --color-wrong: #e0837a;
+  --color-wrong-soft: #2c1e1d;
+  --hue-0: #7fb894; --hue-0-soft: #1e2b24;
+  --hue-1: #86b3df; --hue-1-soft: #1c2733;
+  --hue-2: #b9a0e0; --hue-2-soft: #272135;
+  --hue-3: #e0a878; --hue-3-soft: #31261c;
+  --hue-4: #e39ab4; --hue-4-soft: #321f27;
+  --hue-5: #7cc4c9; --hue-5-soft: #1a2c2e;
+}
+
+html {
+  /* Évite le zoom automatique de Safari iOS au focus d'un champ. */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  /* Zone sûre sous l'encoche et la barre d'accueil des iPhone. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overscroll-behavior-y: none;
+}
+
+/* Supprime le surlignage bleu au tap sur mobile. */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.hue-0 { --hue: var(--hue-0); --hue-soft: var(--hue-0-soft); }
+.hue-1 { --hue: var(--hue-1); --hue-soft: var(--hue-1-soft); }
+.hue-2 { --hue: var(--hue-2); --hue-soft: var(--hue-2-soft); }
+.hue-3 { --hue: var(--hue-3); --hue-soft: var(--hue-3-soft); }
+.hue-4 { --hue: var(--hue-4); --hue-soft: var(--hue-4-soft); }
+.hue-5 { --hue: var(--hue-5); --hue-soft: var(--hue-5-soft); }
+
+/* Fin de leçon : le pictogramme surgit, le reste monte en place. */
+@keyframes pop {
+  0% { transform: scale(0.3) rotate(-12deg); opacity: 0; }
+  60% { transform: scale(1.25) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes rise {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.pop { animation: pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; transform-origin: left bottom; }
+.rise { animation: rise 0.45s ease-out both; }

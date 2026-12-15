@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest'
+import { lireAnnonce } from '../parse'
+import {
+  alertes,
+  coutEntree,
+  depasseEncadrement,
+  energieMensuelle,
+  loyerMaxRevenus,
+  partage,
+  plafondHonoraires,
+  score,
+  scorePrix,
+  scoreTrajet,
+  slugVille,
+  trajet,
+} from '../calcul'
+import type { Annonce, Avis, Membre } from '../types'
+
+function annonce(p: Partial<Annonce> = {}): Annonce {
+  return {
+    id: 'a', foyer_id: 'f', titre: '', url: null, adresse: null, ville: 'Lille',
+    lat: null, lon: null, loyer_hc: 750, charges: 50, surface: 45, pieces: 2,
+    meuble: false, parking: 'souterrain', stationnement: null, balcon: null,
+    etage: null, dpe: 'D', chauffage: null, frais_agence: null, depot: null,
+    loyer_ref_majore: null, disponible_le: null, statut: 'a_contacter',
+    visite_le: null, contact: null, notes: null, checklist: {}, texte_source: null,
+    created_by: null, created_at: '', updated_at: '',
+    ...p,
+  }
+}
+
+describe('lecture d’une annonce collée', () => {
+  it('extrait les champs principaux d’une annonce type', () => {
+    const a = lireAnnonce(`Appartement 2 pièces 46 m²
+Lille 59800 — Vieux-Lille
+Loyer 890 € charges comprises dont 60 € de provisions sur charges
+Non meublé, 3e étage avec balcon. Place de parking en sous-sol.
+Chauffage individuel gaz. DPE : D
+Dépôt de garantie : 830 €
+Honoraires à la charge du locataire : 552 €
+Loyer de référence majoré : 19,90 €/m²
+https://www.leboncoin.fr/ad/locations/123456789`)
+    expect(a.surface).toBe(46)
+    expect(a.pieces).toBe(2)
+    expect(a.charges).toBe(60)
+    expect(a.loyer_hc).toBe(830)
+    expect(a.meuble).toBe(false)
+    expect(a.balcon).toBe(true)
+    expect(a.parking).toBe('souterrain')
+    expect(a.etage).toBe('3e')
+    expect(a.dpe).toBe('D')
+    expect(a.depot).toBe(830)
+    expect(a.frais_agence).toBe(552)
+    expect(a.loyer_ref_majore).toBeCloseTo(19.9)
+    expect(a.chauffage).toBe('gaz')
+    expect(a.url).toBe('https://www.leboncoin.fr/ad/locations/123456789')
+    expect(a.titre).toContain('T2')
+  })
+
+  it('comprend un loyer hors charges, le format T3 et les espaces insécables', () => {
+    const a = lireAnnonce('Location T3 62m2 Baisieux. Loyer HC : 1 050 € + 80 € de charges. Garage. Classe énergétique C')
+    expect(a.pieces).toBe(3)
+    expect(a.surface).toBe(62)
+    expect(a.loyer_hc).toBe(1050)
+    expect(a.charges).toBe(80)
+    expect(a.parking).toBe('box')
+    expect(a.dpe).toBe('C')
+    expect(a.ville).toBe('Baisieux')
+  })
+
+  it('reconnaît une ville par son code postal', () => {
+    expect(lireAnnonce('Maison 59830 Cysoing, 3 pièces').ville).toBe('Cysoing')
+  })
+
+  it('ne confond pas le loyer de référence au m² avec la surface', () => {
+    const a = lireAnnonce('Loyer de référence majoré : 18,50 €/m². Surface 40 m²')
+    expect(a.surface).toBe(40)
+  })
+
+  it('repère un meublé et l’absence de parking', () => {
+    const a = lireAnnonce('Studio meublé, pas de parking, 650 €/mois')
+    expect(a.meuble).toBe(true)
+    expect(a.parking).toBe('aucun')
+    expect(a.pieces).toBe(1)
+    expect(a.loyer_hc).toBe(650)
+  })
+})
+
+describe('calculs', () => {
+  it('normalise les noms de ville', () => {
+    expect(slugVille("Villeneuve d'Ascq")).toBe('villeneuve-d-ascq')
+    expect(slugVille('Marcq-en-Barœul')).toBe('marcq-en-baroeul')
+  })
+
+  it('estime l’énergie selon le DPE', () => {
+    expect(energieMensuelle({ dpe: 'D', surface: 45 })).toBe(161)
+    expect(energieMensuelle({ dpe: null, surface: 45 })).toBeNull()
+  })
+
+  it('signale les critères éliminatoires', () => {
+    const textes = alertes(annonce({ meuble: true, pieces: 1, parking: 'aucun', loyer_hc: 900 }))
+      .filter((x) => x.niveau === 'bloquant')
+      .map((x) => x.texte)
+    expect(textes).toEqual([
+      'Meublé',
+      'Pas de chambre séparée',
+      'Pas de place de parking',
+      '50 € au-dessus du budget',
+    ])
+  })
+
+  it('détecte un dépassement de l’encadrement des loyers à Lille seulement', () => {
+    expect(depasseEncadrement(annonce({ loyer_ref_majore: 15, surface: 45, loyer_hc: 750 }))).toBe(75)
+    expect(depasseEncadrement(annonce({ loyer_ref_majore: 17, surface: 45, loyer_hc: 750 }))).toBeNull()
+    expect(depasseEncadrement(annonce({ ville: 'Cysoing', loyer_ref_majore: 15 }))).toBeNull()
+  })
+
+  it('plafonne les honoraires selon la zone', () => {
+    expect(plafondHonoraires({ surface: 40, ville: 'Lille' })).toBe(520)
+    expect(plafondHonoraires({ surface: 40, ville: 'Cysoing' })).toBe(440)
+  })
+
+  it('note le prix et le trajet', () => {
+    expect(scorePrix(780)).toBe(100)
+    expect(scorePrix(950)).toBe(0)
+    expect(scorePrix(875)).toBe(50)
+    expect(scoreTrajet([15])).toBe(100)
+    expect(scoreTrajet([45])).toBe(0)
+  })
+
+  it('estime un trajet plausible entre Lille et Villeneuve-d’Ascq', () => {
+    const t = trajet({ lat: 50.6405, lon: 3.0635 }, { label: 'VdA', lat: 50.6405, lon: 3.1430 })
+    expect(t.km).toBeGreaterThan(6)
+    expect(t.km).toBeLessThan(9)
+    expect(t.voiture).toBeGreaterThan(14)
+    expect(t.voiture).toBeLessThan(22)
+  })
+
+  it('ignore une composante inconnue au lieu de la compter pour zéro', () => {
+    const sansAvis = score(annonce(), [], [])
+    expect(sansAvis.avis).toBeNull()
+    expect(sansAvis.trajet).toBeNull()
+    expect(sansAvis.total).not.toBeNull()
+    const avis: Avis[] = [{ annonce_id: 'a', user_id: 'u', foyer_id: 'f', notes: { coeur: 5, calme: 5 }, commentaire: null }]
+    const m: Membre[] = [{ foyer_id: 'f', user_id: 'u', prenom: 'Lou', travail: { label: 'x', lat: 50.64, lon: 3.07 }, revenu: null, dossier: {} }]
+    const complet = score(annonce({ lat: 50.64, lon: 3.06 }), avis, m)
+    expect(complet.avis).toBe(100)
+    expect(complet.trajet).toBe(100)
+    expect(complet.total!).toBeGreaterThan(sansAvis.total!)
+  })
+
+  it('répartit le budget', () => {
+    expect(loyerMaxRevenus([2000, 1600])).toBe(1200)
+    expect(partage(900, [2000, 1000], 'egal')).toEqual([450, 450])
+    expect(partage(900, [2000, 1000], 'revenus')).toEqual([600, 300])
+    expect(partage(900, [2000, null], 'revenus')).toEqual([450, 450])
+  })
+
+  it('calcule le coût d’entrée', () => {
+    expect(coutEntree(annonce({ frais_agence: 500 }), 300)).toEqual({
+      depot: 750, agence: 500, premierLoyer: 800, demenagement: 300, total: 2350,
+    })
+  })
+})
