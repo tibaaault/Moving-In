@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import { estEncadree } from '../calcul'
+import { doublon } from '../conseils'
 import { creerAnnonce, geocoder, majAnnonce } from '../db'
 import { lireAnnonce, titreAuto } from '../parse'
 import { DPE, PARKINGS, STATIONNEMENTS } from '../regles'
@@ -25,6 +26,7 @@ export function Fiche({
   const [erreur, setErreur] = useState<string | null>(null)
 
   const maj = (patch: AnnonceSaisie) => setF((x) => ({ ...x, ...patch }))
+  const deja = doublon({ ...f, titre: f.titre?.trim() || titreAuto(f) }, ctx.donnees.annonces, annonce?.id)
 
   function lire() {
     const extrait = lireAnnonce(texte)
@@ -150,6 +152,11 @@ export function Fiche({
 
       <Zone label="Notes" valeur={f.notes ?? ''} onChange={(v) => maj({ notes: v || null })} lignes={3} />
 
+      {deja && (
+        <p className="rounded-xl bg-wrong-soft p-3 text-sm text-wrong">
+          Cette annonce ressemble à « {deja.titre || 'Sans titre'} », déjà enregistrée. Vérifiez avant de l’ajouter une seconde fois.
+        </p>
+      )}
       {erreur && <p className="text-sm text-wrong">{erreur}</p>}
       <div className="flex gap-3 pt-2">
         <Button variant="ghost" className="flex-1" onClick={() => onFini(annonce ?? null)} disabled={busy}>

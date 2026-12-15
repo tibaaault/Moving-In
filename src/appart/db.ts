@@ -103,7 +103,8 @@ export async function charger(foyerId: string): Promise<Donnees> {
   ])
   return {
     foyer: verifie(f) as Foyer,
-    membres: verifie(m) as Membre[],
+    // `situation` peut manquer sur une base créée avant son ajout.
+    membres: (verifie(m) as Membre[]).map((x) => ({ ...x, situation: x.situation ?? {}, dossier: x.dossier ?? {} })),
     annonces: verifie(a) as Annonce[],
     avis: verifie(v) as Avis[],
   }
@@ -116,7 +117,7 @@ export async function majReglages(foyerId: string, reglages: Reglages) {
 export async function majMembre(
   foyerId: string,
   userId: string,
-  patch: Partial<Pick<Membre, 'prenom' | 'travail' | 'revenu' | 'dossier'>>,
+  patch: Partial<Pick<Membre, 'prenom' | 'travail' | 'revenu' | 'dossier' | 'situation'>>,
 ) {
   verifie(await db().from('appart_membres').update(patch).eq('foyer_id', foyerId).eq('user_id', userId))
 }

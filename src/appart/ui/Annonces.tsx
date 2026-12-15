@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Button } from '../../ui/components'
 import { alertes, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
 import { STATUTS, STATUTS_ACTIFS } from '../regles'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 import { euros, PastilleScore } from './kit'
+
+const Carte = lazy(() => import('./Carte'))
 
 type Filtre = 'actives' | 'ecartees' | 'toutes'
 type Tri = 'score' | 'recent' | 'prix'
@@ -13,6 +15,7 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
   const { annonces, avis, membres, foyer } = ctx.donnees
   const [filtre, setFiltre] = useState<Filtre>('actives')
   const [tri, setTri] = useState<Tri>('score')
+  const [vue, setVue] = useState<'liste' | 'carte'>('liste')
 
   const lignes = useMemo(() => {
     const avecScore = annonces.map((a) => ({
@@ -66,10 +69,21 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
             {{ actives: 'En cours', ecartees: 'Écartées', toutes: 'Toutes' }[f]}
           </button>
         ))}
+        <div className="ml-auto flex overflow-hidden rounded-lg border border-line">
+          {(['liste', 'carte'] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => setVue(v)}
+              className={`px-3 py-1.5 ${vue === v ? 'bg-accent-soft font-medium text-accent' : 'text-muted'}`}
+            >
+              {v === 'liste' ? 'Liste' : 'Carte'}
+            </button>
+          ))}
+        </div>
         <select
           value={tri}
           onChange={(e) => setTri(e.target.value as Tri)}
-          className="ml-auto rounded-lg border border-line bg-surface px-2 py-1.5 text-muted"
+          className={`rounded-lg border border-line bg-surface px-2 py-1.5 text-muted ${vue === 'carte' ? 'hidden' : ''}`}
           aria-label="Trier"
         >
           <option value="score">Meilleur score</option>
@@ -78,7 +92,25 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
         </select>
       </div>
 
-      {lignes.length === 0 && (
+      {vue === 'carte' && (
+        <div className="mt-3">
+          <Suspense fallback={<div className="h-[62dvh] rounded-2xl border border-line" />}>
+            <Carte
+              annonces={lignes.map((l) => l.a)}
+              avis={avis}
+              membres={membres}
+              reglages={foyer.reglages}
+              onOuvrir={onOuvrir}
+            />
+          </Suspense>
+          <p className="mt-2 text-xs text-muted">
+            Chiffre = score. Cercles bleus : vos secteurs ; pointillés : secteurs suggérés.
+            {annonces.some((a) => a.lat == null) && ' Les annonces sans adresse localisée n’apparaissent pas.'}
+          </p>
+        </div>
+      )}
+
+      {vue === 'liste' && lignes.length === 0 && (
         <p className="mt-10 text-center text-sm leading-relaxed text-muted">
           {annonces.length === 0
             ? 'Aucune annonce pour l’instant. Copiez le texte d’une annonce (Leboncoin, SeLoger, PAP…) et collez-le : la fiche se remplit toute seule.'
@@ -86,7 +118,7 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
         </p>
       )}
 
-      <ul className="mt-3 space-y-3">
+      <ul className={`mt-3 space-y-3 ${vue === 'carte' ? 'hidden' : ''}`}>
         {lignes.map(({ a, s, elimine }) => {
           const statut = STATUTS.find((x) => x.id === a.statut)
           const bloquants = alertes(a, foyer.reglages).filter((x) => x.niveau === 'bloquant')

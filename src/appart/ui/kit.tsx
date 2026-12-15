@@ -213,13 +213,13 @@ export function ListeAlertes({ alertes }: { alertes: Alerte[] }) {
   )
 }
 
-export type Onglet = 'annonces' | 'comparer' | 'budget' | 'dossier' | 'foyer'
+export type Onglet = 'annonces' | 'comparer' | 'budget' | 'preparer' | 'foyer'
 
 const ONGLETS: { id: Onglet; icon: string; label: string }[] = [
   { id: 'annonces', icon: '🏠', label: 'Annonces' },
   { id: 'comparer', icon: '⚖️', label: 'Comparer' },
   { id: 'budget', icon: '💶', label: 'Budget' },
-  { id: 'dossier', icon: '📋', label: 'Dossier' },
+  { id: 'preparer', icon: '📋', label: 'Préparer' },
   { id: 'foyer', icon: '👫', label: 'Nous' },
 ]
 

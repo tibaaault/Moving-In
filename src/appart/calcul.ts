@@ -154,7 +154,10 @@ export function alertes(a: Annonce, reglages: Reglages = {}): Alerte[] {
       texte: 'Dépôt de garantie supérieur à un mois de loyer hors charges (illégal en non meublé)',
     })
   if (a.dpe === 'F')
-    out.push({ niveau: 'attention', texte: 'DPE F : passoire thermique, factures élevées' })
+    out.push({
+      niveau: 'attention',
+      texte: 'DPE F : passoire thermique, factures élevées ; le logement deviendra non décent au 1er janvier 2028',
+    })
   if (a.stationnement === 'difficile')
     out.push({ niveau: 'attention', texte: 'Stationnement difficile dans la rue' })
   if (a.parking == null)

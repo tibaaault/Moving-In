@@ -9,7 +9,7 @@ import { Comparer } from './ui/Comparer'
 import { Bienvenue, Connexion } from './ui/Connexion'
 import type { Ctx } from './ui/contexte'
 import { Detail } from './ui/Detail'
-import { Dossier } from './ui/Dossier'
+import { Preparer } from './ui/Preparer'
 import { Fiche } from './ui/Fiche'
 import { Navigation, type Onglet } from './ui/kit'
 import { Nous } from './ui/Nous'
@@ -23,7 +23,7 @@ const TITRES: Record<Onglet, string> = {
   annonces: 'Annonces',
   comparer: 'Comparer',
   budget: 'Budget',
-  dossier: 'Dossier et déménagement',
+  preparer: 'Préparer',
   foyer: 'Nous deux',
 }
 
@@ -125,7 +125,7 @@ export default function App() {
           {onglet === 'annonces' && <Annonces ctx={ctx} onOuvrir={ouvrir} onNouvelle={() => setVue({ type: 'fiche' })} />}
           {onglet === 'comparer' && <Comparer ctx={ctx} onOuvrir={ouvrir} />}
           {onglet === 'budget' && <Budget ctx={ctx} />}
-          {onglet === 'dossier' && <Dossier ctx={ctx} />}
+          {onglet === 'preparer' && <Preparer ctx={ctx} />}
           {onglet === 'foyer' && <Nous ctx={ctx} />}
         </div>
       </Screen>

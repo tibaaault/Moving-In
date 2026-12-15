@@ -37,6 +37,13 @@ export function Budget({ ctx }: { ctx: Ctx }) {
   const revenus = membres.map((m) => (m.user_id === ctx.user.id ? revenu : m.revenu))
   const tousRenseignes = revenus.every((x) => x != null && x > 0)
   const maxRevenus = tousRenseignes ? loyerMaxRevenus(revenus as number[]) : null
+  // Revenus « stables » : ceux d'un CDI, que tous les propriétaires acceptent.
+  const stables = membres.filter((m) => m.situation?.contrat === 'cdi')
+  const revenusStables = stables.map((m) => (m.user_id === ctx.user.id ? revenu : m.revenu))
+  const maxStable =
+    stables.length && stables.length < membres.length && revenusStables.every((x) => x != null && x > 0)
+      ? loyerMaxRevenus(revenusStables as number[])
+      : null
   const ideal = r.budgetIdeal ?? BUDGET_IDEAL
   const max = r.budgetMax ?? BUDGET_MAX
   const actives = annonces.filter((a) => STATUTS_ACTIFS.includes(a.statut) && !estElimine(a, r) && loyerCC(a) != null)
@@ -82,6 +89,16 @@ export function Budget({ ctx }: { ctx: Ctx }) {
             Avec la règle du tiers que suivent la plupart des agences, votre loyer peut aller jusqu’à{' '}
             <strong>{euros(maxRevenus)}</strong> charges comprises.
             {maxRevenus < max && ' C’est moins que votre maximum : certains dossiers risquent d’être refusés sans garant ou Visale.'}
+          </p>
+        )}
+        {maxStable != null && maxStable !== maxRevenus && (
+          <p className="rounded-xl border border-line p-3 text-sm">
+            Certains propriétaires, surtout avec une assurance loyers impayés, ne comptent que les revenus en
+            CDI ({stables.map((m) => m.prenom).join(', ')}) : le loyer accepté serait alors de{' '}
+            <strong>{euros(maxStable)}</strong>.{' '}
+            {maxStable < max
+              ? 'Pour ne pas perdre ces annonces-là, la garantie Visale (onglet « Préparer › Aides ») fait la différence.'
+              : 'Cela reste dans votre budget.'}
           </p>
         )}
       </Card>

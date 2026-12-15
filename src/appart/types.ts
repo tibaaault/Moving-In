@@ -7,6 +7,21 @@ export interface Lieu {
   lon: number
 }
 
+export type Contrat = 'cdi' | 'alternance' | 'cdd' | 'etudiant' | 'independant' | 'autre'
+
+/** Situation professionnelle : elle décide des pièces du dossier et des aides. */
+export interface Situation {
+  contrat?: Contrat
+  employeur?: string
+  poste?: string
+  /** Date de début du contrat (AAAA-MM-JJ). */
+  debut?: string
+  /** Date de fin, pour une alternance ou un CDD (AAAA-MM-JJ). */
+  fin?: string
+  /** Moins de 30 ans : ouvre Visale sans condition et Mobili-Jeune. */
+  moins30?: boolean
+}
+
 export interface Membre {
   foyer_id: string
   user_id: string
@@ -14,6 +29,7 @@ export interface Membre {
   travail: Lieu | null
   revenu: number | null
   dossier: Record<string, boolean>
+  situation: Situation
 }
 
 export interface Poids {
@@ -33,6 +49,8 @@ export interface Reglages {
   taches?: Record<string, boolean>
   /** Estimation du coût du déménagement lui-même. */
   demenagement?: number
+  /** Date d'entrée souhaitée, en clair : « janvier ou février 2027 ». */
+  entree?: string
 }
 
 export interface Foyer {

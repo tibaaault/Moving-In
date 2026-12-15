@@ -40,6 +40,8 @@ create table if not exists public.appart_membres (
   revenu     numeric,
   -- Pièces du dossier locataire cochées : { cle: true }
   dossier    jsonb not null default '{}'::jsonb,
+  -- Situation pro : { contrat, employeur, poste, debut, fin, moins30 }
+  situation  jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   primary key (foyer_id, user_id)
 );
@@ -83,6 +85,9 @@ create table if not exists public.appart_annonces (
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now()
 );
+
+-- Ajout ultérieur, pour une base créée avec une version antérieure du script.
+alter table public.appart_membres add column if not exists situation jsonb not null default '{}'::jsonb;
 
 create index if not exists appart_annonces_foyer_idx on public.appart_annonces (foyer_id);
 

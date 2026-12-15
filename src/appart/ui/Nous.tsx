@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import { deconnexion, geocoder, majMembre, majReglages } from '../db'
+import { CONTRATS, ENTREE_DEFAUT } from '../conseils'
 import { POIDS_DEFAUT } from '../regles'
-import type { Poids } from '../types'
+import type { Poids, Situation } from '../types'
 import type { Ctx } from './contexte'
-import { Champ, Titre } from './kit'
+import { Champ, Choix, Titre } from './kit'
+
+/** Lieux de travail déjà connus, pour ne pas avoir à chercher l'adresse. */
+const LIEUX_CONNUS = [{ label: 'Decathlon Campus', adresse: '4 boulevard de Mons, 59650 Villeneuve-d’Ascq' }]
 
 const LIBELLES_POIDS: Record<keyof Poids, string> = {
   prix: 'Prix',
@@ -19,6 +23,9 @@ export function Nous({ ctx }: { ctx: Ctx }) {
   const [travail, setTravail] = useState(ctx.moi.travail?.label ?? '')
   const [etat, setEtat] = useState<string | null>(null)
   const [poids, setPoids] = useState<Poids>({ ...POIDS_DEFAUT, ...foyer.reglages.poids })
+  const [situation, setSituation] = useState<Situation>(ctx.moi.situation ?? {})
+  const [entree, setEntree] = useState(foyer.reglages.entree ?? '')
+  const majSituation = (patch: Partial<Situation>) => setSituation((x) => ({ ...x, ...patch }))
   const [copie, setCopie] = useState(false)
 
   async function sauverMoi() {
@@ -33,7 +40,7 @@ export function Nous({ ctx }: { ctx: Ctx }) {
         }
         setTravail(lieu.label)
       } else if (!travail.trim()) lieu = null
-      await majMembre(foyer.id, ctx.user.id, { prenom: prenom.trim() || ctx.moi.prenom, travail: lieu })
+      await majMembre(foyer.id, ctx.user.id, { prenom: prenom.trim() || ctx.moi.prenom, travail: lieu, situation })
       await ctx.recharger()
       setEtat(lieu ? `Enregistré : ${lieu.label}` : 'Enregistré')
     } catch (err) {
@@ -46,39 +53,95 @@ export function Nous({ ctx }: { ctx: Ctx }) {
 
   return (
     <div>
-      <Titre>Inviter</Titre>
-      <Card className="!p-4 text-center">
-        <div className="text-sm text-muted">Code d’invitation</div>
-        <div className="mt-1 font-mono text-3xl font-semibold tracking-[0.3em]">{foyer.code}</div>
-        <Button
-          variant="ghost"
-          className="mt-3 w-full !min-h-11"
-          onClick={async () => {
-            if (navigator.share) await navigator.share({ text: invitation }).catch(() => undefined)
-            else {
-              await navigator.clipboard?.writeText(invitation)
-              setCopie(true)
-              setTimeout(() => setCopie(false), 2000)
-            }
-          }}
-        >
-          {copie ? 'Copié ✓' : 'Envoyer l’invitation'}
-        </Button>
-        <div className="mt-3 text-sm text-muted">
-          Membres : {membres.map((m) => m.prenom).join(', ')}
-        </div>
-      </Card>
+      {membres.length >= 2 ? (
+        <>
+          <Titre>Notre espace</Titre>
+          <Card className="!p-4 text-center">
+            <div className="text-2xl" aria-hidden>🔒</div>
+            <div className="mt-1 font-semibold">{membres.map((m) => m.prenom).join(' et ')}</div>
+            <p className="mt-1 text-sm text-muted">
+              L’espace est complet : personne d’autre ne peut le rejoindre, même avec le code.
+            </p>
+          </Card>
+        </>
+      ) : (
+        <>
+          <Titre>Inviter</Titre>
+          <Card className="!p-4 text-center">
+            <div className="text-sm text-muted">Code d’invitation</div>
+            <div className="mt-1 font-mono text-3xl font-semibold tracking-[0.3em]">{foyer.code}</div>
+            <Button
+              variant="ghost"
+              className="mt-3 w-full !min-h-11"
+              onClick={async () => {
+                if (navigator.share) await navigator.share({ text: invitation }).catch(() => undefined)
+                else {
+                  await navigator.clipboard?.writeText(invitation)
+                  setCopie(true)
+                  setTimeout(() => setCopie(false), 2000)
+                }
+              }}
+            >
+              {copie ? 'Copié ✓' : 'Envoyer l’invitation'}
+            </Button>
+            <p className="mt-3 text-xs text-muted">
+              L’espace accepte deux personnes : dès que l’autre l’a rejoint, le code ne sert plus.
+            </p>
+          </Card>
+        </>
+      )}
 
       <Titre>Moi</Titre>
-      <Card className="space-y-3 !p-4">
+      <Card className="space-y-4 !p-4">
         <Champ label="Prénom" value={prenom} onChange={(e) => setPrenom(e.target.value)} />
-        <Champ
-          label="Lieu de travail"
-          aide="Adresse avec la ville : elle sert à estimer vos trajets pour chaque annonce."
-          placeholder="ex. 4 boulevard de Mons, Villeneuve-d’Ascq"
-          value={travail}
-          onChange={(e) => setTravail(e.target.value)}
+        <div>
+          <Champ
+            label="Lieu de travail"
+            aide="Adresse avec la ville : elle sert à estimer vos trajets pour chaque annonce."
+            placeholder="ex. 4 boulevard de Mons, Villeneuve-d’Ascq"
+            value={travail}
+            onChange={(e) => setTravail(e.target.value)}
+          />
+          <div className="mt-2 flex flex-wrap gap-2">
+            {LIEUX_CONNUS.map((l) => (
+              <button
+                key={l.label}
+                type="button"
+                onClick={() => {
+                  setTravail(l.adresse)
+                  if (!situation.employeur) majSituation({ employeur: l.label.split(' ')[0] })
+                }}
+                className="rounded-full border border-line px-3 py-1.5 text-sm text-muted"
+              >
+                📍 {l.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Choix
+          label="Contrat"
+          options={CONTRATS}
+          valeur={situation.contrat}
+          onChange={(v) => majSituation({ contrat: v ?? undefined })}
         />
+        <div className="grid grid-cols-2 gap-3">
+          <Champ label="Employeur ou école" value={situation.employeur ?? ''} onChange={(e) => majSituation({ employeur: e.target.value || undefined })} />
+          <Champ label="Poste" value={situation.poste ?? ''} onChange={(e) => majSituation({ poste: e.target.value || undefined })} />
+          <Champ label="Début du contrat" type="date" value={situation.debut ?? ''} onChange={(e) => majSituation({ debut: e.target.value || undefined })} />
+          {(situation.contrat === 'alternance' || situation.contrat === 'cdd') && (
+            <Champ label="Fin du contrat" type="date" value={situation.fin ?? ''} onChange={(e) => majSituation({ fin: e.target.value || undefined })} />
+          )}
+        </div>
+        <Choix
+          label="Âge"
+          options={[{ id: true, label: 'Moins de 30 ans' }, { id: false, label: '30 ans ou plus' }]}
+          valeur={situation.moins30}
+          onChange={(v) => majSituation({ moins30: v ?? undefined })}
+        />
+        <p className="text-xs text-muted">
+          Votre situation sert à la lettre de présentation, au message aux propriétaires, aux pièces du
+          dossier et aux aides auxquelles vous avez droit (onglet « Préparer »).
+        </p>
         <Button className="w-full !min-h-11" onClick={() => void sauverMoi()}>Enregistrer</Button>
         {etat && <p className="text-sm text-muted">{etat}</p>}
       </Card>
@@ -86,9 +149,33 @@ export function Nous({ ctx }: { ctx: Ctx }) {
         .filter((m) => m.user_id !== ctx.user.id)
         .map((m) => (
           <p key={m.user_id} className="mt-2 text-sm text-muted">
-            Travail de {m.prenom} : {m.travail?.label ?? 'pas encore renseigné'}
+            {m.prenom} : {CONTRATS.find((c) => c.id === m.situation?.contrat)?.label ?? 'contrat non renseigné'}
+            {m.situation?.employeur ? ` chez ${m.situation.employeur}` : ''} · travail :{' '}
+            {m.travail?.label ?? 'pas encore renseigné'}
           </p>
         ))}
+
+      <Titre>Notre projet</Titre>
+      <Card className="space-y-3 !p-4">
+        <Champ
+          label="Entrée souhaitée"
+          placeholder={ENTREE_DEFAUT}
+          aide="Utilisée dans la lettre et les messages aux propriétaires."
+          value={entree}
+          onChange={(e) => setEntree(e.target.value)}
+        />
+        <Button
+          variant="ghost"
+          className="w-full !min-h-11"
+          disabled={entree === (foyer.reglages.entree ?? '')}
+          onClick={async () => {
+            await majReglages(foyer.id, { ...foyer.reglages, entree: entree.trim() || undefined })
+            await ctx.recharger()
+          }}
+        >
+          Enregistrer
+        </Button>
+      </Card>
 
       <Titre>Ce qui compte dans le score</Titre>
       <Card className="space-y-4 !p-4">

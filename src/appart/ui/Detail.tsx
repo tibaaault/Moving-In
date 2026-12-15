@@ -11,6 +11,7 @@ import {
   score,
   trajetsMembres,
 } from '../calcul'
+import { invitationVisite, lettre, messageAnnonceur } from '../conseils'
 import { enregistrerAvis, majAnnonce, supprimerAnnonce } from '../db'
 import { CHECKLIST, CRITERES, PARKINGS, STATUTS } from '../regles'
 import type { Annonce, Avis, Statut } from '../types'
@@ -117,6 +118,10 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
           />
         </label>
       )}
+
+      {a.visite_le && <BoutonAgenda annonce={a} />}
+
+      <Contacter ctx={ctx} annonce={a} />
 
       {erreur && <p className="mt-3 text-sm text-wrong">{erreur}</p>}
 
@@ -248,6 +253,95 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
         <Button variant="ghost" className="flex-1" onClick={onModifier}>Modifier la fiche</Button>
         <Button variant="quiet" className="flex-1 !text-wrong" onClick={supprimer}>Supprimer</Button>
       </div>
+    </div>
+  )
+}
+
+function telechargerIcs(a: Annonce) {
+  const ics = invitationVisite(a)
+  if (!ics) return
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
+  const lien = document.createElement('a')
+  lien.href = url
+  lien.download = 'visite.ics'
+  document.body.appendChild(lien)
+  lien.click()
+  lien.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function BoutonAgenda({ annonce }: { annonce: Annonce }) {
+  return (
+    <button className="mt-2 text-sm text-accent" onClick={() => telechargerIcs(annonce)}>
+      📅 Ajouter la visite à mon agenda
+    </button>
+  )
+}
+
+/** Message prêt à envoyer à l'annonceur, et la lettre adaptée à cette annonce. */
+function Contacter({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
+  const [ouvert, setOuvert] = useState<'message' | 'lettre' | null>(null)
+  const [copie, setCopie] = useState(false)
+  const { membres, foyer } = ctx.donnees
+  const texte =
+    ouvert === 'lettre'
+      ? lettre(membres, foyer.reglages, annonce)
+      : messageAnnonceur(annonce, membres, ctx.moi, foyer.reglages)
+  const email = annonce.contact?.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0]
+  const tel = annonce.contact?.match(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/)?.[0]
+
+  return (
+    <div className="mt-4">
+      <div className="flex gap-2">
+        <button
+          onClick={() => setOuvert(ouvert === 'message' ? null : 'message')}
+          className={`flex-1 rounded-xl border px-3 py-2.5 text-sm ${ouvert === 'message' ? 'border-accent bg-accent-soft text-accent' : 'border-line'}`}
+        >
+          ✉️ Écrire à l’annonceur
+        </button>
+        <button
+          onClick={() => setOuvert(ouvert === 'lettre' ? null : 'lettre')}
+          className={`flex-1 rounded-xl border px-3 py-2.5 text-sm ${ouvert === 'lettre' ? 'border-accent bg-accent-soft text-accent' : 'border-line'}`}
+        >
+          📝 Lettre de dossier
+        </button>
+      </div>
+      {ouvert && (
+        <Card className="mt-2 !p-4">
+          <pre className="font-sans text-sm leading-relaxed whitespace-pre-wrap">{texte}</pre>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              variant="ghost"
+              className="flex-1 !min-h-11"
+              onClick={() => {
+                void navigator.clipboard?.writeText(texte)
+                setCopie(true)
+                setTimeout(() => setCopie(false), 2000)
+              }}
+            >
+              {copie ? 'Copié ✓' : 'Copier'}
+            </Button>
+            {email && (
+              <a
+                className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line px-4 text-sm"
+                href={`mailto:${email}?subject=${encodeURIComponent(`Votre annonce : ${annonce.titre}`)}&body=${encodeURIComponent(texte)}`}
+              >
+                Envoyer par e-mail
+              </a>
+            )}
+            {tel && (
+              <a className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line px-4 text-sm" href={`tel:${tel.replace(/[\s.-]/g, '')}`}>
+                Appeler
+              </a>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            {ouvert === 'message'
+              ? 'Les questions viennent de ce qui manque à la fiche. Sur Leboncoin, collez-le dans la messagerie de l’annonce.'
+              : 'À joindre au dossier une fois la visite faite. Remplacez les [crochets].'}
+          </p>
+        </Card>
+      )}
     </div>
   )
 }

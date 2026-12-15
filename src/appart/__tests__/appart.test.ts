@@ -141,7 +141,7 @@ describe('calculs', () => {
     expect(sansAvis.trajet).toBeNull()
     expect(sansAvis.total).not.toBeNull()
     const avis: Avis[] = [{ annonce_id: 'a', user_id: 'u', foyer_id: 'f', notes: { coeur: 5, calme: 5 }, commentaire: null }]
-    const m: Membre[] = [{ foyer_id: 'f', user_id: 'u', prenom: 'Lou', travail: { label: 'x', lat: 50.64, lon: 3.07 }, revenu: null, dossier: {} }]
+    const m: Membre[] = [{ foyer_id: 'f', user_id: 'u', prenom: 'Lou', travail: { label: 'x', lat: 50.64, lon: 3.07 }, revenu: null, dossier: {}, situation: {} }]
     const complet = score(annonce({ lat: 50.64, lon: 3.06 }), avis, m)
     expect(complet.avis).toBe(100)
     expect(complet.trajet).toBe(100)

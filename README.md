@@ -12,16 +12,24 @@ les données.
 - **Annonces** : on colle le texte d'une annonce (Leboncoin, SeLoger, PAP,
   Bien'ici, agence…) et la fiche se remplit toute seule : loyer, charges,
   surface, pièces, DPE, parking, balcon, honoraires, loyer de référence.
-  Suivi par statut, date de visite, checklist de visite partagée.
+  Doublons signalés. Vue **liste** ou **carte** (OpenStreetMap).
+- **Fiche** : alertes, coût réel, trajets, score, avis de chacun, checklist
+  de visite, **message prêt à envoyer à l'annonceur** (avec les questions
+  sur ce qui manque à l'annonce), lettre de dossier adaptée, visite à
+  ajouter à l'agenda (.ics).
 - **Score sur 100** : prix, trajets jusqu'aux deux lieux de travail, avis de
   chacun après la visite, atouts (balcon, parking fermé, stationnement, DPE).
   Poids réglables.
 - **Alertes** : critères éliminatoires (meublé, pas de chambre séparée, pas
   de parking, hors budget, DPE G), encadrement des loyers à Lille, plafond
-  des honoraires d'agence, dépôt de garantie illégal.
-- **Comparer** côte à côte, **Budget** (règle du tiers, coût réel par mois,
-  coût d'entrée), **Dossier** locataire, rétroplanning du
-  déménagement et lettre de présentation.
+  des honoraires d'agence, dépôt de garantie illégal, DPE F (non décent en
+  2028).
+- **Comparer** côte à côte. **Budget** : règle du tiers (y compris quand seul
+  le CDI est pris en compte), coût réel par mois, coût d'entrée.
+- **Préparer** : dossier locataire selon le contrat de chacun (CDI,
+  alternance…), aides calculées d'après la situation (Visale, Mobili-Jeune,
+  Avance Loca-Pass, APL, AL'in), où et comment chercher, arnaques, guide des
+  secteurs avec les trajets, rétroplanning du déménagement.
 
 ## Qui voit quoi
 

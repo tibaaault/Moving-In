@@ -87,18 +87,6 @@ export const CHECKLIST: { groupe: string; items: { id: string; label: string }[]
   },
 ]
 
-/** Pièces du dossier locataire, par personne (décret 2015-1437). */
-export const DOSSIER: { id: string; label: string; aide?: string }[] = [
-  { id: 'identite', label: 'Pièce d’identité (recto verso)' },
-  { id: 'domicile', label: 'Justificatif de domicile actuel', aide: '3 dernières quittances, attestation d’hébergement ou taxe foncière' },
-  { id: 'contrat', label: 'Contrat de travail ou attestation employeur', aide: 'Avec la date d’embauche, le poste et la période d’essai éventuelle' },
-  { id: 'bulletins', label: '3 derniers bulletins de salaire' },
-  { id: 'impots', label: 'Dernier avis d’imposition' },
-  { id: 'rib', label: 'RIB', aide: 'Pour le prélèvement du loyer, pas pour évaluer le dossier' },
-  { id: 'garant', label: 'Garantie : Visale ou dossier du garant', aide: 'Visale est gratuite (moins de 31 ans ou salarié récent) et rassure les propriétaires' },
-  { id: 'dossierfacile', label: 'Dossier déposé sur DossierFacile', aide: 'Service de l’État : un seul lien à envoyer, documents filigranés' },
-]
-
 /** Ce qu'un bailleur n'a pas le droit d'exiger (décret 2015-1437). */
 export const INTERDITS: string[] = [
   'Photo d’identité, carte Vitale',
@@ -117,6 +105,7 @@ export const TACHES: { groupe: string; items: { id: string; label: string }[] }[
     items: [
       { id: 'criteres', label: 'Se mettre d’accord sur les critères et le budget' },
       { id: 'dossiers', label: 'Préparer nos deux dossiers (DossierFacile, Visale)' },
+      { id: 'simulations', label: 'Simuler les APL et vérifier Mobili-Jeune (onglet « Aides »)' },
       { id: 'alertes', label: 'Créer des alertes : Leboncoin, SeLoger, PAP, Bien’ici' },
     ],
   },
@@ -143,6 +132,7 @@ export const TACHES: { groupe: string; items: { id: string; label: string }[] }[
     items: [
       { id: 'adresse', label: 'Changement d’adresse (service-public.fr), La Poste' },
       { id: 'caf', label: 'Demande d’APL à la CAF (simulation avant)' },
+      { id: 'mobili', label: 'Demande Mobili-Jeune et Loca-Pass sur actionlogement.fr' },
       { id: 'carte_grise', label: 'Changer l’adresse de la carte grise (1 mois)' },
       { id: 'banques', label: 'Banque, employeur, mutuelle, impôts' },
     ],
