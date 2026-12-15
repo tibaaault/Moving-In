@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { coutEntree, coutMensuel, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
-import { CRITERES, PARKINGS, STATUTS, STATUTS_ACTIFS } from '../regles'
+import { CRITERES, CUISINES, PARKINGS, STATUTS, STATUTS_ACTIFS } from '../regles'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 import { euros, PastilleScore } from './kit'
+import { Vignette } from './Photos'
 
 interface LigneTableau {
   label: string
@@ -46,6 +47,8 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
     { label: 'Parking', valeur: (a) => PARKINGS.find((p) => p.id === a.parking)?.label ?? '—' },
     { label: 'Se garer rue', valeur: (a) => a.stationnement ?? '—' },
     { label: 'DPE', valeur: (a) => a.dpe ?? '—' },
+    { label: 'Étage', valeur: (a) => (a.etage ? `${a.etage}${a.ascenseur === true ? ' (asc.)' : a.ascenseur === false ? ' sans asc.' : ''}` : '—') },
+    { label: 'Cuisine', valeur: (a) => CUISINES.find((c) => c.id === a.cuisine)?.label.split(' ')[0] ?? '—' },
     ...membres.filter((m) => m.travail).map<LigneTableau>((m) => ({
       label: `🚗 ${m.prenom}`,
       valeur: (a) => {
@@ -95,6 +98,7 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
               {candidates.map(({ a, s }) => (
                 <th key={a.id} className="min-w-32 border-b border-line px-2 pb-2 text-left align-bottom font-normal">
                   <button onClick={() => onOuvrir(a)} className="text-left">
+                    <Vignette chemin={a.photos?.[0]} className="mb-2 h-20 w-full" />
                     <PastilleScore score={s.total} />
                     <div className="mt-1 line-clamp-2 font-semibold">{a.titre || 'Sans titre'}</div>
                   </button>

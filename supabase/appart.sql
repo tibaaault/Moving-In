@@ -12,11 +12,13 @@
 --  foyer accepte deux membres au plus.
 --
 --  Pour tout retirer :
---    drop table if exists public.appart_avis, public.appart_annonces,
---      public.appart_membres, public.appart_foyers cascade;
+--    drop table if exists public.appart_achats, public.appart_avis,
+--      public.appart_annonces, public.appart_membres, public.appart_foyers cascade;
 --    drop function if exists public.appart_est_membre(uuid),
 --      public.appart_creer_foyer(text, text), public.appart_rejoindre(text, text),
---      public.appart_touch();
+--      public.appart_touch(), public.appart_statut_le(),
+--      public.appart_photo_autorisee(text) cascade;
+--    puis vider et supprimer l'espace de stockage « appart-photos ».
 -- ============================================================================
 
 create table if not exists public.appart_foyers (
@@ -265,3 +267,111 @@ create trigger appart_annonces_touch before update on public.appart_annonces
 drop trigger if exists appart_avis_touch on public.appart_avis;
 create trigger appart_avis_touch before update on public.appart_avis
   for each row execute function public.appart_touch();
+
+-- ============================================================================
+--  Ajouts : photos, temps réel, liste d'achats, suivi des statuts.
+-- ============================================================================
+
+-- Photos : un espace de stockage privé, un dossier par foyer
+-- (<foyer_id>/<annonce_id>/<fichier>). Seuls les membres du foyer y accèdent.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('appart-photos', 'appart-photos', false, 6291456,
+        array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'])
+on conflict (id) do nothing;
+
+create or replace function public.appart_photo_autorisee(chemin text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when split_part(chemin, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then public.appart_est_membre(split_part(chemin, '/', 1)::uuid)
+    else false
+  end;
+$$;
+revoke all on function public.appart_photo_autorisee(text) from public, anon;
+grant execute on function public.appart_photo_autorisee(text) to authenticated;
+
+drop policy if exists "appart photos lues par le foyer" on storage.objects;
+create policy "appart photos lues par le foyer" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'appart-photos' and public.appart_photo_autorisee(name));
+drop policy if exists "appart photos ajoutées par le foyer" on storage.objects;
+create policy "appart photos ajoutées par le foyer" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'appart-photos' and public.appart_photo_autorisee(name));
+drop policy if exists "appart photos supprimées par le foyer" on storage.objects;
+create policy "appart photos supprimées par le foyer" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'appart-photos' and public.appart_photo_autorisee(name));
+
+alter table public.appart_annonces
+  add column if not exists photos    jsonb not null default '[]'::jsonb,
+  add column if not exists cuisine   text,
+  add column if not exists ascenseur boolean,
+  add column if not exists statut_le timestamptz not null default now();
+
+-- Date du dernier changement de statut : sert aux relances.
+create or replace function public.appart_statut_le()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.statut is distinct from old.statut then
+    new.statut_le := now();
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists appart_annonces_statut_le on public.appart_annonces;
+create trigger appart_annonces_statut_le before update on public.appart_annonces
+  for each row execute function public.appart_statut_le();
+
+-- Liste d'achats pour meubler le logement.
+create table if not exists public.appart_achats (
+  id          uuid primary key default gen_random_uuid(),
+  foyer_id    uuid not null references public.appart_foyers on delete cascade,
+  nom         text not null check (char_length(nom) between 1 and 120),
+  piece       text,
+  -- jour1 | vite | plus_tard
+  priorite    text not null default 'vite',
+  prix_estime numeric,
+  prix_reel   numeric,
+  -- a_acheter | trouve | achete | deja
+  statut      text not null default 'a_acheter',
+  lien        text,
+  notes       text,
+  created_by  uuid references auth.users on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists appart_achats_foyer_idx on public.appart_achats (foyer_id);
+revoke all on public.appart_achats from anon;
+grant select, insert, update, delete on public.appart_achats to authenticated;
+alter table public.appart_achats enable row level security;
+drop policy if exists "appart achats du foyer" on public.appart_achats;
+create policy "appart achats du foyer" on public.appart_achats
+  for all to authenticated
+  using (public.appart_est_membre(foyer_id))
+  with check (public.appart_est_membre(foyer_id));
+drop trigger if exists appart_achats_touch on public.appart_achats;
+create trigger appart_achats_touch before update on public.appart_achats
+  for each row execute function public.appart_touch();
+
+-- Temps réel : chacun voit les changements de l'autre sans recharger.
+do $$
+declare t text;
+begin
+  foreach t in array array['appart_annonces', 'appart_avis', 'appart_membres', 'appart_foyers', 'appart_achats'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;

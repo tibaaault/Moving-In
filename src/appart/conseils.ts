@@ -298,6 +298,19 @@ export function messageAnnonceur(a: Annonce, membres: Membre[], moi: Membre, reg
   return lignes.join('\n')
 }
 
+/** Relance courte, quelques jours après un premier message resté sans réponse. */
+export function messageRelance(a: Annonce, moi: Membre): string {
+  return [
+    'Bonjour,',
+    '',
+    `Je me permets de revenir vers vous au sujet de votre annonce « ${a.titre || 'logement'} »${a.ville ? ` à ${a.ville}` : ''}. Est-elle toujours disponible ?`,
+    'Nous restons très intéressés et pouvons visiter rapidement, à vos horaires. Notre dossier est prêt.',
+    '',
+    'Bien cordialement,',
+    moi.prenom,
+  ].join('\n')
+}
+
 // --- Agenda ----------------------------------------------------------------
 
 function ics2(n: number) {

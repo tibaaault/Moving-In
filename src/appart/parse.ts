@@ -118,6 +118,12 @@ export function lireAnnonce(brut: string): AnnonceSaisie {
 
   if (/balcon|terrasse|loggia/i.test(t)) out.balcon = true
 
+  if (/cuisine\s+(?:enti[èe]rement\s+|toute\s+)?[ée]quip[ée]e|cuisine\s+us\s+[ée]quip/i.test(t)) out.cuisine = 'equipee'
+  else if (/cuisine\s+(?:enti[èe]rement\s+)?am[ée]nag[ée]e/i.test(t)) out.cuisine = 'amenagee'
+
+  if (/sans\s+ascenseur|pas\s+d['’]ascenseur/i.test(t)) out.ascenseur = false
+  else if (/\bascenseur\b/i.test(t)) out.ascenseur = true
+
   const etage = cherche(t, /(\d+)\s*(?:e|er|ème|è|eme)\s+[ée]tage/i, /(rez[\s-]de[\s-]chauss[ée]e|RDC)\b/i)
   if (etage) out.etage = /^\d+$/.test(etage[1]) ? `${etage[1]}e` : 'RDC'
 

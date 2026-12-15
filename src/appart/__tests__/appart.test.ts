@@ -23,6 +23,7 @@ function annonce(p: Partial<Annonce> = {}): Annonce {
     etage: null, dpe: 'D', chauffage: null, frais_agence: null, depot: null,
     loyer_ref_majore: null, disponible_le: null, statut: 'a_contacter',
     visite_le: null, contact: null, notes: null, checklist: {}, texte_source: null,
+    photos: [], cuisine: null, ascenseur: null, statut_le: '',
     created_by: null, created_at: '', updated_at: '',
     ...p,
   }

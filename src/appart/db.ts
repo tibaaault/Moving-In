@@ -5,7 +5,7 @@
 // aussi ici. Les tables vivent dans le schéma « public » (préfixe appart_).
 
 import { createClient, type User } from '@supabase/supabase-js'
-import type { Annonce, AnnonceSaisie, Avis, Foyer, Lieu, Membre, Reglages } from './types'
+import type { Achat, Annonce, AnnonceSaisie, Avis, Foyer, Lieu, Membre, Reglages } from './types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -64,6 +64,9 @@ export async function inscription(email: string, motDePasse: string, prenom: str
 }
 
 export async function deconnexion() {
+  // Les données gardées pour l'ouverture hors ligne ne doivent pas survivre
+  // à la déconnexion, sur un appareil prêté par exemple.
+  oublierCache()
   await db().auth.signOut()
 }
 
@@ -74,6 +77,7 @@ export interface Donnees {
   membres: Membre[]
   annonces: Annonce[]
   avis: Avis[]
+  achats: Achat[]
 }
 
 export async function monFoyer(userId: string): Promise<string | null> {
@@ -95,18 +99,73 @@ export async function rejoindre(code: string, prenom: string): Promise<string> {
 }
 
 export async function charger(foyerId: string): Promise<Donnees> {
-  const [f, m, a, v] = await Promise.all([
+  const [f, m, a, v, h] = await Promise.all([
     db().from('appart_foyers').select('id, nom, code, reglages').eq('id', foyerId).single(),
     db().from('appart_membres').select('*').eq('foyer_id', foyerId).order('created_at'),
     db().from('appart_annonces').select('*').eq('foyer_id', foyerId).order('created_at', { ascending: false }),
     db().from('appart_avis').select('*').eq('foyer_id', foyerId),
+    db().from('appart_achats').select('*').eq('foyer_id', foyerId).order('created_at'),
   ])
   return {
     foyer: verifie(f) as Foyer,
-    // `situation` peut manquer sur une base créée avant son ajout.
+    // Colonnes ajoutées après coup : valeurs par défaut si elles manquent.
     membres: (verifie(m) as Membre[]).map((x) => ({ ...x, situation: x.situation ?? {}, dossier: x.dossier ?? {} })),
-    annonces: verifie(a) as Annonce[],
+    annonces: (verifie(a) as Annonce[]).map((x) => ({ ...x, photos: Array.isArray(x.photos) ? x.photos : [] })),
     avis: verifie(v) as Avis[],
+    // Si la table manque (base pas encore migrée), on continue sans elle.
+    achats: h.error ? [] : ((h.data ?? []) as Achat[]),
+  }
+}
+
+// --- Cache local -----------------------------------------------------------
+//
+// La dernière version des données est gardée sur l'appareil : l'application
+// s'ouvre aussitôt, même dans une cage d'escalier sans réseau pendant une
+// visite. Elle est rafraîchie dès que le réseau répond.
+
+const CLE_CACHE = 'moving-in.cache.'
+
+export function lireCache(userId: string): Donnees | null {
+  try {
+    const brut = localStorage.getItem(CLE_CACHE + userId)
+    if (!brut) return null
+    const d = JSON.parse(brut) as Donnees
+    return { ...d, achats: d.achats ?? [], annonces: d.annonces.map((x) => ({ ...x, photos: x.photos ?? [] })) }
+  } catch {
+    return null
+  }
+}
+
+export function ecrireCache(userId: string, d: Donnees) {
+  try {
+    localStorage.setItem(CLE_CACHE + userId, JSON.stringify(d))
+  } catch {
+    // Stockage plein ou interdit (navigation privée) : on s'en passe.
+  }
+}
+
+function oublierCache() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(CLE_CACHE)) localStorage.removeItem(k)
+  } catch {
+    // Rien à faire.
+  }
+}
+
+// --- Temps réel ------------------------------------------------------------
+
+/**
+ * Prévient quand l'autre membre modifie quelque chose. Les politiques RLS
+ * s'appliquent aussi au temps réel : on ne reçoit que les lignes du foyer.
+ */
+export function ecouterFoyer(foyerId: string, surChangement: () => void): () => void {
+  const canal = db().channel(`foyer-${foyerId}`)
+  for (const table of ['appart_annonces', 'appart_avis', 'appart_membres', 'appart_achats'])
+    canal.on('postgres_changes', { event: '*', schema: 'public', table, filter: `foyer_id=eq.${foyerId}` }, surChangement)
+  canal.on('postgres_changes', { event: '*', schema: 'public', table: 'appart_foyers', filter: `id=eq.${foyerId}` }, surChangement)
+  canal.subscribe()
+  return () => {
+    void db().removeChannel(canal)
   }
 }
 
@@ -137,12 +196,100 @@ export async function majAnnonce(id: string, patch: AnnonceSaisie) {
   verifie(await db().from('appart_annonces').update(patch).eq('id', id))
 }
 
-export async function supprimerAnnonce(id: string) {
-  verifie(await db().from('appart_annonces').delete().eq('id', id))
+export async function supprimerAnnonce(a: Pick<Annonce, 'id' | 'photos'>) {
+  if (a.photos?.length) await supprimerPhotos(a.photos)
+  verifie(await db().from('appart_annonces').delete().eq('id', a.id))
 }
 
 export async function enregistrerAvis(a: Avis) {
   verifie(await db().from('appart_avis').upsert(a))
+}
+
+// --- Photos ----------------------------------------------------------------
+
+const BUCKET = 'appart-photos'
+
+/**
+ * Réduit une photo de téléphone (souvent 3 à 5 Mo) à 1 600 pixels de large
+ * en JPEG : dix fois plus légère, largement assez nette pour se souvenir d'un
+ * appartement, et le stockage gratuit de Supabase dure bien plus longtemps.
+ */
+export async function compresser(fichier: Blob, max = 1600, qualite = 0.82): Promise<Blob> {
+  try {
+    const image = await createImageBitmap(fichier)
+    const r = Math.min(1, max / Math.max(image.width, image.height))
+    const toile = document.createElement('canvas')
+    toile.width = Math.round(image.width * r)
+    toile.height = Math.round(image.height * r)
+    toile.getContext('2d')!.drawImage(image, 0, 0, toile.width, toile.height)
+    image.close()
+    const blob = await new Promise<Blob | null>((ok) => toile.toBlob(ok, 'image/jpeg', qualite))
+    if (blob && blob.size < fichier.size) return blob
+  } catch {
+    // Format que le navigateur ne sait pas décoder : on envoie l'original.
+  }
+  return fichier
+}
+
+export async function ajouterPhoto(foyerId: string, annonceId: string, fichier: File): Promise<string> {
+  const blob = await compresser(fichier)
+  const ext = blob.type === 'image/jpeg' ? 'jpg' : (fichier.name.split('.').pop() ?? 'jpg').toLowerCase()
+  const chemin = `${foyerId}/${annonceId}/${crypto.randomUUID()}.${ext}`
+  const { error } = await db().storage.from(BUCKET).upload(chemin, blob, {
+    contentType: blob.type || fichier.type || 'image/jpeg',
+    upsert: false,
+  })
+  if (error) throw new Error(traduis(error.message))
+  return chemin
+}
+
+export async function supprimerPhotos(chemins: string[]) {
+  if (!chemins.length) return
+  await db().storage.from(BUCKET).remove(chemins)
+}
+
+/** Relit la liste des photos d'une annonce juste avant de la modifier. */
+export async function photosActuelles(annonceId: string): Promise<string[]> {
+  const r = await db().from('appart_annonces').select('photos').eq('id', annonceId).single()
+  const p = (verifie(r) as { photos: unknown }).photos
+  return Array.isArray(p) ? (p as string[]) : []
+}
+
+const urls = new Map<string, { url: string; expire: number }>()
+
+/**
+ * Adresses temporaires (1 heure) des photos : l'espace de stockage est privé,
+ * une photo n'est lisible que par un membre connecté du foyer.
+ */
+export async function urlsPhotos(chemins: string[]): Promise<Record<string, string>> {
+  const maintenant = Date.now()
+  const manquants = [...new Set(chemins)].filter((c) => (urls.get(c)?.expire ?? 0) < maintenant + 60_000)
+  if (manquants.length) {
+    const { data } = await db().storage.from(BUCKET).createSignedUrls(manquants, 3600)
+    for (const d of data ?? [])
+      if (d.signedUrl && d.path) urls.set(d.path, { url: d.signedUrl, expire: maintenant + 3_600_000 })
+  }
+  const out: Record<string, string> = {}
+  for (const c of chemins) {
+    const u = urls.get(c)
+    if (u) out[c] = u.url
+  }
+  return out
+}
+
+// --- Achats ----------------------------------------------------------------
+
+export async function creerAchats(foyerId: string, userId: string, achats: Partial<Achat>[]) {
+  if (!achats.length) return
+  verifie(await db().from('appart_achats').insert(achats.map((a) => ({ ...a, foyer_id: foyerId, created_by: userId }))))
+}
+
+export async function majAchat(id: string, patch: Partial<Achat>) {
+  verifie(await db().from('appart_achats').update(patch).eq('id', id))
+}
+
+export async function supprimerAchat(id: string) {
+  verifie(await db().from('appart_achats').delete().eq('id', id))
 }
 
 // --- Géocodage -------------------------------------------------------------

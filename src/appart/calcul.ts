@@ -4,6 +4,7 @@
 import {
   BUDGET_IDEAL,
   BUDGET_MAX,
+  JOURS_RELANCE,
   POIDS_DEFAUT,
   VILLES_ENCADREES,
   VILLES_ZONE_TENDUE,
@@ -160,6 +161,11 @@ export function alertes(a: Annonce, reglages: Reglages = {}): Alerte[] {
     })
   if (a.stationnement === 'difficile')
     out.push({ niveau: 'attention', texte: 'Stationnement difficile dans la rue' })
+  const etage = numeroEtage(a.etage)
+  if (etage != null && etage >= 3 && a.ascenseur === false)
+    out.push({ niveau: 'attention', texte: `${etage}e étage sans ascenseur : pensez au déménagement et aux courses` })
+  if (a.cuisine === 'nue')
+    out.push({ niveau: 'info', texte: 'Cuisine à équiper : prévoir plaques, four, frigo, hotte' })
   if (a.parking == null)
     out.push({ niveau: 'info', texte: 'Parking à vérifier' })
   if (a.meuble == null) out.push({ niveau: 'info', texte: 'Meublé ou non ? À vérifier' })
@@ -202,7 +208,7 @@ export function scoreAvis(avis: Avis[]): number | null {
   return Math.round(((moy - 1) / 4) * 100)
 }
 
-/** Balcon, parking fermé, rue où l'on se gare, bon DPE. */
+/** Balcon, parking fermé, rue où l'on se gare, bon DPE, cuisine équipée. */
 export function scoreAtouts(a: Annonce): number {
   let s = 0
   if (a.balcon) s += 35
@@ -211,6 +217,7 @@ export function scoreAtouts(a: Annonce): number {
   if (a.stationnement === 'facile') s += 20
   else if (a.stationnement === 'moyen') s += 10
   if (a.dpe && 'ABC'.includes(a.dpe)) s += 10
+  if (a.cuisine === 'equipee') s += 10
   return borne(s)
 }
 
@@ -287,4 +294,28 @@ export function coutEntree(a: Annonce, demenagement = 300): CoutEntree {
     demenagement,
     total: depot + agence + premierLoyer + demenagement,
   }
+}
+
+// --- Étage et relances ------------------------------------------------------
+
+/** « 3e », « 3ème étage », « RDC » → 3, 3, 0. */
+export function numeroEtage(etage: string | null | undefined): number | null {
+  if (!etage) return null
+  if (/rdc|rez/i.test(etage)) return 0
+  const m = etage.match(/\d+/)
+  return m ? Number(m[0]) : null
+}
+
+/** Jours écoulés depuis une date ISO. */
+export function joursDepuis(iso: string | null | undefined, maintenant = new Date()): number | null {
+  if (!iso) return null
+  const t = Date.parse(iso)
+  if (Number.isNaN(t)) return null
+  return Math.floor((maintenant.getTime() - t) / 86_400_000)
+}
+
+/** Contacté depuis plusieurs jours sans suite : à relancer. */
+export function aRelancer(a: Pick<Annonce, 'statut' | 'statut_le'>, maintenant = new Date()): boolean {
+  const j = joursDepuis(a.statut_le, maintenant)
+  return a.statut === 'contacte' && j != null && j >= JOURS_RELANCE
 }

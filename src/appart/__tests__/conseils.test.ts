@@ -29,7 +29,8 @@ function annonce(p: Partial<Annonce> = {}): Annonce {
     lat: null, lon: null, loyer_hc: 790, charges: 60, surface: 46, pieces: 2, meuble: false, parking: null,
     stationnement: null, balcon: null, etage: null, dpe: null, chauffage: null, frais_agence: null, depot: null,
     loyer_ref_majore: null, disponible_le: null, statut: 'visite_prevue', visite_le: '2026-12-20T14:30',
-    contact: 'Agence Martin', notes: null, checklist: {}, texte_source: null, created_by: null, created_at: '', updated_at: '',
+    contact: 'Agence Martin', notes: null, checklist: {}, texte_source: null, photos: [], cuisine: null, ascenseur: null, statut_le: '',
+    created_by: null, created_at: '', updated_at: '',
     ...p,
   }
 }

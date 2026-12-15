@@ -2,21 +2,24 @@ import { useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import {
   alertes,
+  aRelancer,
   ASSURANCE_MENSUELLE,
   coutEntree,
   coutMensuel,
   energieMensuelle,
+  joursDepuis,
   lienItineraire,
   loyerCC,
   score,
   trajetsMembres,
 } from '../calcul'
-import { invitationVisite, lettre, messageAnnonceur } from '../conseils'
+import { invitationVisite, lettre, messageAnnonceur, messageRelance } from '../conseils'
 import { enregistrerAvis, majAnnonce, supprimerAnnonce } from '../db'
-import { CHECKLIST, CRITERES, PARKINGS, STATUTS } from '../regles'
+import { CHECKLIST, CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
 import type { Annonce, Avis, Statut } from '../types'
 import type { Ctx } from './contexte'
 import { Case, Etoiles, euros, ListeAlertes, PastilleScore, Titre, Zone } from './kit'
+import { Galerie } from './Photos'
 
 function Ligne({ label, valeur, fort }: { label: string; valeur: string; fort?: boolean }) {
   return (
@@ -38,7 +41,10 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
   const cc = loyerCC(a)
   const energie = energieMensuelle(a)
 
-  const [checklist, setChecklist] = useState(a.checklist ?? {})
+  // Cases cochées ici, par-dessus la version partagée : on ne perd pas ce
+  // que l'autre coche en même temps pendant la visite.
+  const [cochees, setCochees] = useState<Record<string, boolean | string>>({})
+  const checklist = { ...(a.checklist ?? {}), ...cochees }
   const [notes, setNotes] = useState(a.notes ?? '')
   const monAvisInitial: Avis = avis.find((v) => v.user_id === ctx.user.id) ?? {
     annonce_id: a.id, user_id: ctx.user.id, foyer_id: foyer.id, notes: {}, commentaire: null,
@@ -62,7 +68,7 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
 
   function cocher(id: string, v: boolean | string) {
     const c = { ...checklist, [id]: v }
-    setChecklist(c)
+    setCochees({ ...cochees, [id]: v })
     void sauver(() => majAnnonce(a.id, { checklist: c }))
   }
 
@@ -74,7 +80,7 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
 
   async function supprimer() {
     if (!confirm('Supprimer cette annonce et ses avis ?')) return
-    await sauver(() => supprimerAnnonce(a.id))
+    await sauver(() => supprimerAnnonce(a))
     onRetour()
   }
 
@@ -95,6 +101,8 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
         </div>
         <PastilleScore score={s.total} />
       </div>
+
+      <Galerie ctx={ctx} annonce={a} />
 
       <div className="mt-4 flex flex-wrap gap-2">
         {STATUTS.map((st) => (
@@ -121,7 +129,13 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
 
       {a.visite_le && <BoutonAgenda annonce={a} />}
 
-      <Contacter ctx={ctx} annonce={a} />
+      {aRelancer(a) && (
+        <p className="mt-3 rounded-xl border border-accent/40 bg-accent-soft p-3 text-sm">
+          ⏰ Contacté il y a {joursDepuis(a.statut_le)} jours sans suite : une relance polie double souvent les chances de réponse.
+        </p>
+      )}
+
+      <Contacter ctx={ctx} annonce={a} onEnvoye={a.statut === 'a_contacter' ? () => changerStatut('contacte') : undefined} />
 
       {erreur && <p className="mt-3 text-sm text-wrong">{erreur}</p>}
 
@@ -158,6 +172,8 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
         <Ligne label="Parking" valeur={PARKINGS.find((p) => p.id === a.parking)?.label ?? '—'} />
         <Ligne label="Se garer dans la rue" valeur={a.stationnement ?? '—'} />
         <Ligne label="Étage" valeur={a.etage ?? '—'} />
+        <Ligne label="Ascenseur" valeur={a.ascenseur == null ? '—' : a.ascenseur ? 'Oui' : 'Non'} />
+        <Ligne label="Cuisine" valeur={CUISINES.find((c) => c.id === a.cuisine)?.label ?? '—'} />
         <Ligne label="Chauffage" valeur={a.chauffage ?? '—'} />
         <Ligne label="Disponible le" valeur={a.disponible_le ? new Date(a.disponible_le).toLocaleDateString('fr-FR') : '—'} />
         {a.contact && <Ligne label="Contact" valeur={a.contact} />}
@@ -279,14 +295,21 @@ function BoutonAgenda({ annonce }: { annonce: Annonce }) {
 }
 
 /** Message prêt à envoyer à l'annonceur, et la lettre adaptée à cette annonce. */
-function Contacter({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
+function Contacter({ ctx, annonce, onEnvoye }: { ctx: Ctx; annonce: Annonce; onEnvoye?: () => void }) {
   const [ouvert, setOuvert] = useState<'message' | 'lettre' | null>(null)
   const [copie, setCopie] = useState(false)
+  const [envoye, setEnvoye] = useState(false)
   const { membres, foyer } = ctx.donnees
+  const relance = annonce.statut === 'contacte'
   const texte =
     ouvert === 'lettre'
       ? lettre(membres, foyer.reglages, annonce)
-      : messageAnnonceur(annonce, membres, ctx.moi, foyer.reglages)
+      : relance
+        ? messageRelance(annonce, ctx.moi)
+        : messageAnnonceur(annonce, membres, ctx.moi, foyer.reglages)
+  const signaler = () => {
+    if (ouvert === 'message') setEnvoye(true)
+  }
   const email = annonce.contact?.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0]
   const tel = annonce.contact?.match(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/)?.[0]
 
@@ -297,7 +320,7 @@ function Contacter({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
           onClick={() => setOuvert(ouvert === 'message' ? null : 'message')}
           className={`flex-1 rounded-xl border px-3 py-2.5 text-sm ${ouvert === 'message' ? 'border-accent bg-accent-soft text-accent' : 'border-line'}`}
         >
-          ✉️ Écrire à l’annonceur
+          {relance ? '✉️ Relancer' : '✉️ Écrire à l’annonceur'}
         </button>
         <button
           onClick={() => setOuvert(ouvert === 'lettre' ? null : 'lettre')}
@@ -315,6 +338,7 @@ function Contacter({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
               className="flex-1 !min-h-11"
               onClick={() => {
                 void navigator.clipboard?.writeText(texte)
+                signaler()
                 setCopie(true)
                 setTimeout(() => setCopie(false), 2000)
               }}
@@ -325,18 +349,32 @@ function Contacter({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
               <a
                 className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line px-4 text-sm"
                 href={`mailto:${email}?subject=${encodeURIComponent(`Votre annonce : ${annonce.titre}`)}&body=${encodeURIComponent(texte)}`}
+                onClick={signaler}
               >
                 Envoyer par e-mail
               </a>
             )}
             {tel && (
-              <a className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line px-4 text-sm" href={`tel:${tel.replace(/[\s.-]/g, '')}`}>
+              <a className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line px-4 text-sm" href={`tel:${tel.replace(/[\s.-]/g, '')}`} onClick={signaler}>
                 Appeler
               </a>
             )}
           </div>
+          {envoye && onEnvoye && (
+            <Button
+              className="mt-2 w-full !min-h-11"
+              onClick={() => {
+                onEnvoye()
+                setEnvoye(false)
+              }}
+            >
+              Envoyé ? Passer en « Contacté »
+            </Button>
+          )}
           <p className="mt-2 text-xs text-muted">
-            {ouvert === 'message'
+            {ouvert === 'message' && relance
+              ? 'Envoyez-la par le même canal que le premier message.'
+              : ouvert === 'message'
               ? 'Les questions viennent de ce qui manque à la fiche. Sur Leboncoin, collez-le dans la messagerie de l’annonce.'
               : 'À joindre au dossier une fois la visite faite. Remplacez les [crochets].'}
           </p>

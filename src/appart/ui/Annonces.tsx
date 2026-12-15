@@ -1,10 +1,11 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Button } from '../../ui/components'
-import { alertes, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
+import { alertes, aRelancer, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
 import { STATUTS, STATUTS_ACTIFS } from '../regles'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 import { euros, PastilleScore } from './kit'
+import { Vignette } from './Photos'
 
 const Carte = lazy(() => import('./Carte'))
 
@@ -35,6 +36,9 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
     })
   }, [annonces, avis, membres, foyer.reglages, filtre, tri])
 
+  const nouvelles = annonces.filter((a) => ctx.estNouvelle(a)).length
+  const relances = annonces.filter((a) => aRelancer(a)).length
+
   const prochaines = annonces
     .filter((a) => a.statut === 'visite_prevue' && a.visite_le && a.visite_le >= new Date().toISOString().slice(0, 10))
     .sort((x, y) => x.visite_le!.localeCompare(y.visite_le!))
@@ -42,6 +46,17 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
   return (
     <div>
       <Button className="w-full" onClick={onNouvelle}>+ Ajouter une annonce</Button>
+
+      {(nouvelles > 0 || relances > 0) && (
+        <p className="mt-4 text-sm text-muted">
+          {[
+            nouvelles > 0 && `${nouvelles} nouvelle${nouvelles > 1 ? 's' : ''} annonce${nouvelles > 1 ? 's' : ''} de ${membres.find((m) => m.user_id !== ctx.user.id)?.prenom ?? 'l’autre'}`,
+            relances > 0 && `${relances} à relancer`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
 
       {prochaines.length > 0 && (
         <div className="mt-4 rounded-2xl border border-accent/40 bg-accent-soft p-4">
@@ -130,8 +145,14 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
                 className={`w-full rounded-2xl border border-line bg-surface p-4 text-left active:opacity-70 ${elimine ? 'opacity-60' : ''}`}
               >
                 <div className="flex items-start gap-3">
+                  <Vignette chemin={a.photos?.[0]} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-semibold">{a.titre || 'Sans titre'}</div>
+                    <div className="flex items-center gap-2">
+                      {ctx.estNouvelle(a) && (
+                        <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">Nouveau</span>
+                      )}
+                      <span className="truncate font-semibold">{a.titre || 'Sans titre'}</span>
+                    </div>
                     <div className="mt-0.5 text-sm text-muted">
                       {euros(loyerCC(a))} CC
                       {a.surface ? ` · ${a.surface} m²` : ''}
@@ -143,6 +164,10 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                   <span>{statut?.icon} {statut?.label}</span>
+                  {aRelancer(a) && <span className="font-medium text-accent">⏰ À relancer</span>}
+                  {a.created_by && a.created_by !== ctx.user.id && (
+                    <span>par {membres.find((m) => m.user_id === a.created_by)?.prenom ?? 'l’autre'}</span>
+                  )}
                   {trajets.map(({ membre, trajet }) => (
                     <span key={membre.user_id}>🚗 {membre.prenom} {trajet.voiture} min</span>
                   ))}

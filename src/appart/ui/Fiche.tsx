@@ -4,10 +4,14 @@ import { estEncadree } from '../calcul'
 import { doublon } from '../conseils'
 import { creerAnnonce, geocoder, majAnnonce } from '../db'
 import { lireAnnonce, titreAuto } from '../parse'
-import { DPE, PARKINGS, STATIONNEMENTS } from '../regles'
+import { CUISINES, DPE, PARKINGS, STATIONNEMENTS } from '../regles'
 import type { Annonce, AnnonceSaisie } from '../types'
 import type { Ctx } from './contexte'
 import { Champ, ChampNombre, Choix, Titre, Zone } from './kit'
+
+const NON_MODIFIABLES = new Set([
+  'id', 'foyer_id', 'created_by', 'created_at', 'updated_at', 'statut_le', 'photos', 'checklist', 'statut', 'visite_le',
+])
 
 /** Création (sans `annonce`) ou modification d'une annonce. */
 export function Fiche({
@@ -61,7 +65,14 @@ export function Fiche({
         donnees.lon = null
       }
       if (annonce) {
-        await majAnnonce(annonce.id, donnees)
+        // N'envoyer que ce qui a changé : on n'écrase pas le statut, les
+        // photos ou la check-list que l'autre a pu modifier entre-temps.
+        const patch: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(donnees)) {
+          if (NON_MODIFIABLES.has(k)) continue
+          if (JSON.stringify(v ?? null) !== JSON.stringify((annonce as unknown as Record<string, unknown>)[k] ?? null)) patch[k] = v
+        }
+        if (Object.keys(patch).length) await majAnnonce(annonce.id, patch as AnnonceSaisie)
         await ctx.recharger()
         onFini({ ...annonce, ...donnees } as Annonce)
       } else {
@@ -146,6 +157,8 @@ export function Fiche({
       />
       <Choix label="DPE" options={DPE.map((d) => ({ id: d, label: d }))} valeur={f.dpe} onChange={(v) => maj({ dpe: v })} />
       <Choix label="Balcon ou terrasse" options={[{ id: true, label: 'Oui' }, { id: false, label: 'Non' }]} valeur={f.balcon} onChange={(v) => maj({ balcon: v })} />
+      <Choix label="Ascenseur" options={[{ id: true, label: 'Oui' }, { id: false, label: 'Non' }]} valeur={f.ascenseur} onChange={(v) => maj({ ascenseur: v })} />
+      <Choix label="Cuisine" options={CUISINES} valeur={f.cuisine} onChange={(v) => maj({ cuisine: v })} />
       <Choix label="Parking" options={PARKINGS} valeur={f.parking} onChange={(v) => maj({ parking: v })} />
       <Choix label="Se garer dans la rue" options={STATIONNEMENTS} valeur={f.stationnement} onChange={(v) => maj({ stationnement: v })} />
       <Champ label="Disponible le" type="date" value={f.disponible_le ?? ''} onChange={(e) => maj({ disponible_le: e.target.value || null })} />

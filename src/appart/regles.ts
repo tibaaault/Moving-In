@@ -1,10 +1,11 @@
 // Référentiel : statuts, critères, listes de visite et de dossier.
 // Tout ce qui relève du contenu plutôt que du code vit ici.
 
-import type { Parking, Poids, Stationnement, Statut } from './types'
+import type { Cuisine, Parking, Poids, Stationnement, Statut } from './types'
 
 export const STATUTS: { id: Statut; label: string; icon: string }[] = [
   { id: 'a_contacter', label: 'À contacter', icon: '📞' },
+  { id: 'contacte', label: 'Contacté', icon: '✉️' },
   { id: 'visite_prevue', label: 'Visite prévue', icon: '📅' },
   { id: 'visite', label: 'Visité', icon: '👀' },
   { id: 'dossier_envoye', label: 'Dossier envoyé', icon: '📨' },
@@ -15,6 +16,7 @@ export const STATUTS: { id: Statut; label: string; icon: string }[] = [
 
 export const STATUTS_ACTIFS: Statut[] = [
   'a_contacter',
+  'contacte',
   'visite_prevue',
   'visite',
   'dossier_envoye',
@@ -33,6 +35,15 @@ export const STATIONNEMENTS: { id: Stationnement; label: string }[] = [
   { id: 'moyen', label: 'Moyen' },
   { id: 'difficile', label: 'Difficile' },
 ]
+
+export const CUISINES: { id: Cuisine; label: string }[] = [
+  { id: 'equipee', label: 'Équipée' },
+  { id: 'amenagee', label: 'Aménagée sans électroménager' },
+  { id: 'nue', label: 'À équiper' },
+]
+
+/** Après ce nombre de jours sans réponse, une annonce contactée est à relancer. */
+export const JOURS_RELANCE = 3
 
 export const DPE = ['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const
 

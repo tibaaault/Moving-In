@@ -12,18 +12,27 @@ les données.
 - **Annonces** : on colle le texte d'une annonce (Leboncoin, SeLoger, PAP,
   Bien'ici, agence…) et la fiche se remplit toute seule : loyer, charges,
   surface, pièces, DPE, parking, balcon, honoraires, loyer de référence.
-  Doublons signalés. Vue **liste** ou **carte** (OpenStreetMap).
+  Doublons signalés. Vue **liste** ou **carte** (OpenStreetMap). Badge
+  « Nouveau » sur ce que l'autre a ajouté, « À relancer » sur les annonces
+  contactées depuis 3 jours sans suite.
+- **Photos** par annonce (captures de l'annonce, photos de visite) :
+  compressées sur le téléphone, rangées dans un stockage privé que seuls
+  les deux membres peuvent lire.
+- **En direct** : ce que l'un ajoute ou modifie apparaît chez l'autre sans
+  recharger. La dernière version reste sur le téléphone, lisible hors ligne
+  pendant une visite.
 - **Fiche** : alertes, coût réel, trajets, score, avis de chacun, checklist
   de visite, **message prêt à envoyer à l'annonceur** (avec les questions
   sur ce qui manque à l'annonce), lettre de dossier adaptée, visite à
   ajouter à l'agenda (.ics).
 - **Score sur 100** : prix, trajets jusqu'aux deux lieux de travail, avis de
-  chacun après la visite, atouts (balcon, parking fermé, stationnement, DPE).
+  chacun après la visite, atouts (balcon, parking fermé, stationnement, DPE,
+  cuisine équipée).
   Poids réglables.
 - **Alertes** : critères éliminatoires (meublé, pas de chambre séparée, pas
   de parking, hors budget, DPE G), encadrement des loyers à Lille, plafond
   des honoraires d'agence, dépôt de garantie illégal, DPE F (non décent en
-  2028).
+  2028), 3e étage ou plus sans ascenseur, cuisine à équiper.
 - **Comparer** côte à côte. **Budget** : règle du tiers (y compris quand seul
   le CDI est pris en compte), coût réel par mois, coût d'entrée.
 - **Préparer** : dossier locataire selon le contrat de chacun (CDI,
@@ -37,9 +46,14 @@ Le code est public ; **les données ne le sont pas.**
 
 - Il faut un compte pour voir quoi que ce soit : sans connexion, l'API ne
   renvoie aucune ligne.
-- Les annonces, avis, revenus et dossiers appartiennent à un **foyer**. Les
+- Les annonces, photos, avis, revenus et dossiers appartiennent à un **foyer**. Les
   politiques RLS de [`supabase/appart.sql`](supabase/appart.sql) réservent
-  chaque ligne aux membres de ce foyer.
+  chaque ligne aux membres de ce foyer. Les photos sont dans un espace de
+  stockage privé (`appart-photos`), rangées par foyer, avec les mêmes
+  règles ; l'application n'en obtient que des liens valables une heure.
+- Le temps réel applique les mêmes politiques : on ne reçoit que les
+  changements de son foyer.
+- Les données gardées pour le hors-ligne sont effacées à la déconnexion.
 - On rejoint un foyer avec son code d'invitation, et un foyer accepte
   **deux membres au plus** : une fois complet, le code ne permet plus
   d'entrer.

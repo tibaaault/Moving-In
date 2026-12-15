@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { Screen } from '../ui/components'
-import { charger, configure, monFoyer, surChangement, utilisateur, type Donnees } from './db'
+import { charger, configure, ecouterFoyer, ecrireCache, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
+import { lireVues, marquerVue } from './vues'
 import type { Annonce } from './types'
 import { Annonces } from './ui/Annonces'
 import { Budget } from './ui/Budget'
@@ -41,32 +42,77 @@ export default function App() {
     return surChangement(setUser)
   }, [])
 
+  const [horsLigne, setHorsLigne] = useState(false)
+  const [vues, setVues] = useState<Set<string>>(new Set())
+  const userId = user?.id
+
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setFoyerId(user === null ? null : undefined)
       setDonnees(null)
       return
     }
-    monFoyer(user.id).then(setFoyerId, (e: Error) => setErreur(e.message))
-  }, [user])
+    setVues(lireVues(userId))
+    // Ouvrir tout de suite avec la dernière version connue, puis vérifier.
+    const cache = lireCache(userId)
+    if (cache) {
+      setDonnees(cache)
+      setFoyerId(cache.foyer.id)
+    }
+    monFoyer(userId).then(
+      (id) => {
+        setFoyerId(id)
+        if (!id) setDonnees(null)
+      },
+      (e: Error) => (cache ? setHorsLigne(true) : setErreur(e.message)),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
 
   const recharger = useCallback(async () => {
-    if (!foyerId) return
+    if (!foyerId || !userId) return
     try {
-      setDonnees(await charger(foyerId))
+      const d = await charger(foyerId)
+      setDonnees(d)
+      ecrireCache(userId, d)
       setErreur(null)
+      setHorsLigne(false)
     } catch (e) {
-      setErreur((e as Error).message)
+      if (!navigator.onLine || /fetch|network|réseau|connexion internet/i.test((e as Error).message)) setHorsLigne(true)
+      else setErreur((e as Error).message)
     }
-  }, [foyerId])
+  }, [foyerId, userId])
 
   useEffect(() => {
     void recharger()
     // Au retour sur l'onglet ou l'application : récupérer ce que l'autre a ajouté.
     const auRetour = () => document.visibilityState === 'visible' && void recharger()
+    const enLigne = () => void recharger()
+    const horsReseau = () => setHorsLigne(true)
     document.addEventListener('visibilitychange', auRetour)
-    return () => document.removeEventListener('visibilitychange', auRetour)
+    window.addEventListener('online', enLigne)
+    window.addEventListener('offline', horsReseau)
+    return () => {
+      document.removeEventListener('visibilitychange', auRetour)
+      window.removeEventListener('online', enLigne)
+      window.removeEventListener('offline', horsReseau)
+    }
   }, [recharger])
+
+  // Temps réel : ce que l'autre ajoute ou modifie apparaît sans recharger.
+  // Plusieurs changements rapprochés ne déclenchent qu'une seule relecture.
+  const minuterie = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (!foyerId) return
+    const arreter = ecouterFoyer(foyerId, () => {
+      window.clearTimeout(minuterie.current)
+      minuterie.current = window.setTimeout(() => void recharger(), 500)
+    })
+    return () => {
+      window.clearTimeout(minuterie.current)
+      arreter()
+    }
+  }, [foyerId, recharger])
 
   // Accolades obligatoires : les navigateurs récents font renvoyer une
   // promesse à scrollTo, que React prendrait pour une fonction de nettoyage.
@@ -90,14 +136,18 @@ export default function App() {
 
   const moi = donnees.membres.find((m) => m.user_id === user.id)
   if (!moi) return <Chargement erreur="Vous ne faites plus partie de cet espace." />
-  const ctx: Ctx = { user, donnees, moi, recharger }
+  const estNouvelle = (a: Annonce) => a.created_by !== user.id && !vues.has(a.id)
+  const ctx: Ctx = { user, donnees, moi, recharger, estNouvelle }
+
+  // Toujours la version la plus récente d'une annonce (l'autre a pu la modifier).
+  const frais = (a: Annonce) => donnees.annonces.find((x) => x.id === a.id) ?? a
 
   if (vue.type === 'fiche')
     return (
       <Screen title={vue.annonce ? 'Modifier l’annonce' : 'Nouvelle annonce'} onBack={() => setVue(vue.annonce ? { type: 'detail', annonce: vue.annonce } : { type: 'onglet' })}>
         <Fiche
           ctx={ctx}
-          annonce={vue.annonce}
+          annonce={vue.annonce && frais(vue.annonce)}
           onFini={(a) => setVue(a ? { type: 'detail', annonce: a } : { type: 'onglet' })}
         />
       </Screen>
@@ -109,17 +159,21 @@ export default function App() {
         <Detail
           ctx={ctx}
           annonce={vue.annonce}
-          onModifier={() => setVue({ type: 'fiche', annonce: vue.annonce })}
+          onModifier={() => setVue({ type: 'fiche', annonce: frais(vue.annonce) })}
           onRetour={() => setVue({ type: 'onglet' })}
         />
       </Screen>
     )
 
-  const ouvrir = (annonce: Annonce) => setVue({ type: 'detail', annonce })
+  const ouvrir = (annonce: Annonce) => {
+    setVues(marquerVue(user.id, annonce.id))
+    setVue({ type: 'detail', annonce })
+  }
 
   return (
     <>
       <Screen title={TITRES[onglet]}>
+        {horsLigne && <BandeauHorsLigne />}
         {erreur && <p className="mb-3 text-sm text-wrong">{erreur}</p>}
         <div className="pb-20">
           {onglet === 'annonces' && <Annonces ctx={ctx} onOuvrir={ouvrir} onNouvelle={() => setVue({ type: 'fiche' })} />}
@@ -131,6 +185,14 @@ export default function App() {
       </Screen>
       <Navigation actif={onglet} onGo={setOnglet} />
     </>
+  )
+}
+
+function BandeauHorsLigne() {
+  return (
+    <p className="mb-3 rounded-xl bg-line/60 px-3 py-2 text-sm text-muted">
+      Hors ligne : vous voyez la dernière version enregistrée sur ce téléphone. Les modifications reviendront avec le réseau.
+    </p>
   )
 }
 

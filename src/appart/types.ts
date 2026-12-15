@@ -62,8 +62,10 @@ export interface Foyer {
 
 export type Parking = 'aucun' | 'exterieur' | 'souterrain' | 'box'
 export type Stationnement = 'facile' | 'moyen' | 'difficile'
+export type Cuisine = 'equipee' | 'amenagee' | 'nue'
 export type Statut =
   | 'a_contacter'
+  | 'contacte'
   | 'visite_prevue'
   | 'visite'
   | 'dossier_envoye'
@@ -101,6 +103,12 @@ export interface Annonce {
   notes: string | null
   checklist: Record<string, boolean | string>
   texte_source: string | null
+  /** Chemins des photos dans le stockage, la première sert de couverture. */
+  photos: string[]
+  cuisine: Cuisine | null
+  ascenseur: boolean | null
+  /** Date du dernier changement de statut (remplie par la base). */
+  statut_le: string
   created_by: string | null
   created_at: string
   updated_at: string
@@ -108,7 +116,7 @@ export interface Annonce {
 
 /** Ce que l'on saisit : tout sauf ce que la base remplit elle-même. */
 export type AnnonceSaisie = Partial<
-  Omit<Annonce, 'id' | 'foyer_id' | 'created_by' | 'created_at' | 'updated_at'>
+  Omit<Annonce, 'id' | 'foyer_id' | 'created_by' | 'created_at' | 'updated_at' | 'statut_le'>
 >
 
 export interface Avis {
@@ -117,4 +125,24 @@ export interface Avis {
   foyer_id: string
   notes: Record<string, number>
   commentaire: string | null
+}
+
+export type Priorite = 'jour1' | 'vite' | 'plus_tard'
+export type StatutAchat = 'a_acheter' | 'trouve' | 'achete' | 'deja'
+
+/** Un objet à acheter pour meubler le logement. */
+export interface Achat {
+  id: string
+  foyer_id: string
+  nom: string
+  piece: string | null
+  priorite: Priorite
+  prix_estime: number | null
+  prix_reel: number | null
+  statut: StatutAchat
+  lien: string | null
+  notes: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
 }
