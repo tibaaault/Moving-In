@@ -38,7 +38,7 @@ export function Vignette({ chemin, className = 'h-16 w-16' }: { chemin: string |
  * et celles prises pendant la visite. Elles restent quand l'annonce disparaît
  * du site, ce qui arrive vite pour les bons appartements.
  */
-export function Galerie({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
+export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: Annonce; camera?: boolean }) {
   const photos = annonce.photos ?? []
   const urls = useUrls(photos)
   const [envoi, setEnvoi] = useState<{ fait: number; total: number } | null>(null)
@@ -72,6 +72,8 @@ export function Galerie({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
     }
     setEnvoi(null)
     if (entree.current) entree.current.value = ''
+    const source = document.activeElement
+    if (source instanceof HTMLInputElement && source.type === 'file') source.value = ''
   }
 
   async function retirer(chemin: string) {
@@ -114,22 +116,39 @@ export function Galerie({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
           ))}
         </div>
       )}
-      <label className="mt-2 flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 text-sm text-muted">
-        <input
-          ref={entree}
-          type="file"
-          accept="image/*"
-          multiple
-          className="sr-only"
-          disabled={envoi != null}
-          onChange={(e) => void ajouter(e.target.files)}
-        />
-        {envoi
-          ? `Envoi ${envoi.fait}/${envoi.total}…`
-          : photos.length
-            ? '📷 Ajouter des photos'
-            : '📷 Ajouter des photos (captures de l’annonce, visite…)'}
-      </label>
+      <div className="mt-2 flex gap-2">
+        {camera && (
+          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-medium text-white">
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              disabled={envoi != null}
+              onChange={(e) => void ajouter(e.target.files)}
+            />
+            {envoi ? `Envoi ${envoi.fait}/${envoi.total}…` : '📸 Prendre une photo'}
+          </label>
+        )}
+        <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 text-sm text-muted">
+          <input
+            ref={entree}
+            type="file"
+            accept="image/*"
+            multiple
+            className="sr-only"
+            disabled={envoi != null}
+            onChange={(e) => void ajouter(e.target.files)}
+          />
+          {envoi && !camera
+            ? `Envoi ${envoi.fait}/${envoi.total}…`
+            : camera
+              ? '🖼️ Galerie'
+              : photos.length
+                ? '📷 Ajouter des photos'
+                : '📷 Ajouter des photos (captures de l’annonce, visite…)'}
+        </label>
+      </div>
       {erreur && <p className="mt-2 text-sm text-wrong">{erreur}</p>}
 
       {ouverte != null && photos[ouverte] && (

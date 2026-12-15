@@ -14,11 +14,13 @@ import { Preparer } from './ui/Preparer'
 import { Fiche } from './ui/Fiche'
 import { Navigation, type Onglet } from './ui/kit'
 import { Nous } from './ui/Nous'
+import { Visite } from './ui/Visite'
 
 type Vue =
   | { type: 'onglet' }
   | { type: 'detail'; annonce: Annonce }
   | { type: 'fiche'; annonce?: Annonce }
+  | { type: 'visite'; annonce: Annonce }
 
 const TITRES: Record<Onglet, string> = {
   annonces: 'Annonces',
@@ -161,7 +163,16 @@ export default function App() {
           annonce={vue.annonce}
           onModifier={() => setVue({ type: 'fiche', annonce: frais(vue.annonce) })}
           onRetour={() => setVue({ type: 'onglet' })}
+          onVisite={() => setVue({ type: 'visite', annonce: vue.annonce })}
         />
+      </Screen>
+    )
+
+  if (vue.type === 'visite')
+    return (
+      <Screen title="Visite" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
+        {horsLigne && <BandeauHorsLigne />}
+        <Visite ctx={ctx} annonce={vue.annonce} onFini={() => setVue({ type: 'detail', annonce: vue.annonce })} />
       </Screen>
     )
 

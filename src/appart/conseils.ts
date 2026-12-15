@@ -26,6 +26,25 @@ export function moisAnnee(iso: string | undefined): string | null {
   return i >= 0 && i < 12 ? `${MOIS[i]} ${m[1]}` : null
 }
 
+/** « janvier ou février 2027 », « mars 2027 », « entre décembre 2026 et février 2027 ». */
+export function texteFenetre(f: { du?: string; au?: string } | undefined): string | null {
+  const du = f?.du?.match(/^(\d{4})-(\d{2})/)
+  const au = f?.au?.match(/^(\d{4})-(\d{2})/)
+  if (!du && !au) return null
+  if (!au) return `à partir de ${moisAnnee(f!.du)}`
+  if (!du) return `au plus tard en ${moisAnnee(f!.au)}`
+  const [a1, m1, a2, m2] = [Number(du[1]), Number(du[2]), Number(au[1]), Number(au[2])]
+  const ecart = (a2 - a1) * 12 + (m2 - m1)
+  if (ecart <= 0) return moisAnnee(f!.du)
+  if (ecart === 1 && a1 === a2) return `${MOIS[m1 - 1]} ou ${moisAnnee(f!.au)}`
+  return a1 === a2 ? `entre ${MOIS[m1 - 1]} et ${moisAnnee(f!.au)}` : `entre ${moisAnnee(f!.du)} et ${moisAnnee(f!.au)}`
+}
+
+/** Ce qu'on écrit aux propriétaires : le texte libre s'il existe, sinon la fenêtre. */
+export function texteEntree(reglages: Reglages = {}): string {
+  return reglages.entree?.trim() || texteFenetre(reglages.fenetre) || ENTREE_DEFAUT
+}
+
 /** Durée d'un contrat en mois entiers, ou null. */
 export function dureeMois(debut?: string, fin?: string): number | null {
   if (!debut || !fin) return null
@@ -239,7 +258,7 @@ function phraseVisale(membres: Membre[]): string | null {
 }
 
 export function lettre(membres: Membre[], reglages: Reglages = {}, annonce?: Annonce): string {
-  const entree = reglages.entree?.trim() || ENTREE_DEFAUT
+  const entree = texteEntree(reglages)
   const loyer = annonce ? loyerCC(annonce) : null
   const lignes = [
     'Bonjour,',
@@ -281,7 +300,7 @@ export function questionsManquantes(a: Annonce): string[] {
 }
 
 export function messageAnnonceur(a: Annonce, membres: Membre[], moi: Membre, reglages: Reglages = {}): string {
-  const entree = reglages.entree?.trim() || ENTREE_DEFAUT
+  const entree = texteEntree(reglages)
   const lignes = [
     'Bonjour,',
     '',

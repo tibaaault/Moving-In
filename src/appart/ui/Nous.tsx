@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import { deconnexion, geocoder, majMembre, majReglages } from '../db'
-import { CONTRATS, ENTREE_DEFAUT } from '../conseils'
+import { fenetre } from '../calcul'
+import { CONTRATS, texteEntree } from '../conseils'
 import { POIDS_DEFAUT } from '../regles'
 import type { Poids, Situation } from '../types'
 import type { Ctx } from './contexte'
@@ -25,6 +26,8 @@ export function Nous({ ctx }: { ctx: Ctx }) {
   const [poids, setPoids] = useState<Poids>({ ...POIDS_DEFAUT, ...foyer.reglages.poids })
   const [situation, setSituation] = useState<Situation>(ctx.moi.situation ?? {})
   const [entree, setEntree] = useState(foyer.reglages.entree ?? '')
+  const [fen, setFen] = useState(fenetre(foyer.reglages))
+  const fenAvant = fenetre(foyer.reglages)
   const majSituation = (patch: Partial<Situation>) => setSituation((x) => ({ ...x, ...patch }))
   const [copie, setCopie] = useState(false)
 
@@ -157,9 +160,17 @@ export function Nous({ ctx }: { ctx: Ctx }) {
 
       <Titre>Notre projet</Titre>
       <Card className="space-y-3 !p-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Champ label="Emménager au plus tôt" type="date" value={fen.du} onChange={(e) => setFen({ ...fen, du: e.target.value })} />
+          <Champ label="Au plus tard" type="date" value={fen.au} onChange={(e) => setFen({ ...fen, au: e.target.value })} />
+        </div>
+        <p className="text-xs text-muted">
+          Les annonces libres en dehors de ces dates sont signalées. Pensez au préavis de vos logements actuels : un mois
+          dans la métropole lilloise (zone tendue), trois mois ailleurs pour un logement vide.
+        </p>
         <Champ
-          label="Entrée souhaitée"
-          placeholder={ENTREE_DEFAUT}
+          label="Entrée souhaitée, en toutes lettres (facultatif)"
+          placeholder={texteEntree({ fenetre: fen })}
           aide="Utilisée dans la lettre et les messages aux propriétaires."
           value={entree}
           onChange={(e) => setEntree(e.target.value)}
@@ -167,9 +178,9 @@ export function Nous({ ctx }: { ctx: Ctx }) {
         <Button
           variant="ghost"
           className="w-full !min-h-11"
-          disabled={entree === (foyer.reglages.entree ?? '')}
+          disabled={entree === (foyer.reglages.entree ?? '') && fen.du === fenAvant.du && fen.au === fenAvant.au}
           onClick={async () => {
-            await majReglages(foyer.id, { ...foyer.reglages, entree: entree.trim() || undefined })
+            await majReglages(foyer.id, { ...foyer.reglages, entree: entree.trim() || undefined, fenetre: fen })
             await ctx.recharger()
           }}
         >

@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { Card } from '../../ui/components'
 import { coutEntree, coutMensuel, estElimine, loyerCC, loyerMaxRevenus } from '../calcul'
 import { majMembre, majReglages } from '../db'
+import { bilanAchats } from '../meubler'
 import { BUDGET_IDEAL, BUDGET_MAX, STATUTS_ACTIFS } from '../regles'
 import type { Reglages } from '../types'
 import type { Ctx } from './contexte'
 import { ChampNombre, euros, Titre } from './kit'
 
 export function Budget({ ctx }: { ctx: Ctx }) {
-  const { foyer, membres, annonces } = ctx.donnees
+  const { foyer, membres, annonces, achats } = ctx.donnees
+  const meubles = bilanAchats(achats)
   const [r, setR] = useState<Reglages>(foyer.reglages)
   const [revenu, setRevenu] = useState<number | null>(ctx.moi.revenu)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -116,6 +118,26 @@ export function Budget({ ctx }: { ctx: Ctx }) {
         </button>
       </div>
 
+      <Titre>Meubler</Titre>
+      <Card className="!p-4 text-sm">
+        {achats.length ? (
+          <>
+            <div className="flex justify-between">
+              <span className="text-muted">Reste à acheter (estimé)</span>
+              <span className="font-semibold tabular-nums">{euros(meubles.reste)}</span>
+            </div>
+            <div className="mt-1 flex justify-between">
+              <span className="text-muted">Déjà dépensé</span>
+              <span className="tabular-nums">{euros(meubles.depense)}</span>
+            </div>
+          </>
+        ) : (
+          <p className="text-muted">
+            Le logement sera vide : la liste « Préparer › Meubler » estime ce qu’il faudra acheter, pièce par pièce.
+          </p>
+        )}
+      </Card>
+
       {actives.length > 0 && (
         <>
           <Titre>Par annonce</Titre>
@@ -134,6 +156,12 @@ export function Budget({ ctx }: { ctx: Ctx }) {
                     <span className="text-muted">À l’entrée</span>
                     <span className="font-semibold tabular-nums">{euros(entree.total)}</span>
                   </div>
+                  {meubles.reste > 0 && (
+                    <div className="mt-1 flex justify-between text-sm">
+                      <span className="text-muted">Entrée + meubles restants</span>
+                      <span className="tabular-nums">{euros(entree.total + meubles.reste)}</span>
+                    </div>
+                  )}
                 </Card>
               )
             })}

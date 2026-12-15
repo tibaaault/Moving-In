@@ -203,10 +203,16 @@ export function ListeAlertes({ alertes }: { alertes: Alerte[] }) {
         <li
           key={a.texte}
           className={`text-sm ${
-            a.niveau === 'bloquant' ? 'text-wrong' : a.niveau === 'attention' ? 'text-amber-700 dark:text-amber-400' : 'text-muted'
+            a.niveau === 'bloquant'
+              ? 'text-wrong'
+              : a.niveau === 'attention'
+                ? 'text-amber-700 dark:text-amber-400'
+                : a.niveau === 'ok'
+                  ? 'text-accent'
+                  : 'text-muted'
           }`}
         >
-          {a.niveau === 'bloquant' ? '⛔' : a.niveau === 'attention' ? '⚠️' : 'ℹ️'} {a.texte}
+          {{ bloquant: '⛔', attention: '⚠️', info: 'ℹ️', ok: '✅' }[a.niveau]} {a.texte}
         </li>
       ))}
     </ul>

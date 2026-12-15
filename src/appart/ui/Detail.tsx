@@ -14,12 +14,13 @@ import {
   trajetsMembres,
 } from '../calcul'
 import { invitationVisite, lettre, messageAnnonceur, messageRelance } from '../conseils'
-import { enregistrerAvis, majAnnonce, supprimerAnnonce } from '../db'
-import { CHECKLIST, CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
-import type { Annonce, Avis, Statut } from '../types'
+import { majAnnonce, supprimerAnnonce } from '../db'
+import { CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
+import type { Annonce, Statut } from '../types'
 import type { Ctx } from './contexte'
-import { Case, Etoiles, euros, ListeAlertes, PastilleScore, Titre, Zone } from './kit'
+import { euros, ListeAlertes, PastilleScore, Titre } from './kit'
 import { Galerie } from './Photos'
+import { ChecklistVisite, MesuresRelevees, MonAvis, NotesCommunes } from './Visite'
 
 function Ligne({ label, valeur, fort }: { label: string; valeur: string; fort?: boolean }) {
   return (
@@ -30,7 +31,19 @@ function Ligne({ label, valeur, fort }: { label: string; valeur: string; fort?: 
   )
 }
 
-export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annonce: Annonce; onModifier: () => void; onRetour: () => void }) {
+export function Detail({
+  ctx,
+  annonce,
+  onModifier,
+  onRetour,
+  onVisite,
+}: {
+  ctx: Ctx
+  annonce: Annonce
+  onModifier: () => void
+  onRetour: () => void
+  onVisite: () => void
+}) {
   const { membres, foyer, avis: tousAvis } = ctx.donnees
   // L'annonce à jour depuis les données rechargées, sinon celle reçue.
   const a = ctx.donnees.annonces.find((x) => x.id === annonce.id) ?? annonce
@@ -41,15 +54,6 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
   const cc = loyerCC(a)
   const energie = energieMensuelle(a)
 
-  // Cases cochées ici, par-dessus la version partagée : on ne perd pas ce
-  // que l'autre coche en même temps pendant la visite.
-  const [cochees, setCochees] = useState<Record<string, boolean | string>>({})
-  const checklist = { ...(a.checklist ?? {}), ...cochees }
-  const [notes, setNotes] = useState(a.notes ?? '')
-  const monAvisInitial: Avis = avis.find((v) => v.user_id === ctx.user.id) ?? {
-    annonce_id: a.id, user_id: ctx.user.id, foyer_id: foyer.id, notes: {}, commentaire: null,
-  }
-  const [monAvis, setMonAvis] = useState(monAvisInitial)
   const [erreur, setErreur] = useState<string | null>(null)
 
   async function sauver(f: () => Promise<void>) {
@@ -64,18 +68,6 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
 
   function changerStatut(statut: Statut) {
     void sauver(() => majAnnonce(a.id, { statut }))
-  }
-
-  function cocher(id: string, v: boolean | string) {
-    const c = { ...checklist, [id]: v }
-    setCochees({ ...cochees, [id]: v })
-    void sauver(() => majAnnonce(a.id, { checklist: c }))
-  }
-
-  function noter(critere: string, n: number) {
-    const v = { ...monAvis, notes: { ...monAvis.notes, [critere]: n } }
-    setMonAvis(v)
-    void sauver(() => enregistrerAvis(v))
   }
 
   async function supprimer() {
@@ -127,7 +119,15 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
         </label>
       )}
 
-      {a.visite_le && <BoutonAgenda annonce={a} />}
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+        {['contacte', 'visite_prevue', 'visite', 'a_contacter'].includes(a.statut) && (
+          <button className="text-sm font-medium text-accent" onClick={onVisite}>
+            🔎 Mode visite
+          </button>
+        )}
+        {a.visite_le && <BoutonAgenda annonce={a} />}
+        <BoutonPartager annonce={a} />
+      </div>
 
       {aRelancer(a) && (
         <p className="mt-3 rounded-xl border border-accent/40 bg-accent-soft p-3 text-sm">
@@ -212,24 +212,7 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
         <Ligne label="Score global" valeur={s.total == null ? '—' : `${s.total}/100`} fort />
       </Card>
 
-      <Titre>Mon avis après la visite</Titre>
-      <Card className="space-y-2 !p-4">
-        {CRITERES.map((c) => (
-          <div key={c.id} className="flex items-center justify-between gap-2">
-            <span className="text-sm">{c.label}</span>
-            <Etoiles valeur={monAvis.notes[c.id]} onChange={(n) => noter(c.id, n)} />
-          </div>
-        ))}
-        <Zone
-          label="Mon commentaire"
-          valeur={monAvis.commentaire ?? ''}
-          lignes={2}
-          onChange={(v) => setMonAvis({ ...monAvis, commentaire: v || null })}
-        />
-        <Button variant="ghost" className="w-full !min-h-11" onClick={() => void sauver(() => enregistrerAvis(monAvis))}>
-          Enregistrer mon commentaire
-        </Button>
-      </Card>
+      <MonAvis key={`avis-${a.id}`} ctx={ctx} annonce={a} />
 
       {autres.map((v) => {
         const m = membres.find((x) => x.user_id === v.user_id)
@@ -246,24 +229,9 @@ export function Detail({ ctx, annonce, onModifier, onRetour }: { ctx: Ctx; annon
         )
       })}
 
-      {CHECKLIST.map((g) => (
-        <div key={g.groupe}>
-          <Titre>Visite · {g.groupe}</Titre>
-          <Card className="!px-4 !py-2">
-            {g.items.map((it) => (
-              <Case key={it.id} coche={checklist[it.id] === true} onChange={(v) => cocher(it.id, v)}>
-                {it.label}
-              </Case>
-            ))}
-          </Card>
-        </div>
-      ))}
-
-      <Titre>Notes communes</Titre>
-      <Zone label="Ce qu’on a appris, les réponses du propriétaire…" valeur={notes} onChange={setNotes} lignes={4} />
-      <Button variant="ghost" className="mt-2 w-full !min-h-11" disabled={notes === (a.notes ?? '')} onClick={() => void sauver(() => majAnnonce(a.id, { notes: notes || null }))}>
-        Enregistrer les notes
-      </Button>
+      <MesuresRelevees annonce={a} />
+      <ChecklistVisite ctx={ctx} annonce={a} />
+      <NotesCommunes key={`notes-${a.id}`} ctx={ctx} annonce={a} />
 
       <div className="mt-8 flex gap-3">
         <Button variant="ghost" className="flex-1" onClick={onModifier}>Modifier la fiche</Button>
@@ -288,8 +256,43 @@ function telechargerIcs(a: Annonce) {
 
 function BoutonAgenda({ annonce }: { annonce: Annonce }) {
   return (
-    <button className="mt-2 text-sm text-accent" onClick={() => telechargerIcs(annonce)}>
+    <button className="text-sm text-accent" onClick={() => telechargerIcs(annonce)}>
       📅 Ajouter la visite à mon agenda
+    </button>
+  )
+}
+
+/** Résumé à envoyer à un proche (parents, amis) : rien n'est partagé sans ce geste. */
+function BoutonPartager({ annonce: a }: { annonce: Annonce }) {
+  const [copie, setCopie] = useState(false)
+  const texte = [
+    a.titre || 'Appartement',
+    [a.adresse, a.ville].filter(Boolean).join(', '),
+    [loyerCC(a) != null ? `${euros(loyerCC(a))} charges comprises` : null, a.surface ? `${a.surface} m²` : null, a.dpe ? `DPE ${a.dpe}` : null]
+      .filter(Boolean)
+      .join(' · '),
+    a.url,
+  ]
+    .filter(Boolean)
+    .join('\n')
+  return (
+    <button
+      className="text-sm text-accent"
+      onClick={async () => {
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: a.titre || 'Appartement', text: texte })
+            return
+          } catch {
+            // Partage annulé : on copie à la place.
+          }
+        }
+        void navigator.clipboard?.writeText(texte)
+        setCopie(true)
+        setTimeout(() => setCopie(false), 2000)
+      }}
+    >
+      {copie ? 'Copié ✓' : '↗︎ Partager'}
     </button>
   )
 }

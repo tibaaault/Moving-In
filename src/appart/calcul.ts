@@ -4,6 +4,7 @@
 import {
   BUDGET_IDEAL,
   BUDGET_MAX,
+  FENETRE_DEFAUT,
   JOURS_RELANCE,
   POIDS_DEFAUT,
   VILLES_ENCADREES,
@@ -118,7 +119,7 @@ export function plafondHonoraires(a: Pick<Annonce, 'surface' | 'ville'>): number
 }
 
 export interface Alerte {
-  niveau: 'bloquant' | 'attention' | 'info'
+  niveau: 'bloquant' | 'attention' | 'info' | 'ok'
   texte: string
 }
 
@@ -166,6 +167,8 @@ export function alertes(a: Annonce, reglages: Reglages = {}): Alerte[] {
     out.push({ niveau: 'attention', texte: `${etage}e étage sans ascenseur : pensez au déménagement et aux courses` })
   if (a.cuisine === 'nue')
     out.push({ niveau: 'info', texte: 'Cuisine à équiper : prévoir plaques, four, frigo, hotte' })
+  const d = disponibilite(a, reglages)
+  if (d) out.push(d)
   if (a.parking == null)
     out.push({ niveau: 'info', texte: 'Parking à vérifier' })
   if (a.meuble == null) out.push({ niveau: 'info', texte: 'Meublé ou non ? À vérifier' })
@@ -318,4 +321,35 @@ export function joursDepuis(iso: string | null | undefined, maintenant = new Dat
 export function aRelancer(a: Pick<Annonce, 'statut' | 'statut_le'>, maintenant = new Date()): boolean {
   const j = joursDepuis(a.statut_le, maintenant)
   return a.statut === 'contacte' && j != null && j >= JOURS_RELANCE
+}
+
+// --- Fenêtre d'emménagement ----------------------------------------------------
+
+export function fenetre(reglages: Reglages = {}): { du: string; au: string } {
+  return { du: reglages.fenetre?.du || FENETRE_DEFAUT.du, au: reglages.fenetre?.au || FENETRE_DEFAUT.au }
+}
+
+function jourMois(iso: string): string {
+  return new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+}
+
+/**
+ * La date de disponibilité comparée à notre fenêtre d'emménagement. Un
+ * logement libre trop tôt veut dire payer deux loyers (ou le perdre) ; trop
+ * tard, rester sans logement.
+ */
+export function disponibilite(a: Annonce, reglages: Reglages = {}): Alerte | null {
+  if (!a.disponible_le) return null
+  const { du, au } = fenetre(reglages)
+  const dispo = a.disponible_le.slice(0, 10)
+  if (dispo > au)
+    return { niveau: 'attention', texte: `Libre seulement le ${jourMois(dispo)}, après votre fenêtre (au plus tard le ${jourMois(au)})` }
+  if (dispo >= du) return { niveau: 'ok', texte: `Libre le ${jourMois(dispo)} : dans votre fenêtre d’emménagement` }
+  const jours = Math.round((Date.parse(du) - Date.parse(dispo)) / 86_400_000)
+  const cc = loyerCC(a)
+  const double = cc ? ` ≈ ${Math.round((cc * jours) / 30 / 10) * 10} € de loyer avant d’emménager si le bail commence à cette date` : ''
+  return {
+    niveau: jours > 45 ? 'attention' : 'info',
+    texte: `Libre dès le ${jourMois(dispo)}, ${jours} jours avant votre fenêtre :${double}. À négocier.`,
+  }
 }

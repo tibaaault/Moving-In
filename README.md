@@ -15,6 +15,12 @@ les données.
   Doublons signalés. Vue **liste** ou **carte** (OpenStreetMap). Badge
   « Nouveau » sur ce que l'autre a ajouté, « À relancer » sur les annonces
   contactées depuis 3 jours sans suite.
+- **Mode visite** sur le téléphone : photo directe, questions à poser, cases
+  à cocher (que l'on peut cocher à deux en même temps), mesures des pièces
+  pour les meubles, avis.
+- **Fenêtre d'emménagement** (janvier–février 2027 par défaut) : chaque
+  annonce indique si elle se libère trop tôt (loyer payé pour rien), trop
+  tard ou pile au bon moment.
 - **Photos** par annonce (captures de l'annonce, photos de visite) :
   compressées sur le téléphone, rangées dans un stockage privé que seuls
   les deux membres peuvent lire.
@@ -38,7 +44,9 @@ les données.
 - **Préparer** : dossier locataire selon le contrat de chacun (CDI,
   alternance…), aides calculées d'après la situation (Visale, Mobili-Jeune,
   Avance Loca-Pass, APL, AL'in), où et comment chercher, arnaques, guide des
-  secteurs avec les trajets, rétroplanning du déménagement.
+  secteurs avec les trajets, rétroplanning du déménagement, et **liste pour
+  meubler** le logement vide : objets de base par pièce, priorités (premier
+  soir, premier mois, plus tard), budget estimé et dépensé, où acheter.
 
 ## Qui voit quoi
 

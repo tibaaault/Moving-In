@@ -42,6 +42,9 @@ export const CUISINES: { id: Cuisine; label: string }[] = [
   { id: 'nue', label: 'À équiper' },
 ]
 
+/** Emménagement en janvier ou février 2027. */
+export const FENETRE_DEFAUT = { du: '2027-01-01', au: '2027-02-28' }
+
 /** Après ce nombre de jours sans réponse, une annonce contactée est à relancer. */
 export const JOURS_RELANCE = 3
 
@@ -96,6 +99,16 @@ export const CHECKLIST: { groupe: string; items: { id: string; label: string }[]
       { id: 'v_parking', label: 'Voir la place de parking, accès facile' },
     ],
   },
+]
+
+/** À mesurer pendant la visite : c'est ce qui manque toujours au moment d'acheter les meubles. */
+export const MESURES: { id: string; label: string; aide?: string }[] = [
+  { id: 'm_salon', label: 'Salon : le plus grand mur libre', aide: 'Pour le canapé et le meuble TV' },
+  { id: 'm_chambre', label: 'Chambre : largeur × longueur', aide: 'Un lit 160×200 demande environ 60 cm de passage de chaque côté' },
+  { id: 'm_fenetres', label: 'Fenêtres : largeur × hauteur', aide: 'Pour les rideaux et les tringles' },
+  { id: 'm_frigo', label: 'Cuisine : place du frigo (l × h)' },
+  { id: 'm_lavelinge', label: 'Emplacement du lave-linge (largeur)' },
+  { id: 'm_acces', label: 'Porte d’entrée et escalier : largeur', aide: 'Un canapé doit pouvoir passer' },
 ]
 
 /** Ce qu'un bailleur n'a pas le droit d'exiger (décret 2015-1437). */

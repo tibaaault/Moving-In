@@ -51,6 +51,8 @@ export interface Reglages {
   demenagement?: number
   /** Date d'entrée souhaitée, en clair : « janvier ou février 2027 ». */
   entree?: string
+  /** Fenêtre d'emménagement : au plus tôt, au plus tard (AAAA-MM-JJ). */
+  fenetre?: { du?: string; au?: string }
 }
 
 export interface Foyer {

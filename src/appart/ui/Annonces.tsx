@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Button } from '../../ui/components'
-import { alertes, aRelancer, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
+import { alertes, aRelancer, disponibilite, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
 import { STATUTS, STATUTS_ACTIFS } from '../regles'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
@@ -165,6 +165,11 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                   <span>{statut?.icon} {statut?.label}</span>
                   {aRelancer(a) && <span className="font-medium text-accent">⏰ À relancer</span>}
+                  {a.disponible_le && (
+                    <span className={disponibilite(a, foyer.reglages)?.niveau === 'ok' ? 'text-accent' : ''}>
+                      📆 libre le {new Date(`${a.disponible_le.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                    </span>
+                  )}
                   {a.created_by && a.created_by !== ctx.user.id && (
                     <span>par {membres.find((m) => m.user_id === a.created_by)?.prenom ?? 'l’autre'}</span>
                   )}

@@ -1,0 +1,240 @@
+import { useState } from 'react'
+import { Button, Card } from '../../ui/components'
+import { enregistrerAvis, majAnnonce } from '../db'
+import { CHECKLIST, CRITERES, MESURES } from '../regles'
+import type { Annonce, Avis } from '../types'
+import type { Ctx } from './contexte'
+import { Case, Champ, Etoiles, Titre, Zone } from './kit'
+import { Galerie } from './Photos'
+
+function fraiche(ctx: Ctx, a: Annonce): Annonce {
+  return ctx.donnees.annonces.find((x) => x.id === a.id) ?? a
+}
+
+/** Les cases de la visite. Ce qu'on coche ici s'ajoute à ce que l'autre coche en même temps. */
+export function ChecklistVisite({ ctx, annonce, mesures = false }: { ctx: Ctx; annonce: Annonce; mesures?: boolean }) {
+  const a = fraiche(ctx, annonce)
+  const [local, setLocal] = useState<Record<string, boolean | string>>({})
+  const [erreur, setErreur] = useState<string | null>(null)
+  const checklist = { ...(a.checklist ?? {}), ...local }
+
+  async function cocher(id: string, v: boolean | string) {
+    setLocal((x) => ({ ...x, [id]: v }))
+    setErreur(null)
+    try {
+      await majAnnonce(a.id, { checklist: { ...(fraiche(ctx, a).checklist ?? {}), ...local, [id]: v } })
+      await ctx.recharger()
+    } catch (e) {
+      setErreur((e as Error).message)
+    }
+  }
+
+  const faits = CHECKLIST.flatMap((g) => g.items).filter((it) => checklist[it.id] === true).length
+  const total = CHECKLIST.flatMap((g) => g.items).length
+
+  return (
+    <>
+      {CHECKLIST.map((g) => (
+        <div key={g.groupe}>
+          <Titre droite={g === CHECKLIST[0] ? <span className="text-xs text-muted">{faits}/{total}</span> : undefined}>
+            Visite · {g.groupe}
+          </Titre>
+          <Card className="!px-4 !py-2">
+            {g.items.map((it) => (
+              <Case key={it.id} coche={checklist[it.id] === true} onChange={(v) => void cocher(it.id, v)}>
+                {it.label}
+              </Case>
+            ))}
+          </Card>
+        </div>
+      ))}
+      {mesures && (
+        <>
+          <Titre>Mesures</Titre>
+          <Card className="space-y-3 !p-4">
+            {MESURES.map((m) => (
+              <Mesure
+                key={m.id + String(checklist[m.id] ?? '')}
+                label={m.label}
+                aide={m.aide}
+                valeur={typeof checklist[m.id] === 'string' ? (checklist[m.id] as string) : ''}
+                onSauver={(v) => void cocher(m.id, v)}
+              />
+            ))}
+          </Card>
+        </>
+      )}
+      {erreur && <p className="mt-2 text-sm text-wrong">{erreur}</p>}
+    </>
+  )
+}
+
+function Mesure({ label, aide, valeur, onSauver }: { label: string; aide?: string; valeur: string; onSauver: (v: string) => void }) {
+  const [v, setV] = useState(valeur)
+  return (
+    <Champ
+      label={label}
+      aide={aide}
+      placeholder="ex. 3,20 m ou 140 × 120"
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => v !== valeur && onSauver(v.trim())}
+    />
+  )
+}
+
+/** Les mesures déjà relevées, en lecture. */
+export function MesuresRelevees({ annonce }: { annonce: Annonce }) {
+  const relevees = MESURES.filter((m) => typeof annonce.checklist?.[m.id] === 'string' && annonce.checklist[m.id])
+  if (!relevees.length) return null
+  return (
+    <>
+      <Titre>Mesures relevées</Titre>
+      <Card className="!p-4">
+        {relevees.map((m) => (
+          <div key={m.id} className="flex justify-between gap-3 py-1 text-sm">
+            <span className="text-muted">{m.label}</span>
+            <span className="text-right tabular-nums">{annonce.checklist[m.id] as string}</span>
+          </div>
+        ))}
+      </Card>
+    </>
+  )
+}
+
+export function MonAvis({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
+  const { foyer, avis } = ctx.donnees
+  const initial: Avis = avis.find((v) => v.annonce_id === annonce.id && v.user_id === ctx.user.id) ?? {
+    annonce_id: annonce.id, user_id: ctx.user.id, foyer_id: foyer.id, notes: {}, commentaire: null,
+  }
+  const [monAvis, setMonAvis] = useState(initial)
+  const [erreur, setErreur] = useState<string | null>(null)
+  const [enregistre, setEnregistre] = useState(false)
+
+  async function sauver(v: Avis) {
+    setErreur(null)
+    try {
+      await enregistrerAvis(v)
+      await ctx.recharger()
+      return true
+    } catch (e) {
+      setErreur((e as Error).message)
+      return false
+    }
+  }
+
+  function noter(critere: string, n: number) {
+    const v = { ...monAvis, notes: { ...monAvis.notes, [critere]: n } }
+    setMonAvis(v)
+    void sauver(v)
+  }
+
+  return (
+    <>
+      <Titre>Mon avis</Titre>
+      <Card className="space-y-2 !p-4">
+        {CRITERES.map((c) => (
+          <div key={c.id} className="flex items-center justify-between gap-2">
+            <span className="text-sm">{c.label}</span>
+            <Etoiles valeur={monAvis.notes[c.id]} onChange={(n) => noter(c.id, n)} />
+          </div>
+        ))}
+        <Zone
+          label="Mon commentaire"
+          valeur={monAvis.commentaire ?? ''}
+          lignes={2}
+          onChange={(v) => {
+            setEnregistre(false)
+            setMonAvis({ ...monAvis, commentaire: v || null })
+          }}
+        />
+        <Button
+          variant="ghost"
+          className="w-full !min-h-11"
+          onClick={() => void sauver(monAvis).then((ok) => ok && setEnregistre(true))}
+        >
+          {enregistre ? 'Enregistré ✓' : 'Enregistrer mon commentaire'}
+        </Button>
+        {erreur && <p className="text-sm text-wrong">{erreur}</p>}
+      </Card>
+    </>
+  )
+}
+
+export function NotesCommunes({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
+  const a = fraiche(ctx, annonce)
+  const [notes, setNotes] = useState(a.notes ?? '')
+  const [erreur, setErreur] = useState<string | null>(null)
+  return (
+    <>
+      <Titre>Notes communes</Titre>
+      <Zone label="Ce qu’on a appris, les réponses du propriétaire…" valeur={notes} onChange={setNotes} lignes={4} />
+      <Button
+        variant="ghost"
+        className="mt-2 w-full !min-h-11"
+        disabled={notes === (a.notes ?? '')}
+        onClick={async () => {
+          setErreur(null)
+          try {
+            await majAnnonce(a.id, { notes: notes || null })
+            await ctx.recharger()
+          } catch (e) {
+            setErreur((e as Error).message)
+          }
+        }}
+      >
+        Enregistrer les notes
+      </Button>
+      {erreur && <p className="mt-2 text-sm text-wrong">{erreur}</p>}
+    </>
+  )
+}
+
+/**
+ * Pendant la visite, sur le téléphone : photos, questions, cases à cocher,
+ * mesures et avis, sans rien d'autre à l'écran.
+ */
+export function Visite({ ctx, annonce, onFini }: { ctx: Ctx; annonce: Annonce; onFini: () => void }) {
+  const a = fraiche(ctx, annonce)
+  const lieu = [a.adresse, a.ville].filter(Boolean).join(', ')
+  const avant: Annonce['statut'][] = ['a_contacter', 'contacte', 'visite_prevue']
+
+  async function terminer() {
+    if (avant.includes(a.statut)) {
+      try {
+        await majAnnonce(a.id, { statut: 'visite' })
+        await ctx.recharger()
+      } catch {
+        // Hors ligne : le statut se changera depuis la fiche.
+      }
+    }
+    onFini()
+  }
+
+  return (
+    <div>
+      <h2 className="text-xl font-semibold">{a.titre || 'Sans titre'}</h2>
+      {lieu && (
+        <a
+          className="mt-1 inline-block text-sm text-accent underline"
+          target="_blank"
+          rel="noreferrer"
+          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lieu)}`}
+        >
+          {lieu} ↗
+        </a>
+      )}
+      {a.contact && <p className="mt-1 text-sm text-muted">Contact : {a.contact}</p>}
+
+      <Galerie ctx={ctx} annonce={a} camera />
+
+      <ChecklistVisite ctx={ctx} annonce={a} mesures />
+      <MonAvis ctx={ctx} annonce={a} />
+      <NotesCommunes ctx={ctx} annonce={a} />
+
+      <Button className="mt-8 w-full" onClick={() => void terminer()}>
+        Visite terminée
+      </Button>
+    </div>
+  )
+}

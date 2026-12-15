@@ -8,8 +8,9 @@ import { INTERDITS, TACHES } from '../regles'
 import type { Membre } from '../types'
 import type { Ctx } from './contexte'
 import { Case, Titre } from './kit'
+import { Meubler } from './Meubler'
 
-type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'demenagement'
+type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'demenagement' | 'meubler'
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'dossier', label: 'Dossier' },
@@ -17,6 +18,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'chercher', label: 'Chercher' },
   { id: 'secteurs', label: 'Secteurs' },
   { id: 'demenagement', label: 'Déménagement' },
+  { id: 'meubler', label: 'Meubler' },
 ]
 
 export function Preparer({ ctx }: { ctx: Ctx }) {
@@ -41,6 +43,7 @@ export function Preparer({ ctx }: { ctx: Ctx }) {
       {section === 'chercher' && <Chercher />}
       {section === 'secteurs' && <Secteurs ctx={ctx} />}
       {section === 'demenagement' && <Demenagement ctx={ctx} />}
+      {section === 'meubler' && <Meubler ctx={ctx} />}
     </div>
   )
 }
