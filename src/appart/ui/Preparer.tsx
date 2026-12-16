@@ -3,8 +3,8 @@ import { Button, Card, ProgressBar } from '../../ui/components'
 import { trajet } from '../calcul'
 import { aides, lettre, piecesDossier } from '../conseils'
 import { majMembre, majReglages } from '../db'
-import { ARNAQUES, CONSEILS, FILTRES, SECTEURS, SITES, type Secteur } from '../guide'
-import { INTERDITS, TACHES } from '../regles'
+import { ARNAQUES, CONSEILS, FILTRES, lienLeboncoin, SECTEURS, SITES, type Secteur } from '../guide'
+import { BUDGET_MAX, INTERDITS, TACHES } from '../regles'
 import type { Membre } from '../types'
 import type { Ctx } from './contexte'
 import { Case, copier, Titre } from './kit'
@@ -42,7 +42,7 @@ export function Preparer({ ctx }: { ctx: Ctx }) {
       </div>
       {section === 'dossier' && <Dossier ctx={ctx} />}
       {section === 'aides' && <Aides ctx={ctx} />}
-      {section === 'chercher' && <Chercher />}
+      {section === 'chercher' && <Chercher ctx={ctx} />}
       {section === 'secteurs' && <Secteurs ctx={ctx} />}
       {section === 'bail' && <Bail ctx={ctx} />}
       {section === 'demenagement' && <Demenagement ctx={ctx} />}
@@ -198,9 +198,46 @@ function Aides({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function Chercher() {
+function Chercher({ ctx }: { ctx: Ctx }) {
+  const max = ctx.donnees.foyer.reglages.budgetMax ?? BUDGET_MAX
+  const [choisis, setChoisis] = useState<string[]>(SECTEURS.map((s) => s.id))
+  const communes = SECTEURS.filter((s) => choisis.includes(s.id)).flatMap((s) => s.communes)
   return (
     <div>
+      <Titre>Recherche prête</Titre>
+      <Card className="!p-4">
+        <p className="text-sm leading-relaxed">
+          Leboncoin, déjà filtré : location non meublée, 2 pièces ou plus, jusqu’à <strong>{max} €</strong> par mois, dans :
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {SECTEURS.map((s) => {
+            const actif = choisis.includes(s.id)
+            return (
+              <button
+                key={s.id}
+                onClick={() => setChoisis(actif ? choisis.filter((x) => x !== s.id) : [...choisis, s.id])}
+                className={`rounded-full border px-3 py-1.5 text-sm ${actif ? 'border-accent bg-accent-soft text-accent' : 'border-line text-muted'}`}
+              >
+                {s.nom}
+              </button>
+            )
+          })}
+        </div>
+        <a
+          href={communes.length ? lienLeboncoin({ communes, loyerMax: max }) : undefined}
+          target="_blank"
+          rel="noreferrer"
+          aria-disabled={!communes.length}
+          className={`mt-3 flex min-h-12 items-center justify-center rounded-xl bg-accent px-4 font-medium text-white ${communes.length ? '' : 'pointer-events-none opacity-50'}`}
+        >
+          Voir les annonces sur Leboncoin ↗
+        </a>
+        <p className="mt-2 text-xs text-muted">
+          Sur la page de résultats, vérifiez les filtres puis enregistrez la recherche (« Sauvegarder la recherche ») : Leboncoin
+          vous préviendra à chaque nouvelle annonce. Le budget vient de l’onglet « Budget ».
+        </p>
+      </Card>
+
       <Titre>Les filtres à mettre partout</Titre>
       <Card className="!p-4">
         <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -242,7 +279,7 @@ function Chercher() {
   )
 }
 
-function CarteSecteur({ s, membres }: { s: Secteur; membres: Membre[] }) {
+function CarteSecteur({ s, membres, max }: { s: Secteur; membres: Membre[]; max: number }) {
   const trajets = membres.filter((m) => m.travail).map((m) => ({ m, t: trajet(s, m.travail!) }))
   return (
     <Card className="!p-4">
@@ -268,12 +305,21 @@ function CarteSecteur({ s, membres }: { s: Secteur; membres: Membre[] }) {
       </div>
       <p className="mt-3 text-sm"><span className="text-muted">Transports :</span> {s.transports}</p>
       <p className="mt-1 text-sm"><span className="text-muted">Se garer :</span> {s.stationnement}</p>
+      <a
+        className="mt-3 inline-block text-sm font-medium text-accent"
+        href={lienLeboncoin({ communes: s.communes, loyerMax: max })}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Annonces du secteur sur Leboncoin ↗
+      </a>
     </Card>
   )
 }
 
 function Secteurs({ ctx }: { ctx: Ctx }) {
-  const { membres } = ctx.donnees
+  const { membres, foyer } = ctx.donnees
+  const max = foyer.reglages.budgetMax ?? BUDGET_MAX
   const sansTravail = membres.every((m) => !m.travail)
   return (
     <div>
@@ -284,7 +330,7 @@ function Secteurs({ ctx }: { ctx: Ctx }) {
       )}
       <Titre>Vos secteurs</Titre>
       <div className="space-y-3">
-        {SECTEURS.filter((s) => s.type === 'vise').map((s) => <CarteSecteur key={s.id} s={s} membres={membres} />)}
+        {SECTEURS.filter((s) => s.type === 'vise').map((s) => <CarteSecteur key={s.id} s={s} membres={membres} max={max} />)}
       </div>
       <Titre>À considérer aussi</Titre>
       <p className="mb-2 text-sm text-muted">
@@ -292,7 +338,7 @@ function Secteurs({ ctx }: { ctx: Ctx }) {
         facilitent le stationnement.
       </p>
       <div className="space-y-3">
-        {SECTEURS.filter((s) => s.type === 'suggestion').map((s) => <CarteSecteur key={s.id} s={s} membres={membres} />)}
+        {SECTEURS.filter((s) => s.type === 'suggestion').map((s) => <CarteSecteur key={s.id} s={s} membres={membres} max={max} />)}
       </div>
       <p className="mt-3 text-xs text-muted">Repères généraux et ordres de grandeur : rien ne remplace une visite le soir et le week-end.</p>
     </div>

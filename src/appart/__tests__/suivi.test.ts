@@ -5,6 +5,7 @@ import { lireAnnonce } from '../parse'
 import { bilanAchats, LISTE_DE_BASE, manquants } from '../meubler'
 import { avancementEdl, defauts, lettreComplement, limiteComplement, photosEdl, PIECES_EDL, recapitulatif } from '../edl'
 import { envoiAuPlusTard, finPreavis, lettreConge, moisPreavis } from '../bail'
+import { lienLeboncoin, SECTEURS } from '../guide'
 import { analyser, minutesAPied, requete } from '../quartier'
 import type { Achat, Annonce, Edl, Membre } from '../types'
 
@@ -239,5 +240,21 @@ describe('bail et congé', () => {
     expect(tendue).toContain('M. Dupont')
     expect(lettreConge(moi, { zoneTendue: false })).toContain('trois mois')
     expect(lettreConge(moi, { meuble: true })).toContain('meublé')
+  })
+})
+
+describe('recherche prête', () => {
+  it('construit une recherche Leboncoin filtrée', () => {
+    const u = new URL(lienLeboncoin({ communes: ['Lille_59000', "Villeneuve-d'Ascq_59650", 'Lille_59000'], loyerMax: 900 }))
+    expect(u.origin + u.pathname).toBe('https://www.leboncoin.fr/recherche')
+    expect(u.searchParams.get('category')).toBe('10')
+    expect(u.searchParams.get('locations')).toBe("Lille_59000,Villeneuve-d'Ascq_59650")
+    expect(u.searchParams.get('furnished')).toBe('2')
+    expect(u.searchParams.get('price')).toBe('min-900')
+    expect(u.searchParams.get('rooms')).toBe('2-max')
+  })
+
+  it('a une commune pour chaque secteur', () => {
+    for (const s of SECTEURS) for (const c of s.communes) expect(c).toMatch(/^[A-Za-zÀ-ÿ' -]+_\d{5}$/)
   })
 })

@@ -14,6 +14,8 @@ export interface Secteur {
   transports: string
   stationnement: string
   encadre: boolean
+  /** Communes et codes postaux, au format des recherches Leboncoin. */
+  communes: string[]
 }
 
 export const SECTEURS: Secteur[] = [
@@ -34,6 +36,7 @@ export const SECTEURS: Secteur[] = [
     transports: 'Métro et tram à la gare Lille-Flandres ou Rihour, puis ligne 1 vers Villeneuve-d’Ascq. V’Lille partout.',
     stationnement: 'Difficile : stationnement payant, rues étroites. Exiger une place privée ou un box dans l’annonce.',
     encadre: true,
+    communes: ['Lille_59000'],
   },
   {
     id: 'camphin',
@@ -47,6 +50,7 @@ export const SECTEURS: Secteur[] = [
     transports: 'Bus seulement ; la gare la plus proche est à Baisieux.',
     stationnement: 'Facile : garages et places devant les maisons.',
     encadre: false,
+    communes: ['Camphin-en-Pévèle_59780'],
   },
   {
     id: 'cysoing',
@@ -60,6 +64,7 @@ export const SECTEURS: Secteur[] = [
     transports: 'Bus ; voiture quasi indispensable au quotidien.',
     stationnement: 'Facile.',
     encadre: false,
+    communes: ['Cysoing_59830'],
   },
   {
     id: 'baisieux',
@@ -73,6 +78,7 @@ export const SECTEURS: Secteur[] = [
     transports: 'TER Lille–Tournai, bus.',
     stationnement: 'Facile.',
     encadre: false,
+    communes: ['Baisieux_59780'],
   },
   {
     id: 'vda',
@@ -86,6 +92,7 @@ export const SECTEURS: Secteur[] = [
     transports: 'Métro ligne 1, bus, pistes cyclables nombreuses.',
     stationnement: 'Plutôt facile, places souvent incluses.',
     encadre: false,
+    communes: ["Villeneuve-d'Ascq_59650"],
   },
   {
     id: 'hellemmes-fives',
@@ -99,6 +106,7 @@ export const SECTEURS: Secteur[] = [
     transports: 'Métro ligne 1 (Fives, Marbrerie, Mairie d’Hellemmes).',
     stationnement: 'Moyen ; plus simple que dans le centre.',
     encadre: true,
+    communes: ['Lille_59000'],
   },
   {
     id: 'sainghin',
@@ -112,6 +120,7 @@ export const SECTEURS: Secteur[] = [
     transports: 'Bus ; gare d’Ascq ou de Baisieux à proximité selon la commune.',
     stationnement: 'Facile.',
     encadre: false,
+    communes: ['Sainghin-en-Mélantois_59262', 'Anstaing_59152', 'Chéreng_59152', 'Tressin_59152'],
   },
 ]
 
@@ -130,6 +139,33 @@ export const SITES: Site[] = [
   { nom: 'Locservice', url: 'https://www.locservice.fr/', note: 'Vous publiez votre profil, les propriétaires vous contactent.' },
   { nom: 'AL’in (Action Logement)', url: 'https://al-in.fr/', note: 'Logements réservés aux salariés du privé, loyers modérés.' },
 ]
+
+/**
+ * Recherche Leboncoin déjà filtrée : location, appartement ou maison, non
+ * meublé, loyer maximum, nombre de pièces minimum, communes choisies.
+ */
+export function lienLeboncoin({
+  communes,
+  loyerMax,
+  piecesMin = 2,
+  maisons = true,
+}: {
+  communes: string[]
+  loyerMax: number
+  piecesMin?: number
+  maisons?: boolean
+}): string {
+  // Virgules laissées telles quelles entre les valeurs, comme sur le site.
+  const p: [string, string[]][] = [
+    ['category', ['10']],
+    ['locations', [...new Set(communes)]],
+    ['real_estate_type', maisons ? ['1', '2'] : ['2']],
+    ['furnished', ['2']],
+    ['price', [`min-${Math.round(loyerMax)}`]],
+    ['rooms', [`${piecesMin}-max`]],
+  ]
+  return `https://www.leboncoin.fr/recherche?${p.map(([k, v]) => `${k}=${v.map(encodeURIComponent).join(',')}`).join('&')}`
+}
 
 export const FILTRES = [
   'Location · Appartement ou maison',

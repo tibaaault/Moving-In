@@ -50,7 +50,9 @@ les données.
   le CDI est pris en compte), coût réel par mois, coût d'entrée.
 - **Préparer** : dossier locataire selon le contrat de chacun (CDI,
   alternance…), aides calculées d'après la situation (Visale, Mobili-Jeune,
-  Avance Loca-Pass, APL, AL'in), où et comment chercher, arnaques, guide des
+  Avance Loca-Pass, APL, AL'in), **recherche Leboncoin déjà filtrée** (non
+  meublé, budget, 2 pièces, vos communes) à enregistrer en alerte, où et
+  comment chercher, arnaques, guide des
   secteurs avec les trajets, **bail** (ce qu'il doit contenir, clauses sans
   effet, lettre de congé avec le préavis calculé : 1 mois en zone tendue),
   rétroplanning du déménagement, et **liste pour
