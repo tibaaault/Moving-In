@@ -7,6 +7,8 @@ import { POIDS_DEFAUT } from '../regles'
 import type { Poids, Situation } from '../types'
 import type { Ctx } from './contexte'
 import { Champ, Choix, copier, Titre } from './kit'
+import { annoncesCsv, sauvegardeJson, telecharger } from '../export'
+import { aujourdhui } from '../etapes'
 import { Notifications } from './Notifications'
 
 /** Lieux de travail déjà connus, pour ne pas avoir à chercher l'adresse. */
@@ -224,6 +226,30 @@ export function Nous({ ctx }: { ctx: Ctx }) {
           Les critères éliminatoires (meublé, pas de chambre séparée, pas de parking, hors budget, DPE G)
           ne comptent pas dans le score : l’annonce est simplement signalée et passe en fin de liste.
         </p>
+      </Card>
+
+      <Titre>Nos données</Titre>
+      <Card className="!p-4">
+        <p className="text-sm text-muted">
+          Une copie de tout ce que nous avons saisi, à garder de côté ou à ouvrir dans un tableur.
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button
+            variant="ghost"
+            className="!min-h-11"
+            onClick={() => telecharger(`annonces-${aujourdhui()}.csv`, annoncesCsv(ctx.donnees), 'text/csv;charset=utf-8')}
+          >
+            Annonces (tableur)
+          </Button>
+          <Button
+            variant="ghost"
+            className="!min-h-11"
+            onClick={() => telecharger(`moving-in-${aujourdhui()}.json`, sauvegardeJson(ctx.donnees), 'application/json')}
+          >
+            Tout (sauvegarde)
+          </Button>
+        </div>
+        <p className="mt-2 text-xs text-muted">Les photos restent dans l’application : la sauvegarde ne contient que leurs noms.</p>
       </Card>
 
       <div className="mt-8 space-y-2 text-center text-sm">

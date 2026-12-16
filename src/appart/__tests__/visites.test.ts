@@ -74,3 +74,29 @@ describe('repère de prix', () => {
     expect(reperePrix(annonce({ surface: null }), autres)).toBeNull()
   })
 })
+
+describe('export', async () => {
+  const { annoncesCsv, sauvegardeJson } = await import('../export')
+  const d = {
+    foyer: { id: 'f', nom: 'Nous', code: 'X', reglages: {} },
+    membres: [{ foyer_id: 'f', user_id: 'u', prenom: 'Lou', travail: { label: 'Decathlon', lat: 50.6224, lon: 3.1397 }, revenu: null, dossier: {}, situation: {} }],
+    annonces: [annonce({ titre: 'T2 "lumineux"; calme', loyer_hc: 790.5, lat: 50.6405, lon: 3.0635, url: 'https://x' })],
+    avis: [],
+    achats: [],
+  }
+
+  it('produit un CSV lisible par Excel en français', () => {
+    const csv = annoncesCsv(d)
+    expect(csv.startsWith('﻿Titre;Ville;')).toBe(true)
+    const [entetes, ligne] = csv.slice(1).split('\r\n')
+    expect(entetes).toContain('Voiture Lou (min)')
+    expect(ligne.startsWith('"T2 ""lumineux""; calme";Lille;;Visite prévue;')).toBe(true)
+    expect(ligne).toContain(';790,5;50;840,5;')
+  })
+
+  it('sauvegarde tout en JSON', () => {
+    const j = JSON.parse(sauvegardeJson(d, new Date('2026-12-16T10:00:00Z')))
+    expect(j).toMatchObject({ application: 'Moving In', exporte_le: '2026-12-16T10:00:00.000Z' })
+    expect(j.annonces).toHaveLength(1)
+  })
+})

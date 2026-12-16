@@ -76,6 +76,9 @@ les données.
   meubler** le logement vide : objets de base par pièce, priorités (premier
   soir, premier mois, plus tard), budget estimé et dépensé, où acheter.
 
+- **Export** (onglet « Nous ») : les annonces en tableau (CSV pour Excel,
+  Numbers ou Google Sheets) et une sauvegarde complète en JSON.
+
 ## Qui voit quoi
 
 Le code est public ; **les données ne le sont pas.**
