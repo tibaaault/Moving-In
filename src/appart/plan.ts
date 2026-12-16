@@ -70,7 +70,15 @@ export const COULEURS_MEUBLE: { nom: string; couleur: string }[] = [
 export const TEINTABLES: Partial<Record<TypeMeuble, string>> = {
   canape3: 'Tissu',
   canape2: 'Tissu',
+  canape_angle: 'Tissu',
+  pouf: 'Tissu',
   fauteuil: 'Tissu',
+  buffet: 'Finition',
+  table_ronde: 'Plateau',
+  console: 'Finition',
+  chaussures: 'Finition',
+  banc: 'Finition',
+  lit90: 'Housse de couette',
   table_basse: 'Plateau',
   table4: 'Plateau',
   table6: 'Plateau',
@@ -207,6 +215,11 @@ export interface ModeleMeuble {
 export const CATALOGUE = {
   canape3: { nom: 'Canapé 3 places', categorie: 'Salon', l: 210, p: 92, h: 80, mots: ['canapé', 'canape'] },
   canape2: { nom: 'Canapé 2 places', categorie: 'Salon', l: 165, p: 88, h: 80 },
+  canape_angle: { nom: 'Canapé d’angle', categorie: 'Salon', l: 250, p: 160, h: 80, mots: ['canapé d’angle', "canapé d'angle", 'canapé angle'] },
+  pouf: { nom: 'Pouf', categorie: 'Salon', l: 45, p: 45, h: 40, mots: ['pouf'] },
+  buffet: { nom: 'Buffet', categorie: 'Salon', l: 160, p: 45, h: 80, mots: ['buffet', 'enfilade'] },
+  table_ronde: { nom: 'Table ronde', categorie: 'Salon', l: 110, p: 110, h: 75, mots: ['table ronde'] },
+  lampadaire: { nom: 'Lampadaire', categorie: 'Salon', l: 30, p: 30, h: 170, mots: ['lampadaire'] },
   fauteuil: { nom: 'Fauteuil', categorie: 'Salon', l: 80, p: 80, h: 85, mots: ['fauteuil'] },
   table_basse: { nom: 'Table basse', categorie: 'Salon', l: 100, p: 55, h: 40, mots: ['table basse'] },
   meuble_tv: { nom: 'Meuble TV', categorie: 'Salon', l: 160, p: 40, h: 50, mots: ['meuble tv'] },
@@ -222,15 +235,20 @@ export const CATALOGUE = {
   armoire: { nom: 'Armoire', categorie: 'Chambre', l: 100, p: 60, h: 200, mots: ['armoire', 'penderie'] },
   dressing: { nom: 'Dressing ouvert', categorie: 'Chambre', l: 150, p: 50, h: 200 },
   commode: { nom: 'Commode', categorie: 'Chambre', l: 80, p: 45, h: 85, mots: ['commode'] },
+  lit90: { nom: 'Lit 90×190 (amis)', categorie: 'Chambre', l: 95, p: 200, h: 55, mots: ['lit d’appoint', 'lit 90'] },
   plan_travail: { nom: 'Meuble de cuisine', categorie: 'Cuisine', l: 120, p: 60, h: 90 },
   frigo: { nom: 'Réfrigérateur', categorie: 'Cuisine', l: 60, p: 65, h: 180, mots: ['réfrigérateur', 'frigo'] },
   lave_linge: { nom: 'Lave-linge', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-linge'] },
   lave_vaisselle: { nom: 'Lave-vaisselle', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-vaisselle'] },
+  seche_linge: { nom: 'Sèche-linge', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['sèche-linge', 'seche-linge'] },
   douche: { nom: 'Douche', categorie: 'Salle de bain', l: 90, p: 90, h: 200 },
   baignoire: { nom: 'Baignoire', categorie: 'Salle de bain', l: 170, p: 75, h: 55 },
   lavabo: { nom: 'Meuble lavabo', categorie: 'Salle de bain', l: 70, p: 45, h: 85 },
   wc: { nom: 'Toilettes', categorie: 'Salle de bain', l: 40, p: 65, h: 75 },
   velo: { nom: 'Vélo', categorie: 'Divers', l: 175, p: 60, h: 100, mots: ['vélo'] },
+  console: { nom: 'Console d’entrée', categorie: 'Divers', l: 100, p: 35, h: 80, mots: ['console'] },
+  chaussures: { nom: 'Meuble à chaussures', categorie: 'Divers', l: 80, p: 30, h: 100, mots: ['chaussures'] },
+  banc: { nom: 'Banc', categorie: 'Divers', l: 110, p: 35, h: 45, mots: ['banc'] },
   plante: { nom: 'Plante', categorie: 'Divers', l: 45, p: 45, h: 120, mots: ['plante'] },
   bloc: { nom: 'Autre meuble', categorie: 'Divers', l: 60, p: 60, h: 80 },
 } satisfies Record<string, ModeleMeuble>
@@ -498,7 +516,7 @@ export function verifier(plan: Plan): Remarque[] {
       const bb = boite(b)
       if (recouvre(ba, bb)) {
         // Chaises glissées sous la table, chevets contre le lit : rien d'anormal.
-        const sous = (x: Meuble, y: Meuble) => x.type === 'chaise' && (y.type === 'table4' || y.type === 'table6' || y.type === 'bureau')
+        const sous = (x: Meuble, y: Meuble) => x.type === 'chaise' && (y.type === 'table4' || y.type === 'table6' || y.type === 'table_ronde' || y.type === 'bureau')
         if (!sous(a, b) && !sous(b, a)) r.push({ texte: `${a.nom} et ${article(b.nom)} se chevauchent.`, ids: [a.id, b.id] })
         continue
       }
@@ -506,7 +524,7 @@ export function verifier(plan: Plan): Remarque[] {
       const ia = pieceEn(plan, a.x, a.y)?.id
       const memePiece = ia !== undefined && ia === pieceEn(plan, b.x, b.y)?.id
       const e = memePiece ? ecartFace(ba, bb) : null
-      const assis = (x: Meuble) => x.type === 'chaise' || x.type === 'table_basse' || x.type === 'chevet'
+      const assis = (x: Meuble) => ['chaise', 'table_basse', 'chevet', 'pouf', 'lampadaire', 'plante'].includes(x.type)
       if (e != null && e > 2 && e < PASSAGE && !assis(a) && !assis(b))
         r.push({ texte: `Passage de ${Math.round(e)} cm entre ${article(a.nom)} et ${article(b.nom)} (${PASSAGE} cm conseillés).`, ids: [a.id, b.id] })
     }
@@ -602,6 +620,34 @@ function nomPorte(plan: Plan, o: Ouverture, p: Piece): string {
 
 /** Posés par le bailleur ou montés sur place : pas à faire passer par la porte. */
 const FIXES = new Set<string>(['douche', 'baignoire', 'wc', 'lavabo', 'plan_travail'])
+
+// --- Formes sur le plan ----------------------------------------------------------
+
+const RONDS = new Set<string>(['table_ronde', 'pouf', 'lampadaire', 'plante'])
+
+/**
+ * Le contour d'un meuble vu de dessus : un cercle pour ce qui est rond, un L
+ * pour le canapé d'angle, sinon un rectangle (son emprise, voir boite()).
+ */
+export function forme(m: Meuble): { cercle: { cx: number; cy: number; r: number } } | { chemin: string } | null {
+  if (RONDS.has(m.type)) return { cercle: { cx: m.x, cy: m.y, r: Math.min(m.l, m.p) / 2 } }
+  if (m.type !== 'canape_angle') return null
+  const { l, p } = m
+  const assise = Math.min(92, p - 30, l - 30)
+  // Le L vu sans rotation (façade vers le bas), méridienne à droite.
+  const points = [
+    [-l / 2, -p / 2],
+    [l / 2, -p / 2],
+    [l / 2, p / 2],
+    [l / 2 - assise, p / 2],
+    [l / 2 - assise, -p / 2 + assise],
+    [-l / 2, -p / 2 + assise],
+  ]
+  const a = (m.rot * Math.PI) / 180
+  const [c, sn] = [Math.round(Math.cos(a)), Math.round(Math.sin(a))]
+  const tournes = points.map(([x, y]) => [m.x + x * c - y * sn, m.y + x * sn + y * c])
+  return { chemin: `M ${tournes.map(([x, y]) => `${x} ${y}`).join(' L ')} Z` }
+}
 
 // --- Cotes ----------------------------------------------------------------------
 

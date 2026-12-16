@@ -97,9 +97,51 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
         boite(g, m, largeur - 2, 14, p - 26, k ? eclaircir(k) : C.tissuClair, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, 11)
       break
     }
+    case 'canape_angle': {
+      const assise = 42
+      const a = Math.min(92, p - 30, l - 30)
+      const tissu = k ?? C.tissu
+      const coussin = k ? eclaircir(k) : C.tissuClair
+      // Partie le long du dossier, puis méridienne à droite.
+      boite(g, m, l, assise - 12, a, tissu, 0, (assise - 12) / 2, arriere + a / 2)
+      boite(g, m, a, assise - 12, p - a, tissu, l / 2 - a / 2, (assise - 12) / 2, arriere + a + (p - a) / 2)
+      boite(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11)
+      boite(g, m, 18, 62, a, tissu, -l / 2 + 9, 31, arriere + a / 2)
+      boite(g, m, 18, 62, p, tissu, l / 2 - 9, 31, 0)
+      const n = Math.max(2, Math.round((l - a - 18) / 70))
+      const largeur = (l - a - 18) / n
+      for (let i = 0; i < n; i++) boite(g, m, largeur - 2, 14, a - 26, coussin, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, arriere + 22 + (a - 26) / 2)
+      boite(g, m, a - 20, 14, p - 26, coussin, l / 2 - a / 2 - 9, assise - 5, arriere + 22 + (p - 26) / 2)
+      break
+    }
+    case 'pouf':
+      cylindre(g, m, Math.min(l, p) / 2, h, k ?? C.tissu, 0, h / 2, 0)
+      break
+    case 'table_ronde': {
+      cylindre(g, m, Math.min(l, p) / 2, 4, k ?? C.boisClair, 0, h - 2, 0)
+      cylindre(g, m, 5, h - 4, C.bois, 0, (h - 4) / 2, 0)
+      cylindre(g, m, 25, 3, C.bois, 0, 1.5, 0)
+      break
+    }
+    case 'lampadaire': {
+      cylindre(g, m, 13, 3, C.noir, 0, 1.5, 0)
+      cylindre(g, m, 1.2, h - 30, C.noir, 0, (h - 30) / 2, 0)
+      cylindre(g, m, 17, 28, '#efe6d2', 0, h - 14, 0, 12)
+      break
+    }
+    case 'buffet':
+    case 'chaussures': {
+      boite(g, m, l, h - 10, p, k ?? (meuble.type === 'buffet' ? C.boisClair : C.blanc), 0, 10 + (h - 10) / 2, 0)
+      pieds(g, m, l, p, 10, C.bois, 3, 5)
+      const portes = Math.max(2, Math.round(l / 45))
+      for (let i = 1; i < portes; i++) boite(g, m, 0.8, h - 14, 1, '#6b6258', -l / 2 + (l / portes) * i, 10 + (h - 10) / 2, p / 2 + 0.3)
+      break
+    }
     case 'table_basse':
     case 'table4':
     case 'table6':
+    case 'console':
+    case 'banc':
     case 'bureau': {
       const bois = k ?? (meuble.type === 'table_basse' ? C.bois : C.boisClair)
       boite(g, m, l, 4, p, bois, 0, h - 2, 0)
@@ -141,7 +183,8 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       boite(g, m, l, 1, p, k ?? C.tapis, 0, 0.5, 0)
       break
     case 'lit160':
-    case 'lit140': {
+    case 'lit140':
+    case 'lit90': {
       boite(g, m, l, 26, p, C.bois, 0, 13, 0)
       boite(g, m, l - 6, 22, p - 14, C.drap, 0, 26 + 11, 4)
       boite(g, m, l, 100, 8, C.bois, 0, 50, arriere + 4)
@@ -190,9 +233,10 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       break
     }
     case 'lave_linge':
+    case 'seche_linge':
     case 'lave_vaisselle': {
       boite(g, m, l, h, p, C.blanc)
-      if (meuble.type === 'lave_linge') {
+      if (meuble.type !== 'lave_vaisselle') {
         const hublot = cylindre(g, m, 17, 3, '#4a5560', 0, h * 0.48, p / 2 + 1)
         hublot.rotation.x = Math.PI / 2
       } else boite(g, m, l - 6, 2, 2, C.metal, 0, h - 8, p / 2 + 1)

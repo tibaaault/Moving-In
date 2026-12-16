@@ -12,6 +12,7 @@ import {
   cotes,
   deplacerPiece,
   exemple,
+  forme,
   modeleDepuisNom,
   murs,
   nouveauMeuble,
@@ -173,6 +174,20 @@ describe('plan : cotes', () => {
     expect(autour).toEqual([60, 93, 73].sort((a, b) => a - b))
     // Meuble hors des pièces : pas de cote.
     expect(cotes(p, { ...canape, x: 2000 })).toEqual([])
+  })
+})
+
+describe('plan : formes vues de dessus', () => {
+  it('dessine les meubles ronds en cercle et le canapé d’angle en L, tourné', () => {
+    const table = nouveauMeuble('table_ronde', 100, 100)
+    expect(forme(table)).toEqual({ cercle: { cx: 100, cy: 100, r: 55 } })
+    expect(forme(nouveauMeuble('armoire', 0, 0))).toBeNull()
+    const angle = { ...nouveauMeuble('canape_angle', 0, 0), l: 250, p: 160 }
+    expect(forme(angle)).toEqual({ chemin: 'M -125 -80 L 125 -80 L 125 80 L 33 80 L 33 12 L -125 12 Z' })
+    // Un quart de tour : façade vers la gauche, le L tourne avec lui.
+    const tourne = forme({ ...angle, rot: 90 }) as { chemin: string }
+    expect(tourne.chemin.startsWith('M 80 -125 L 80 125 L -80 125')).toBe(true)
+    expect(modeleDepuisNom('Canapé d’angle convertible')).toBe('canape_angle')
   })
 })
 

@@ -23,6 +23,7 @@ import {
   effacerMeubles,
   etalonner,
   exemple,
+  forme,
   liste,
   ligneOuverture,
   longueurMur,
@@ -62,6 +63,7 @@ import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 import { Titre } from './kit'
 import { useUrls } from './Photos'
+import { Contour } from './ApercuPlan'
 
 const Plan3D = lazy(() => import('./Plan3D'))
 
@@ -904,19 +906,15 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                     key={m.id}
                     onPointerDown={(e) => commencer(e, { type: 'meuble', id: m.id, depart: point(e), x: m.x, y: m.y, bouge: false }, { coll: 'meubles', id: m.id })}
                   >
-                    <rect
-                      x={bx.x1}
-                      y={bx.y1}
-                      width={lw}
-                      height={lh}
-                      rx={2}
+                    <Contour
+                      m={m}
                       fill={m.couleur ?? COULEURS_CATEGORIE[modele(m.type).categorie]}
                       fillOpacity={plat ? 0.45 : 0.95}
                       stroke={choisi ? 'var(--color-accent)' : gene ? 'var(--color-wrong)' : '#6b665e'}
                       strokeWidth={choisi ? fs / 4 : gene ? fs / 6 : 1.5}
                       strokeDasharray={plat ? '6 4' : undefined}
                     />
-                    {!plat && <line x1={dos[0]} y1={dos[1]} x2={dos[2]} y2={dos[3]} stroke="#4a463f" strokeWidth={4} pointerEvents="none" />}
+                    {!plat && !('cercle' in (forme(m) ?? {})) && <line x1={dos[0]} y1={dos[1]} x2={dos[2]} y2={dos[3]} stroke="#4a463f" strokeWidth={4} pointerEvents="none" />}
                     {taille > fs * 0.3 && (
                       <text
                         x={m.x}

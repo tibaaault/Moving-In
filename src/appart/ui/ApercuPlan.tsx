@@ -1,7 +1,7 @@
 // Le plan en petit, sans interaction : pour la fiche de l'annonce.
 
 import { useMemo } from 'react'
-import { boite, bornes, COULEURS_CATEGORIE, liste, modele, murs, TYPES_PIECE, type Plan } from '../plan'
+import { boite, bornes, COULEURS_CATEGORIE, forme, liste, modele, murs, TYPES_PIECE, type Meuble, type Plan } from '../plan'
 
 export function ApercuPlan({ plan, className = 'h-44' }: { plan: Plan; className?: string }) {
   const lesMurs = useMemo(() => murs(plan), [plan])
@@ -22,15 +22,10 @@ export function ApercuPlan({ plan, className = 'h-44' }: { plan: Plan; className
         <rect key={p.id} x={p.x} y={p.y} width={p.l} height={p.p} fill={TYPES_PIECE[p.type]?.sol ?? '#eee'} />
       ))}
       {meubles.map((m) => {
-        const x = boite(m)
         return (
-          <rect
+          <Contour
             key={m.id}
-            x={x.x1}
-            y={x.y1}
-            width={x.x2 - x.x1}
-            height={x.y2 - x.y1}
-            rx={2}
+            m={m}
             fill={m.couleur ?? COULEURS_CATEGORIE[modele(m.type).categorie]}
             fillOpacity={modele(m.type).plat ? 0.45 : 0.95}
             stroke="#6b665e"
@@ -50,4 +45,13 @@ export function ApercuPlan({ plan, className = 'h-44' }: { plan: Plan; className
         })}
     </svg>
   )
+}
+
+/** Un meuble vu de dessus : rectangle, cercle ou L, selon sa forme. */
+export function Contour({ m, ...attributs }: { m: Meuble } & React.SVGProps<SVGRectElement & SVGCircleElement & SVGPathElement>) {
+  const f = forme(m)
+  if (f && 'cercle' in f) return <circle cx={f.cercle.cx} cy={f.cercle.cy} r={f.cercle.r} {...(attributs as React.SVGProps<SVGCircleElement>)} />
+  if (f) return <path d={f.chemin} strokeLinejoin="round" {...(attributs as React.SVGProps<SVGPathElement>)} />
+  const b = boite(m)
+  return <rect x={b.x1} y={b.y1} width={b.x2 - b.x1} height={b.y2 - b.y1} rx={2} {...(attributs as React.SVGProps<SVGRectElement>)} />
 }
