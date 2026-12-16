@@ -60,12 +60,16 @@ async function page(requete) {
     }
     return r
   } catch {
-    return (await caches.match('./')) || Response.error()
+    return (await caches.match('./', { ignoreVary: true })) || Response.error()
   }
 }
 
 async function fichier(requete) {
-  const garde = await caches.match(requete)
+  // Les scripts du bundle partent avec un en-tête Origin (crossorigin) et le
+  // serveur peut répondre « Vary: Origin » : sans ignoreVary, la copie gardée
+  // ne correspondrait jamais et l'application resterait blanche hors ligne.
+  // Les noms de fichiers changent à chaque version, on ne risque rien.
+  const garde = await caches.match(requete, { ignoreVary: true })
   if (garde) return garde
   const r = await fetch(requete)
   if (r.ok) (await caches.open(CACHE)).put(requete, r.clone())
@@ -87,7 +91,7 @@ async function photo(requete) {
     }
     return r
   } catch {
-    return (await c.match(cle)) || Response.error()
+    return (await c.match(cle, { ignoreVary: true })) || Response.error()
   }
 }
 

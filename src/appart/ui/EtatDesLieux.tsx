@@ -205,6 +205,7 @@ function Piece({
                 photos={donnees.photos ?? []}
                 camera
                 libelle="🖼️ Galerie"
+                attente={{ piece: piece.id }}
                 modifier={(f) => majPiece((p) => ({ ...p, photos: f(p.photos ?? []) }))}
               />
               <div className="mt-3 divide-y divide-line">

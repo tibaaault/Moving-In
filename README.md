@@ -45,6 +45,9 @@ les données.
   recharger. L'application s'installe sur l'écran d'accueil et s'ouvre
   **hors ligne** (service worker) avec la dernière version des données et
   des photos déjà vues : pratique dans une cave ou une cage d'escalier.
+  En visite ou à l'état des lieux, ce qu'on fait sans réseau (cases
+  cochées, notes, avis, photos) est **gardé sur le téléphone** et envoyé
+  tout seul au retour du réseau, même si l'application a été fermée.
 - **Notifications** sur le téléphone (à activer dans « Nous », sur chaque
   appareil) : l'autre est prévenu d'une nouvelle annonce, d'un changement
   de statut, d'une date de visite, d'une visite terminée ou d'un avis. Sur

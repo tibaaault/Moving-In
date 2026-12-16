@@ -6,6 +6,8 @@
 
 import { createClient, type User } from '@supabase/supabase-js'
 import { photosEdl } from './edl'
+import { oublierFiles, type Operation } from './attente'
+import { oublierPhoto, oublierToutesPhotos, photoGardee } from './photosAttente'
 import type { Achat, Annonce, AnnonceSaisie, Avis, Edl, Foyer, Lieu, Membre, Reglages } from './types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -68,6 +70,8 @@ export async function deconnexion() {
   // Les données gardées pour l'ouverture hors ligne ne doivent pas survivre
   // à la déconnexion, sur un appareil prêté par exemple.
   oublierCache()
+  oublierFiles()
+  await oublierToutesPhotos().catch(() => undefined)
   await db().auth.signOut()
 }
 
@@ -241,15 +245,22 @@ export async function compresser(fichier: Blob, max = 1600, qualite = 0.82): Pro
   return fichier
 }
 
-export async function ajouterPhoto(foyerId: string, annonceId: string, fichier: File): Promise<string> {
+/** Compresse une photo et lui donne son chemin définitif, sans l'envoyer. */
+export async function preparerPhoto(foyerId: string, annonceId: string, fichier: File): Promise<{ chemin: string; blob: Blob }> {
   const blob = await compresser(fichier)
   const ext = blob.type === 'image/jpeg' ? 'jpg' : (fichier.name.split('.').pop() ?? 'jpg').toLowerCase()
-  const chemin = `${foyerId}/${annonceId}/${crypto.randomUUID()}.${ext}`
-  const { error } = await db().storage.from(BUCKET).upload(chemin, blob, {
-    contentType: blob.type || fichier.type || 'image/jpeg',
-    upsert: false,
-  })
-  if (error) throw new Error(traduis(error.message))
+  return { chemin: `${foyerId}/${annonceId}/${crypto.randomUUID()}.${ext}`, blob }
+}
+
+export async function envoyerFichier(chemin: string, blob: Blob) {
+  const { error } = await db().storage.from(BUCKET).upload(chemin, blob, { contentType: blob.type || 'image/jpeg', upsert: false })
+  // Déjà envoyée lors d'un essai précédent interrompu : c'est bon.
+  if (error && !/already exists|Duplicate/i.test(error.message)) throw new Error(traduis(error.message))
+}
+
+export async function ajouterPhoto(foyerId: string, annonceId: string, fichier: File): Promise<string> {
+  const { chemin, blob } = await preparerPhoto(foyerId, annonceId, fichier)
+  await envoyerFichier(chemin, blob)
   return chemin
 }
 
@@ -273,6 +284,42 @@ export async function majEdl(annonceId: string, modifier: (e: Edl) => Edl) {
   const r = await db().from('appart_annonces').select('edl').eq('id', annonceId).single()
   const actuel = ((verifie(r) as { edl: Edl | null }).edl ?? {}) as Edl
   verifie(await db().from('appart_annonces').update({ edl: modifier(actuel) }).eq('id', annonceId))
+}
+
+/** Cases de la checklist, réunies avec leur version en base relue juste avant. */
+export async function majChecklist(annonceId: string, valeurs: Record<string, boolean | string>) {
+  const r = await db().from('appart_annonces').select('checklist').eq('id', annonceId).single()
+  const actuel = ((verifie(r) as { checklist: Record<string, boolean | string> | null }).checklist ?? {})
+  verifie(await db().from('appart_annonces').update({ checklist: { ...actuel, ...valeurs } }).eq('id', annonceId))
+}
+
+/** Exécute une opération (directement, ou plus tard depuis la file d'attente hors ligne). */
+export async function executer(op: Operation) {
+  switch (op.type) {
+    case 'checklist':
+      return majChecklist(op.annonceId, op.valeurs)
+    case 'notes':
+      return majAnnonce(op.annonceId, { notes: op.notes })
+    case 'avis':
+      return enregistrerAvis(op.avis)
+    case 'photo': {
+      const blob = await photoGardee(op.chemin)
+      // Fichier disparu (stockage du navigateur vidé) : rien à envoyer.
+      if (!blob) return
+      await envoyerFichier(op.chemin, blob)
+      const piece = op.piece
+      if (piece) {
+        await majEdl(op.annonceId, (e) => {
+          const p = e.pieces?.[piece] ?? {}
+          return p.photos?.includes(op.chemin) ? e : { ...e, pieces: { ...e.pieces, [piece]: { ...p, photos: [...(p.photos ?? []), op.chemin] } } }
+        })
+      } else {
+        const actuelles = await photosActuelles(op.annonceId)
+        if (!actuelles.includes(op.chemin)) await majAnnonce(op.annonceId, { photos: [...actuelles, op.chemin] })
+      }
+      await oublierPhoto(op.chemin)
+    }
+  }
 }
 
 const urls = new Map<string, { url: string; expire: number }>()

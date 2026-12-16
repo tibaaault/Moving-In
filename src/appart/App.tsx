@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { Screen } from '../ui/components'
-import { charger, configure, ecouterFoyer, ecrireCache, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
+import { charger, configure, ecouterFoyer, ecrireCache, executer, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
+import { appliquer, ecrireFile, estHorsLigne, lireFile, mettreEnAttente, type NouvelleOperation, type Operation } from './attente'
 import { lireVues, marquerVue } from './vues'
 import { aujourdhui, type Section } from './etapes'
 import { journees, trajetsAVenir } from './visites'
@@ -94,11 +95,116 @@ export default function App() {
     }
   }, [foyerId, userId])
 
+  // Ce qui a été fait sans réseau attend sur le téléphone (voir attente.ts).
+  const [file, setFile] = useState<Operation[]>([])
+  useEffect(() => {
+    setFile(userId ? lireFile(userId) : [])
+  }, [userId])
+  // Un seul envoi à la fois ; un appel pendant un envoi attend la fin puis relance.
+  const enCours = useRef<Promise<void> | null>(null)
+  // Opérations refusées par le serveur, pour le dire à celui qui les a faites.
+  const refus = useRef(new Map<string, Error>())
+  const vider = useCallback(
+    function viderFile(): Promise<void> {
+      if (!userId) return Promise.resolve()
+      if (enCours.current) return enCours.current.then(viderFile)
+      if (!lireFile(userId).length) return Promise.resolve()
+      const envoi = (async () => {
+        let envoye = false
+        for (;;) {
+          const [op] = lireFile(userId)
+          if (!op) break
+          // Sans réseau, inutile d'attendre les nouvelles tentatives du client.
+          if (navigator.onLine === false) {
+            setHorsLigne(true)
+            break
+          }
+          try {
+            await executer(op)
+          } catch (e) {
+            if (estHorsLigne(e)) {
+              setHorsLigne(true)
+              break
+            }
+            // Refusée par le serveur (annonce supprimée entre-temps…) : on n'insiste pas.
+            console.error('Opération abandonnée', op, e)
+            refus.current.set(op.id, e as Error)
+          }
+          ecrireFile(
+            userId,
+            lireFile(userId).filter((o) => o.id !== op.id),
+          )
+          envoye = true
+        }
+        // L'affichage garde les opérations jusqu'à la relecture : pas de retour
+        // en arrière visible entre l'envoi et l'arrivée des données à jour.
+        if (envoye) await recharger()
+        setFile(lireFile(userId))
+      })().finally(() => {
+        enCours.current = null
+      })
+      enCours.current = envoi
+      return envoi
+    },
+    [userId, recharger],
+  )
+
+  /**
+   * Garde l'opération sur le téléphone puis l'envoie. Si le réseau traîne
+   * (cave, cage d'escalier), on rend la main au bout de quelques secondes :
+   * elle partira toute seule, même si l'application est fermée entre-temps.
+   */
+  const ecrire = useCallback(
+    async (op: NouvelleOperation): Promise<'envoye' | 'attente'> => {
+      if (!userId) throw new Error('Connexion requise')
+      const suite = mettreEnAttente(lireFile(userId), op)
+      const id = suite[suite.length - 1].id
+      if (!ecrireFile(userId, suite)) {
+        // Stockage du navigateur plein : envoi direct, sans filet.
+        await executer({ ...op, id } as Operation)
+        await recharger()
+        return 'envoye'
+      }
+      setFile(suite)
+      await Promise.race([vider(), new Promise((r) => window.setTimeout(r, 6000))])
+      const refusee = refus.current.get(id)
+      if (refusee) {
+        refus.current.delete(id)
+        throw refusee
+      }
+      return lireFile(userId).some((o) => o.id === id) ? 'attente' : 'envoye'
+    },
+    [userId, recharger, vider],
+  )
+
+  // Le bandeau ne parle de la file que si elle traîne : un envoi normal
+  // passe aussi par elle, le temps d'un aller-retour.
+  const [fileLente, setFileLente] = useState(false)
+  useEffect(() => {
+    if (!file.length) {
+      setFileLente(false)
+      return
+    }
+    const t = window.setTimeout(() => setFileLente(true), 3000)
+    return () => window.clearTimeout(t)
+  }, [file.length])
+  const enAttente = horsLigne || fileLente ? file.length : 0
+
+  const affichees = useMemo(() => donnees && appliquer(donnees, file), [donnees, file])
+
   useEffect(() => {
     void recharger()
+    void vider()
     // Au retour sur l'onglet ou l'application : récupérer ce que l'autre a ajouté.
-    const auRetour = () => document.visibilityState === 'visible' && void recharger()
-    const enLigne = () => void recharger()
+    const auRetour = () => {
+      if (document.visibilityState !== 'visible') return
+      void vider()
+      void recharger()
+    }
+    const enLigne = () => {
+      void vider()
+      void recharger()
+    }
     const horsReseau = () => setHorsLigne(true)
     document.addEventListener('visibilitychange', auRetour)
     window.addEventListener('online', enLigne)
@@ -108,7 +214,7 @@ export default function App() {
       window.removeEventListener('online', enLigne)
       window.removeEventListener('offline', horsReseau)
     }
-  }, [recharger])
+  }, [recharger, vider])
 
   // Temps réel : ce que l'autre ajoute ou modifie apparaît sans recharger.
   // Plusieurs changements rapprochés ne déclenchent qu'une seule relecture.
@@ -216,7 +322,7 @@ export default function App() {
   if (!moi) return <Chargement erreur="Vous ne faites plus partie de cet espace." />
   const estNouvelle = (a: Annonce) => a.created_by !== user.id && !vues.has(a.id)
   const notifier = (m: Message) => notifierFoyer(donnees.foyer.id, m)
-  const ctx: Ctx = { user, donnees, moi, recharger, estNouvelle, notifier }
+  const ctx: Ctx = { user, donnees: affichees ?? donnees, moi, recharger, estNouvelle, notifier, ecrire }
 
   // Toujours la version la plus récente d'une annonce (l'autre a pu la modifier).
   const frais = (a: Annonce) => donnees.annonces.find((x) => x.id === a.id) ?? a
@@ -250,7 +356,7 @@ export default function App() {
   if (vue.type === 'edl')
     return (
       <Screen title="État des lieux d’entrée" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
-        {horsLigne && <BandeauHorsLigne />}
+        <BandeauHorsLigne horsLigne={horsLigne} enAttente={enAttente} />
         <EtatDesLieux ctx={ctx} annonce={vue.annonce} />
       </Screen>
     )
@@ -258,7 +364,7 @@ export default function App() {
   if (vue.type === 'visite')
     return (
       <Screen title="Visite" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
-        {horsLigne && <BandeauHorsLigne />}
+        <BandeauHorsLigne horsLigne={horsLigne} enAttente={enAttente} />
         <Visite ctx={ctx} annonce={vue.annonce} onFini={() => setVue({ type: 'detail', annonce: vue.annonce })} />
       </Screen>
     )
@@ -271,7 +377,7 @@ export default function App() {
   return (
     <>
       <Screen title={TITRES[onglet]}>
-        {horsLigne && <BandeauHorsLigne />}
+        <BandeauHorsLigne horsLigne={horsLigne} enAttente={enAttente} />
         {erreur && <p className="mb-3 text-sm text-wrong">{erreur}</p>}
         <div className="pb-20">
           {onglet === 'annonces' && (
@@ -297,10 +403,16 @@ export default function App() {
   )
 }
 
-function BandeauHorsLigne() {
+function BandeauHorsLigne({ horsLigne, enAttente }: { horsLigne: boolean; enAttente: number }) {
+  if (!horsLigne && !enAttente) return null
+  const modifs = `${enAttente} modification${enAttente > 1 ? 's' : ''}`
   return (
-    <p className="mb-3 rounded-xl bg-line/60 px-3 py-2 text-sm text-muted">
-      Hors ligne : vous voyez la dernière version enregistrée sur ce téléphone. Les modifications reviendront avec le réseau.
+    <p className="mb-3 rounded-xl bg-line/60 px-3 py-2 text-sm text-muted" role="status">
+      {horsLigne
+        ? `Hors ligne : vous voyez la dernière version enregistrée sur ce téléphone.${
+            enAttente ? ` ${modifs} gardée${enAttente > 1 ? 's' : ''} ici, envoyée${enAttente > 1 ? 's' : ''} au retour du réseau.` : ' Cases, notes, avis et photos restent possibles : ils partiront au retour du réseau.'
+          }`
+        : `Envoi de ${modifs} faite${enAttente > 1 ? 's' : ''} sans réseau…`}
     </p>
   )
 }

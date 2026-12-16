@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Card } from '../../ui/components'
-import { enregistrerAvis, majAnnonce } from '../db'
+import { majAnnonce } from '../db'
 import { CHECKLIST, CRITERES, MESURES } from '../regles'
 import type { Annonce, Avis } from '../types'
 import type { Ctx } from './contexte'
@@ -22,8 +22,8 @@ export function ChecklistVisite({ ctx, annonce, mesures = false }: { ctx: Ctx; a
     setLocal((x) => ({ ...x, [id]: v }))
     setErreur(null)
     try {
-      await majAnnonce(a.id, { checklist: { ...(fraiche(ctx, a).checklist ?? {}), ...local, [id]: v } })
-      await ctx.recharger()
+      // Seule la case touchée est envoyée, réunie en base avec celles de l'autre.
+      await ctx.ecrire({ type: 'checklist', annonceId: a.id, valeurs: { [id]: v } })
     } catch (e) {
       setErreur((e as Error).message)
     }
@@ -111,12 +111,10 @@ export function MonAvis({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const [erreur, setErreur] = useState<string | null>(null)
   const [enregistre, setEnregistre] = useState(false)
 
-  async function sauver(v: Avis) {
+  async function sauver(v: Avis): Promise<'envoye' | 'attente' | false> {
     setErreur(null)
     try {
-      await enregistrerAvis(v)
-      await ctx.recharger()
-      return true
+      return await ctx.ecrire({ type: 'avis', avis: v })
     } catch (e) {
       setErreur((e as Error).message)
       return false
@@ -155,7 +153,8 @@ export function MonAvis({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
             void sauver(monAvis).then((ok) => {
               if (!ok) return
               setEnregistre(true)
-              if (monAvis.commentaire)
+              // Sans réseau, pas de notification : l'avis apparaîtra chez l'autre à l'envoi.
+              if (ok === 'envoye' && monAvis.commentaire)
                 ctx.notifier({
                   titre: `L’avis de ${ctx.moi.prenom}`,
                   texte: `${annonce.titre} : « ${monAvis.commentaire.slice(0, 120)} »`,
@@ -188,8 +187,7 @@ export function NotesCommunes({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) 
         onClick={async () => {
           setErreur(null)
           try {
-            await majAnnonce(a.id, { notes: notes || null })
-            await ctx.recharger()
+            await ctx.ecrire({ type: 'notes', annonceId: a.id, notes: notes || null })
           } catch (e) {
             setErreur((e as Error).message)
           }

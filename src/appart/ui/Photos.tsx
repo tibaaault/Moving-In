@@ -1,7 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import { ajouterPhoto, majAnnonce, photosActuelles, supprimerPhotos, urlsPhotos } from '../db'
+import { ajouterPhoto, envoyerFichier, majAnnonce, photosActuelles, preparerPhoto, supprimerPhotos, urlsPhotos } from '../db'
+import { garderPhoto, photoGardee } from '../photosAttente'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
+
+/** Photos prises sans réseau, affichées depuis le téléphone en attendant l'envoi. */
+const locales = new Map<string, string>()
+
+async function urlsLocales(chemins: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {}
+  await Promise.all(
+    chemins.map(async (c) => {
+      if (!locales.has(c)) {
+        const blob = await photoGardee(c).catch(() => undefined)
+        if (!blob) return
+        locales.set(c, URL.createObjectURL(blob))
+      }
+      out[c] = locales.get(c)!
+    }),
+  )
+  return out
+}
 
 /** Adresses temporaires des photos demandées (l'espace de stockage est privé). */
 export function useUrls(chemins: string[]): Record<string, string> {
@@ -10,10 +29,16 @@ export function useUrls(chemins: string[]): Record<string, string> {
   useEffect(() => {
     if (!cle) return
     let actif = true
-    urlsPhotos(cle.split('|')).then(
-      (u) => actif && setUrls(u),
-      () => undefined,
-    )
+    const liste = cle.split('|')
+    urlsLocales(liste)
+      .then(async (ici) => {
+        const reste = liste.filter((c) => !ici[c])
+        return { ...(reste.length ? await urlsPhotos(reste).catch(() => ({})) : {}), ...ici }
+      })
+      .then(
+        (u) => actif && setUrls(u),
+        () => undefined,
+      )
     return () => {
       actif = false
     }
@@ -47,6 +72,7 @@ export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: A
       photos={annonce.photos ?? []}
       camera={camera}
       couverture
+      attente={{}}
       modifier={async (f) => {
         // Relire la liste juste avant : l'autre a peut-être ajouté des photos.
         const actuelles = await photosActuelles(annonce.id)
@@ -69,6 +95,7 @@ export function GaleriePhotos({
   camera = false,
   couverture = false,
   libelle,
+  attente,
 }: {
   ctx: Ctx
   foyerId: string
@@ -78,6 +105,8 @@ export function GaleriePhotos({
   camera?: boolean
   couverture?: boolean
   libelle?: string
+  /** Photos possibles sans réseau : gardées sur le téléphone puis envoyées (pour une pièce de l'état des lieux : `piece`). */
+  attente?: { piece?: string }
 }) {
   const urls = useUrls(photos)
   const [envoi, setEnvoi] = useState<{ fait: number; total: number } | null>(null)
@@ -91,6 +120,33 @@ export function GaleriePhotos({
     const liste = [...fichiers].filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name))
     const nouveaux: string[] = []
     setEnvoi({ fait: 0, total: liste.length })
+    if (attente) {
+      // Chaque photo est d'abord gardée sur le téléphone : sans réseau, elle
+      // partira plus tard ; avec, elle part tout de suite.
+      try {
+        let fait = 0
+        for (const f of liste) {
+          const { chemin, blob } = await preparerPhoto(foyerId, annonceId, f)
+          const gardee = await garderPhoto(chemin, blob).then(
+            () => true,
+            () => false,
+          )
+          if (gardee) await ctx.ecrire({ type: 'photo', annonceId, chemin, piece: attente.piece })
+          else {
+            // Stockage du navigateur indisponible (navigation privée…) : envoi direct.
+            await envoyerFichier(chemin, blob)
+            await modifier((actuelles) => [...actuelles, chemin])
+            await ctx.recharger()
+          }
+          setEnvoi({ fait: ++fait, total: liste.length })
+        }
+      } catch (e) {
+        setErreur((e as Error).message)
+      }
+      setEnvoi(null)
+      if (entree.current) entree.current.value = ''
+      return
+    }
     try {
       for (const f of liste) {
         nouveaux.push(await ajouterPhoto(foyerId, annonceId, f))
@@ -114,6 +170,10 @@ export function GaleriePhotos({
   }
 
   async function retirer(chemin: string) {
+    if (await photoGardee(chemin).catch(() => undefined)) {
+      setErreur('Cette photo n’est pas encore envoyée : supprimez-la une fois le réseau revenu.')
+      return
+    }
     if (!confirm('Supprimer cette photo ?')) return
     try {
       await modifier((actuelles) => actuelles.filter((c) => c !== chemin))
