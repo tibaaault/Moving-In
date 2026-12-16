@@ -111,7 +111,27 @@ export function Annonces({
 
       <OuOnEnEst ctx={ctx} onAller={onAller} onOuvrir={onOuvrir} onNous={onNous} />
 
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+      {annonces.length === 0 && (
+        <section className="mt-4 rounded-2xl border border-dashed border-line p-4 text-sm" aria-label="Pour commencer">
+          <h2 className="font-semibold">Pour commencer</h2>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-muted">
+            <li>Ouvrez une recherche déjà filtrée (non meublé, budget, vos communes) et enregistrez-la en alerte.</li>
+            <li>Copiez le texte d’une annonce qui vous plaît, avec son lien.</li>
+            <li>
+              « + Ajouter une annonce », puis « Coller » : la fiche se remplit seule. Sur Android, avec l’application
+              installée, le bouton « Partager » de Leboncoin fait tout.
+            </li>
+          </ol>
+          <button
+            className="mt-3 w-full rounded-xl border border-accent px-3 py-2.5 font-medium text-accent active:opacity-70"
+            onClick={() => onAller('chercher')}
+          >
+            Nos recherches déjà filtrées ›
+          </button>
+        </section>
+      )}
+
+      <div className={`mt-4 flex flex-wrap items-center gap-2 text-sm ${annonces.length === 0 ? 'hidden' : ''}`}>
         {(['actives', 'ecartees', 'toutes'] as Filtre[]).map((f) => (
           <button
             key={f}
@@ -144,7 +164,7 @@ export function Annonces({
         </select>
       </div>
 
-      {vue === 'carte' && (
+      {vue === 'carte' && annonces.length > 0 && (
         <div className="mt-3">
           <Suspense fallback={<div className="h-[62dvh] rounded-2xl border border-line" />}>
             <Carte
@@ -162,12 +182,8 @@ export function Annonces({
         </div>
       )}
 
-      {vue === 'liste' && lignes.length === 0 && (
-        <p className="mt-10 text-center text-sm leading-relaxed text-muted">
-          {annonces.length === 0
-            ? 'Aucune annonce pour l’instant. Copiez le texte d’une annonce (Leboncoin, SeLoger, PAP…) et collez-le : la fiche se remplit toute seule.'
-            : 'Rien dans cette liste.'}
-        </p>
+      {vue === 'liste' && lignes.length === 0 && annonces.length > 0 && (
+        <p className="mt-10 text-center text-sm leading-relaxed text-muted">Rien dans cette liste.</p>
       )}
 
       <ul className={`mt-3 space-y-3 ${vue === 'carte' ? 'hidden' : ''}`}>

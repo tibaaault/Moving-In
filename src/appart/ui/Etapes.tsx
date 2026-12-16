@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { fenetre } from '../calcul'
 import { bilan, dateCourte, dateMoyenne, type Etape, type Section } from '../etapes'
 import type { Annonce } from '../types'
@@ -30,9 +30,10 @@ export function OuOnEnEst({
   const moi = ctx.user.id
   const b = useMemo(() => bilan(annonces, membres, foyer.reglages, undefined, moi), [annonces, membres, foyer.reglages, moi])
   const { du, au } = fenetre(foyer.reglages)
+  const [tout, setTout] = useState(false)
   if (b.phase === 'installes' && b.etapes.length === 0) return null
 
-  const visibles = b.etapes.slice(0, MAX)
+  const visibles = tout ? b.etapes : b.etapes.slice(0, MAX)
   const reste = b.etapes.length - visibles.length
   const retenue = b.entree.annonce
 
@@ -109,9 +110,9 @@ export function OuOnEnEst({
           ))}
         </ul>
       )}
-      {reste > 0 && (
-        <button className="mt-1 text-sm text-accent" onClick={() => onAller('demenagement')}>
-          +{reste} autre{reste > 1 ? 's' : ''} dans « Préparer › Déménagement »
+      {b.etapes.length > MAX && (
+        <button className="mt-1 text-sm text-accent" onClick={() => setTout(!tout)} aria-expanded={tout}>
+          {tout ? 'Réduire' : `+ ${reste} autre${reste > 1 ? 's' : ''} à faire`}
         </button>
       )}
       {b.conseil && <p className="mt-3 text-xs leading-relaxed text-muted">💡 {b.conseil}</p>}

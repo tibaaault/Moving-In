@@ -155,7 +155,12 @@ export function bilan(annonces: Annonce[], membres: Membre[], reglages: Reglages
 
   if (phase === 'recherche') {
     if (!annonces.length)
-      etapes.push({ id: 'premiere', texte: 'Ajouter nos premières annonces', detail: 'Copier le texte d’une annonce et le coller : la fiche se remplit seule' })
+      etapes.push({
+        id: 'premiere',
+        texte: 'Ajouter nos premières annonces',
+        detail: 'Recherches déjà filtrées dans «\u00a0Préparer › Chercher\u00a0», puis copier-coller le texte',
+        section: 'chercher',
+      })
     for (const m of membres) {
       const d = dossierIncomplet(m)
       if (d) etapes.push({ id: `dossier-${m.user_id}`, texte: `Dossier de ${m.prenom} : ${d.faites}/${d.total}`, detail: 'Un dossier complet fait souvent la différence', section: 'dossier' })
