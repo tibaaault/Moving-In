@@ -112,6 +112,18 @@ describe('plan : vérifications', () => {
     expect(textes).toContain('Bibliothèque masque une fenêtre.')
   })
 
+  it('prévient quand un meuble ne passe pas la porte d’entrée', () => {
+    const p = exemple()
+    const gros = { ...nouveauMeuble('bloc', 150, 120), id: 'gros', nom: 'Buffet', l: 180, p: 95, h: 100 }
+    p.meubles = { ...p.meubles, gros }
+    const r = verifier(p).filter((x) => x.ids.includes('gros') && x.texte.includes('porte d’entrée'))
+    expect(r).toHaveLength(1)
+    expect(r[0].texte).toContain('95 cm au plus fin')
+    expect(r[0].texte).toContain('83 cm')
+    // Un canapé de série passe de biais.
+    expect(verifier(exemple()).some((x) => x.texte.includes('porte d’entrée'))).toBe(false)
+  })
+
   it('remarque un lit accessible d’un seul côté', () => {
     const p = deuxPieces()
     p.meubles = { l: { ...nouveauMeuble('lit160', 400 + 83, 150), id: 'l' } }

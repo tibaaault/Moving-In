@@ -138,10 +138,30 @@ type Geste =
   | { type: 'vue'; depart: DOMPoint; cadre: Cadre; inverse: DOMMatrix }
   | { type: 'pince'; d0: number; milieu: DOMPoint; cadre: Cadre }
 
+/** JSON aux clés triées : la base renvoie le plan avec ses clés dans un autre ordre. */
+function canon(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  )
+}
+
+const CHAMP_SAISIE = new Set(['INPUT', 'SELECT', 'TEXTAREA'])
+
 export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const distant = ctx.donnees.annonces.find((a) => a.id === annonce.id)?.plan ?? annonce.plan ?? {}
-  const distantJson = JSON.stringify(distant)
+  const distantJson = canon(distant)
   const [plan, setPlan] = useState<Plan>(distant)
+  // Versions précédentes, pour « Annuler » (seulement nos gestes, sur cet appareil).
+  const historique = useRef<Plan[]>([])
+  const [nbAnnuler, setNbAnnuler] = useState(0)
+  const avantGeste = useRef<Plan | null>(null)
+  const planActuel = useRef(plan)
+  useEffect(() => {
+    planActuel.current = plan
+  })
+  const [clavier] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches)
   const [sel, setSel] = useState<Selection>(null)
   const [vue, setVue] = useState<'plan' | '3d'>('plan')
   const [catalogue, setCatalogue] = useState(false)
@@ -155,7 +175,12 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
 
   // Ce que l'autre a changé arrive par la relecture : on le prend quand rien n'est en cours ici.
   useEffect(() => {
-    if (envois.current === 0 && !geste.current) setPlan(JSON.parse(distantJson) as Plan)
+    if (envois.current !== 0 || geste.current) return
+    if (canon(planActuel.current) === distantJson) return
+    // L'autre a modifié le plan : annuler nos gestes d'avant effacerait les siens.
+    historique.current = []
+    setNbAnnuler(0)
+    setPlan(JSON.parse(distantJson) as Plan)
   }, [distantJson])
 
   /** Enregistre une modification déjà visible à l'écran. */
@@ -170,9 +195,21 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
         if (envois.current === 0) void ctx.recharger()
       })
   }
+  function memoriser(avant: Plan) {
+    historique.current = [...historique.current.slice(-39), avant]
+    setNbAnnuler(historique.current.length)
+  }
   function appliquer(modif: Modif) {
+    memoriser(plan)
     setPlan((p) => modif(p))
     envoyer(modif)
+  }
+  function annuler() {
+    const avant = historique.current.pop()
+    setNbAnnuler(historique.current.length)
+    if (!avant) return
+    setPlan(avant)
+    envoyer(() => avant)
   }
 
   const pieces = liste(plan.pieces)
@@ -203,6 +240,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
     svg.current?.setPointerCapture(e.pointerId)
     doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     geste.current = g
+    avantGeste.current = plan
     if (s) setSel(s)
   }
 
@@ -284,6 +322,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
       return
     }
     if (!g.bouge) return
+    if (avantGeste.current) memoriser(avantGeste.current)
     if (g.type === 'meuble') {
       const m = plan.meubles?.[g.id]
       if (m) envoyer(changer('meubles', g.id, { x: m.x, y: m.y }))
@@ -317,6 +356,36 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
     el.addEventListener('wheel', f, { passive: false })
     return () => el.removeEventListener('wheel', f)
   }, [svgVisible, vb.x, vb.y, vb.w, vb.h])
+
+  // Raccourcis sur ordinateur : Suppr, R pour tourner, flèches pour ajuster, Ctrl+Z.
+  useEffect(() => {
+    if (vue !== 'plan') return
+    const f = (e: KeyboardEvent) => {
+      if (CHAMP_SAISIE.has((e.target as HTMLElement)?.tagName)) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        annuler()
+        return
+      }
+      if (!sel || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Escape') setSel(null)
+      else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (sel.coll === 'pieces') return
+        e.preventDefault()
+        appliquer(retirer(sel.coll, sel.id))
+        setSel(null)
+      } else if (meuble && e.key.toLowerCase() === 'r') {
+        appliquer(changer('meubles', meuble.id, { rot: ((meuble.rot + 90) % 360) as Rotation }))
+      } else if (meuble && e.key.startsWith('Arrow')) {
+        e.preventDefault()
+        const pas = e.shiftKey ? 25 : 5
+        const [dx, dy] = { ArrowLeft: [-pas, 0], ArrowRight: [pas, 0], ArrowUp: [0, -pas], ArrowDown: [0, pas] }[e.key] ?? [0, 0]
+        appliquer(changer('meubles', meuble.id, { x: meuble.x + dx, y: meuble.y + dy }))
+      }
+    }
+    window.addEventListener('keydown', f)
+    return () => window.removeEventListener('keydown', f)
+  })
 
   // --- Ajouts ---------------------------------------------------------------
 
@@ -390,6 +459,11 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
           <Button variant="ghost" className="w-full" onClick={() => appliquer(() => exemple())}>
             Essayer avec un exemple (T2 de 45 m²)
           </Button>
+          {nbAnnuler > 0 && (
+            <button className="w-full py-2 text-sm text-accent" onClick={annuler}>
+              ↶ Récupérer le plan effacé
+            </button>
+          )}
         </Card>
         {erreur && <p className="text-sm text-wrong">{erreur}</p>}
       </div>
@@ -433,6 +507,9 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                 + Notre liste ({aPlacer.length})
               </button>
             )}
+            <button className="rounded-lg border border-line px-3 py-1.5 disabled:opacity-40" onClick={annuler} disabled={!nbAnnuler} aria-label="Annuler le dernier changement">
+              ↶
+            </button>
             <div className="ml-auto flex overflow-hidden rounded-lg border border-line">
               <button className="px-3 py-1.5" onClick={() => zoomer(1 / 1.3)} aria-label="Zoomer">
                 +
@@ -658,7 +735,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
           </svg>
           <p className="text-xs text-muted">
             Touchez un élément pour le régler, faites-le glisser pour le déplacer (il se colle aux murs). Le rond vert agrandit
-            la pièce. Deux doigts pour zoomer.
+            la pièce. {clavier ? 'Molette pour zoomer ; Suppr, R (tourner), flèches et Ctrl+Z au clavier.' : 'Deux doigts pour zoomer.'}
           </p>
         </>
       )}

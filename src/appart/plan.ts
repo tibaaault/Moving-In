@@ -104,8 +104,8 @@ export interface ModeleMeuble {
 }
 
 export const CATALOGUE = {
-  canape3: { nom: 'Canapé 3 places', categorie: 'Salon', l: 210, p: 92, h: 85, mots: ['canapé', 'canape'] },
-  canape2: { nom: 'Canapé 2 places', categorie: 'Salon', l: 165, p: 88, h: 85 },
+  canape3: { nom: 'Canapé 3 places', categorie: 'Salon', l: 210, p: 92, h: 80, mots: ['canapé', 'canape'] },
+  canape2: { nom: 'Canapé 2 places', categorie: 'Salon', l: 165, p: 88, h: 80 },
   fauteuil: { nom: 'Fauteuil', categorie: 'Salon', l: 80, p: 80, h: 85, mots: ['fauteuil'] },
   table_basse: { nom: 'Table basse', categorie: 'Salon', l: 100, p: 55, h: 40, mots: ['table basse'] },
   meuble_tv: { nom: 'Meuble TV', categorie: 'Salon', l: 160, p: 40, h: 50, mots: ['meuble tv'] },
@@ -406,8 +406,29 @@ export function verifier(plan: Plan): Remarque[] {
     if (n === 1) r.push({ texte: `${lit.nom} : un seul côté accessible (50 cm de chaque côté, c’est plus pratique à deux).`, ids: [lit.id] })
     if (n === 0) r.push({ texte: `${lit.nom} : aucun côté n’a 50 cm de passage.`, ids: [lit.id] })
   }
+
+  // Ce qui arrive d'un bloc doit passer la porte d'entrée, même en le basculant.
+  const entrees = liste(plan.ouvertures).filter((o) => o.type === 'porte_entree')
+  if (entrees.length) {
+    const porte = entrees.reduce((a, b) => (b.largeur > a.largeur ? b : a))
+    // Le battant et le chambranle prennent environ 7 cm sur la largeur de la baie.
+    const libre = porte.largeur - 7
+    const hauteur = OUVERTURES.porte_entree.haut - 10
+    for (const m of meubles) {
+      if (modele(m.type).plat || FIXES.has(m.type)) continue
+      const [d1, d2] = [m.l, m.p, m.h].sort((a, b) => a - b)
+      if (d1 > libre || d2 > hauteur)
+        r.push({
+          texte: `${m.nom} : ${d1} cm au plus fin, la porte d’entrée laisse environ ${libre} cm. Prendre un modèle démontable ou livré en kit, et mesurer l’escalier.`,
+          ids: [m.id, porte.id],
+        })
+    }
+  }
   return r
 }
+
+/** Posés par le bailleur ou montés sur place : pas à faire passer par la porte. */
+const FIXES = new Set<string>(['douche', 'baignoire', 'wc', 'lavabo', 'plan_travail'])
 
 // --- Modifications ----------------------------------------------------------------
 
