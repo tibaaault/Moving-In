@@ -19,13 +19,16 @@ export function OuOnEnEst({
   ctx,
   onAller,
   onOuvrir,
+  onNous,
 }: {
   ctx: Ctx
   onAller: (s: Section) => void
   onOuvrir: (a: Annonce) => void
+  onNous: () => void
 }) {
   const { annonces, membres, foyer } = ctx.donnees
-  const b = useMemo(() => bilan(annonces, membres, foyer.reglages), [annonces, membres, foyer.reglages])
+  const moi = ctx.user.id
+  const b = useMemo(() => bilan(annonces, membres, foyer.reglages, undefined, moi), [annonces, membres, foyer.reglages, moi])
   const { du, au } = fenetre(foyer.reglages)
   if (b.phase === 'installes' && b.etapes.length === 0) return null
 
@@ -36,6 +39,7 @@ export function OuOnEnEst({
   function aller(e: Etape) {
     const a = e.annonceId && annonces.find((x) => x.id === e.annonceId)
     if (a) onOuvrir(a)
+    else if (e.nous) onNous()
     else if (e.section) onAller(e.section)
   }
 
@@ -88,7 +92,7 @@ export function OuOnEnEst({
               <button
                 className="flex w-full items-start gap-3 py-2.5 text-left active:opacity-70 disabled:active:opacity-100"
                 onClick={() => aller(e)}
-                disabled={!e.section && !e.annonceId}
+                disabled={!e.section && !e.annonceId && !e.nous}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm">{e.texte}</span>
@@ -99,7 +103,7 @@ export function OuOnEnEst({
                     {e.retard ? `en retard · ${dateCourte(e.echeance)}` : `avant le ${dateCourte(e.echeance)}`}
                   </span>
                 )}
-                {(e.section || e.annonceId) && !e.echeance && <span className="shrink-0 text-muted" aria-hidden>›</span>}
+                {(e.section || e.annonceId || e.nous) && !e.echeance && <span className="shrink-0 text-muted" aria-hidden>›</span>}
               </button>
             </li>
           ))}

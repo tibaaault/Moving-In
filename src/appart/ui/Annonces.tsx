@@ -21,11 +21,13 @@ export function Annonces({
   onOuvrir,
   onNouvelle,
   onAller,
+  onNous,
 }: {
   ctx: Ctx
   onOuvrir: (a: Annonce) => void
   onNouvelle: () => void
   onAller: (s: Section) => void
+  onNous: () => void
 }) {
   const { annonces, avis, membres, foyer } = ctx.donnees
   const [filtre, setFiltre] = useState<Filtre>('actives')
@@ -107,7 +109,7 @@ export function Annonces({
         </div>
       )}
 
-      <OuOnEnEst ctx={ctx} onAller={onAller} onOuvrir={onOuvrir} />
+      <OuOnEnEst ctx={ctx} onAller={onAller} onOuvrir={onOuvrir} onNous={onNous} />
 
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         {(['actives', 'ecartees', 'toutes'] as Filtre[]).map((f) => (

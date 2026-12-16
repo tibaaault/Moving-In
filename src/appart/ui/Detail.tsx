@@ -414,6 +414,16 @@ function Contacter({ ctx, annonce, onEnvoye }: { ctx: Ctx; annonce: Annonce; onE
                 Envoyer par e-mail
               </a>
             )}
+            {tel && /^(?:\+33\s?|0)[67]/.test(tel) && (
+              <a
+                className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line px-4 text-sm"
+                // « ?&body= » : compris par iPhone comme par Android.
+                href={`sms:${tel.replace(/[\s.-]/g, '')}?&body=${encodeURIComponent(texte)}`}
+                onClick={signaler}
+              >
+                Par SMS
+              </a>
+            )}
             {tel && (
               <a className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line px-4 text-sm" href={`tel:${tel.replace(/[\s.-]/g, '')}`} onClick={signaler}>
                 Appeler

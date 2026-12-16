@@ -270,6 +270,7 @@ export default function App() {
                 setSection(s)
                 setOnglet('preparer')
               }}
+              onNous={() => setOnglet('foyer')}
             />
           )}
           {onglet === 'comparer' && <Comparer ctx={ctx} onOuvrir={ouvrir} />}

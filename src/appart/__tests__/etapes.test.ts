@@ -62,12 +62,25 @@ describe('bilan', () => {
   const complet = { identite: true, domicile: true, contrat: true, bulletins: true, impots: true, garant: true, rib: true, dossierfacile: true }
 
   it('en recherche : compte à rebours, dossiers à finir et alerte à créer', () => {
-    const b = bilan([annonce()], [membre({ dossier: { identite: true } })], {}, '2026-12-16')
+    const travail = { label: 'Unis', lat: 50.64, lon: 3.14 }
+    const lou = membre({ user_id: 'l', prenom: 'Lou', travail, dossier: complet })
+    const b = bilan([annonce()], [membre({ dossier: { identite: true }, travail }), lou], {}, '2026-12-16')
     expect(b.phase).toBe('recherche')
     expect(b.jours).toBe(16)
     expect(b.etapes.map((e) => e.id)).toEqual(['dossier-u', 'alertes', 'simulations'])
     expect(b.etapes[0].texte).toBe('Dossier de Thibault : 1/8')
     expect(b.conseil).toBeDefined()
+  })
+
+  it('signale l’invitation et les lieux de travail manquants', () => {
+    const seul = bilan([annonce()], [membre()], {}, '2026-12-16', 'u')
+    expect(seul.etapes.slice(0, 2)).toMatchObject([
+      { id: 'inviter', nous: true },
+      { id: 'travail-u', texte: 'Indiquer mon lieu de travail', nous: true },
+    ])
+    const autre = bilan([annonce()], [membre({ travail: { label: 'x', lat: 1, lon: 1 } }), membre({ user_id: 'l', prenom: 'Lou' })], {}, '2026-12-16', 'u')
+    expect(autre.etapes[0]).toMatchObject({ id: 'travail-l', texte: 'Lou : lieu de travail à indiquer' })
+    expect(autre.etapes[0].nous).toBeUndefined()
   })
 
   it('reconnaît la fenêtre en cours ou dépassée', () => {

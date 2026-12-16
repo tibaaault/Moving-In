@@ -85,6 +85,8 @@ export interface Etape {
   retard?: boolean
   section?: Section
   annonceId?: string
+  /** Se règle dans l'onglet « Nous ». */
+  nous?: boolean
 }
 
 export interface Bilan {
@@ -106,7 +108,7 @@ export function dossierIncomplet(m: Membre): { faites: number; total: number } |
   return faites < pieces.length ? { faites, total: pieces.length } : null
 }
 
-export function bilan(annonces: Annonce[], membres: Membre[], reglages: Reglages = {}, jour = aujourdhui()): Bilan {
+export function bilan(annonces: Annonce[], membres: Membre[], reglages: Reglages = {}, jour = aujourdhui(), moi?: string): Bilan {
   const entree = entreeVisee(annonces, reglages)
   const { du, au } = fenetre(reglages)
   const taches = reglages.taches ?? {}
@@ -140,6 +142,16 @@ export function bilan(annonces: Annonce[], membres: Membre[], reglages: Reglages
       annonceId: id === 'edl' ? entree.annonce?.id : undefined,
     }
   }
+
+  // Ce qu'il manque pour que les calculs tiennent compte de nous deux.
+  if (phase === 'recherche' && membres.length < 2)
+    etapes.push({ id: 'inviter', texte: 'Inviter l’autre à nous rejoindre', detail: 'Avec le code d’invitation, dans «\u00a0Nous\u00a0»', nous: true })
+  for (const m of phase === 'recherche' ? membres.filter((x) => !x.travail) : [])
+    etapes.push(
+      m.user_id === moi
+        ? { id: `travail-${m.user_id}`, texte: 'Indiquer mon lieu de travail', detail: 'Pour les trajets et le score', nous: true }
+        : { id: `travail-${m.user_id}`, texte: `${m.prenom} : lieu de travail à indiquer`, detail: `Dans «\u00a0Nous\u00a0», depuis le téléphone de ${m.prenom}` },
+    )
 
   if (phase === 'recherche') {
     if (!annonces.length)
