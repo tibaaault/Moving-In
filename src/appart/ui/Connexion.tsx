@@ -13,8 +13,9 @@ function Entete() {
   )
 }
 
-export function Connexion() {
-  const [mode, setMode] = useState<'connexion' | 'inscription'>('connexion')
+export function Connexion({ invitation }: { invitation?: string | null }) {
+  // Invité·e : on suppose qu'il faut d'abord créer son compte.
+  const [mode, setMode] = useState<'connexion' | 'inscription'>(invitation ? 'inscription' : 'connexion')
   const [email, setEmail] = useState('')
   const [mdp, setMdp] = useState('')
   const [prenom, setPrenom] = useState('')
@@ -38,6 +39,12 @@ export function Connexion() {
   return (
     <div className="mx-auto w-full max-w-lg px-5 pb-10">
       <Entete />
+      {invitation && (
+        <p className="mb-4 rounded-2xl bg-accent-soft p-4 text-sm" role="status">
+          Vous êtes invité·e à rejoindre un espace. Créez votre compte (ou connectez-vous si vous en avez déjà un) :
+          le code <span className="font-mono font-semibold">{invitation}</span> sera rempli tout seul.
+        </p>
+      )}
       <Card>
         <form onSubmit={valider} className="space-y-4">
           {mode === 'inscription' && (
@@ -75,9 +82,17 @@ export function Connexion() {
   )
 }
 
-export function Bienvenue({ prenomParDefaut, onPret }: { prenomParDefaut: string; onPret: (foyerId: string) => void }) {
+export function Bienvenue({
+  prenomParDefaut,
+  invitation,
+  onPret,
+}: {
+  prenomParDefaut: string
+  invitation?: string | null
+  onPret: (foyerId: string) => void
+}) {
   const [prenom, setPrenom] = useState(prenomParDefaut)
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(invitation ?? '')
   const [busy, setBusy] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
 
@@ -94,34 +109,61 @@ export function Bienvenue({ prenomParDefaut, onPret }: { prenomParDefaut: string
     }
   }
 
+  const creer = (
+    <Card className="mt-4 space-y-3">
+      <h2 className="font-semibold">{invitation ? 'Ou bien créer un autre espace' : 'On commence ?'}</h2>
+      <p className="text-sm text-muted">
+        Créez votre espace commun. Vous obtiendrez un code à envoyer à l’autre pour qu’il ou elle le rejoigne.
+      </p>
+      <Button
+        variant={invitation ? 'ghost' : undefined}
+        className="w-full"
+        disabled={busy}
+        onClick={() => agir(() => creerFoyer('Notre appart', prenom))}
+      >
+        Créer notre espace
+      </Button>
+    </Card>
+  )
+
+  const rejoindreCarte = (
+    <Card className="mt-4 space-y-3">
+      <h2 className="font-semibold">J’ai reçu un code</h2>
+      <Champ
+        label="Code d’invitation"
+        value={code}
+        autoCapitalize="characters"
+        onChange={(e) => setCode(e.target.value.toUpperCase())}
+        placeholder="ex. K7RM2Q"
+      />
+      <Button
+        variant={invitation ? undefined : 'ghost'}
+        className="w-full"
+        disabled={busy || code.trim().length < 6}
+        onClick={() => agir(() => rejoindre(code, prenom))}
+      >
+        Rejoindre
+      </Button>
+    </Card>
+  )
+
   return (
     <div className="mx-auto w-full max-w-lg px-5 pb-10">
       <Entete />
       <Card className="space-y-4">
         <Champ label="Votre prénom" value={prenom} onChange={(e) => setPrenom(e.target.value)} />
       </Card>
-      <Card className="mt-4 space-y-3">
-        <h2 className="font-semibold">On commence ?</h2>
-        <p className="text-sm text-muted">
-          Créez votre espace commun. Vous obtiendrez un code à envoyer à l’autre pour qu’il ou elle le rejoigne.
-        </p>
-        <Button className="w-full" disabled={busy} onClick={() => agir(() => creerFoyer('Notre appart', prenom))}>
-          Créer notre espace
-        </Button>
-      </Card>
-      <Card className="mt-4 space-y-3">
-        <h2 className="font-semibold">J’ai reçu un code</h2>
-        <Champ
-          label="Code d’invitation"
-          value={code}
-          autoCapitalize="characters"
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="ex. K7RM2Q"
-        />
-        <Button variant="ghost" className="w-full" disabled={busy || code.trim().length < 6} onClick={() => agir(() => rejoindre(code, prenom))}>
-          Rejoindre
-        </Button>
-      </Card>
+      {invitation ? (
+        <>
+          {rejoindreCarte}
+          {creer}
+        </>
+      ) : (
+        <>
+          {creer}
+          {rejoindreCarte}
+        </>
+      )}
       {erreur && <p className="mt-4 text-center text-sm text-wrong">{erreur}</p>}
       <button className="mt-6 w-full text-center text-sm text-muted" onClick={() => void deconnexion()}>
         Se déconnecter

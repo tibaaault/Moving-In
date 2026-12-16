@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import { deconnexion, geocoder, majMembre, majReglages } from '../db'
+import { lienInvitation } from '../invitation'
 import { fenetre } from '../calcul'
 import { CONTRATS, texteEntree } from '../conseils'
 import { POIDS_DEFAUT } from '../regles'
@@ -54,8 +55,8 @@ export function Nous({ ctx }: { ctx: Ctx }) {
     }
   }
 
-  const lien = `${location.origin}${location.pathname}`
-  const invitation = `Rejoins notre espace de recherche d’appart : ${lien}\nCrée ton compte puis entre le code ${foyer.code}`
+  const lien = lienInvitation(`${location.origin}${location.pathname}`, foyer.code)
+  const invitation = `Rejoins notre espace de recherche d’appart : ${lien}\nCrée ton compte, le code ${foyer.code} sera déjà rempli.`
 
   return (
     <div>

@@ -8,6 +8,7 @@ import { aujourdhui, type Section } from './etapes'
 import { journees, trajetsAVenir } from './visites'
 import { chercherRoutes } from './routes'
 import { lirePartage } from './partage'
+import { lireInvitation, oublierInvitation } from './invitation'
 import { SECTEURS } from './guide'
 import { notifier as notifierFoyer, type Message } from './notifications'
 import type { Annonce } from './types'
@@ -55,6 +56,8 @@ export default function App() {
   }, [])
 
   const [horsLigne, setHorsLigne] = useState(false)
+  // Code reçu par un lien d'invitation (voir invitation.ts).
+  const [invitation] = useState(lireInvitation)
   const [vues, setVues] = useState<Set<string>>(new Set())
   const userId = user?.id
 
@@ -94,6 +97,11 @@ export default function App() {
       else setErreur((e as Error).message)
     }
   }, [foyerId, userId])
+
+  // Déjà dans un espace : un code d'invitation gardé ne sert plus à rien.
+  useEffect(() => {
+    if (foyerId) oublierInvitation()
+  }, [foyerId])
 
   // Ce qui a été fait sans réseau attend sur le téléphone (voir attente.ts).
   const [file, setFile] = useState<Operation[]>([])
@@ -307,13 +315,17 @@ export default function App() {
   if (!configure)
     return <p className="p-8 text-center text-muted">Supabase n’est pas configuré pour cette version.</p>
   if (user === undefined) return <Chargement />
-  if (user === null) return <Connexion />
+  if (user === null) return <Connexion invitation={invitation} />
   if (foyerId === undefined) return <Chargement erreur={erreur} />
   if (foyerId === null)
     return (
       <Bienvenue
         prenomParDefaut={(user.user_metadata?.pseudo as string | undefined) ?? ''}
-        onPret={setFoyerId}
+        invitation={invitation}
+        onPret={(id) => {
+          oublierInvitation()
+          setFoyerId(id)
+        }}
       />
     )
   if (!donnees) return <Chargement erreur={erreur} />

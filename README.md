@@ -115,7 +115,9 @@ Le code est public ; **les données ne le sont pas.**
   seule clé service).
 - On rejoint un foyer avec son code d'invitation, et un foyer accepte
   **deux membres au plus** : une fois complet, le code ne permet plus
-  d'entrer.
+  d'entrer. Le lien envoyé depuis « Nous » (`…/Moving-In/?invitation=CODE`)
+  ouvre la création de compte et remplit le code tout seul ; le code est
+  gardé sur le téléphone le temps de confirmer son e-mail, puis oublié.
 - La clé Supabase de [`.env.production`](.env.production) est la clé
   *publishable*, publique par conception : elle n'autorise rien par
   elle-même. Une clé `sb_secret_...` ou `service_role` ne doit jamais

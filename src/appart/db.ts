@@ -60,10 +60,13 @@ export async function inscription(email: string, motDePasse: string, prenom: str
   const { data, error } = await db().auth.signUp({
     email,
     password: motDePasse,
-    options: { data: { pseudo: prenom } },
+    // Le lien de confirmation ramène ici si l'adresse est autorisée côté
+    // Supabase ; sinon il mène à l'adresse du site par défaut (Lang).
+    options: { data: { pseudo: prenom }, emailRedirectTo: `${location.origin}${location.pathname}` },
   })
   if (error) throw new Error(traduis(error.message))
-  if (!data.session) throw new Error('Compte créé : confirmez votre e-mail puis connectez-vous.')
+  if (!data.session)
+    throw new Error('Compte créé : confirmez votre e-mail (lien reçu par mail), puis revenez ici et connectez-vous.')
 }
 
 export async function deconnexion() {

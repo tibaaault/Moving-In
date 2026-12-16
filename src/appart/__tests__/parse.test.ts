@@ -153,3 +153,15 @@ describe('partage depuis une autre application', async () => {
     expect(lirePartage('?annonce=abc')).toBeNull()
   })
 })
+
+describe('lien d’invitation', async () => {
+  const { codeDuLien, lienInvitation } = await import('../invitation')
+  it('lit le code du lien, en majuscules', () => {
+    expect(codeDuLien('?invitation=k7rm2q')).toBe('K7RM2Q')
+    expect(codeDuLien(new URL(lienInvitation('https://x.github.io/Moving-In/', 'K7RM2Q')).search)).toBe('K7RM2Q')
+  })
+  it('ignore un code mal formé ou absent', () => {
+    expect(codeDuLien('?invitation=<script>')).toBeNull()
+    expect(codeDuLien('?annonce=a1')).toBeNull()
+  })
+})
