@@ -30,7 +30,8 @@ les données.
   et une alerte quand deux visites sont trop rapprochées pour la route.
 - **Mode visite** sur le téléphone : photo directe, questions à poser, cases
   à cocher (que l'on peut cocher à deux en même temps), mesures des pièces
-  pour les meubles, avis.
+  pour les meubles, exposition du séjour relevée à la boussole du
+  téléphone, avis.
 - **État des lieux d'entrée**, une fois le bail signé : pièce par pièce
   (bon, usé, abîmé, avec le défaut décrit et des photos), compteurs, clés,
   récapitulatif à comparer au document officiel et lettre de complément

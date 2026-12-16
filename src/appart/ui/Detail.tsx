@@ -20,7 +20,7 @@ import {
 import { invitationVisite, lettre, messageAnnonceur, messageRelance } from '../conseils'
 import { majAnnonce, supprimerAnnonce } from '../db'
 import { cuisineAEquiper } from '../meubler'
-import { expositionAnnoncee, nomCap } from '../soleil'
+import { expositionDe, nomCap } from '../soleil'
 import { largeurNotee, liste, surface as surfacePlan, verifier } from '../plan'
 import { CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
 import type { Annonce, Statut } from '../types'
@@ -76,7 +76,7 @@ export function Detail({
   const cc = loyerCC(a)
   const energie = energieMensuelle(a)
   const carburant = coutTrajets(a, membres)
-  const exposition = expositionAnnoncee(a.texte_source)
+  const exposition = expositionDe(a)
 
   const [erreur, setErreur] = useState<string | null>(null)
 
@@ -255,7 +255,12 @@ export function Detail({
         <Ligne label="Ascenseur" valeur={a.ascenseur == null ? '—' : a.ascenseur ? 'Oui' : 'Non'} />
         <Ligne label="Cuisine" valeur={CUISINES.find((c) => c.id === a.cuisine)?.label ?? '—'} />
         <Ligne label="Chauffage" valeur={a.chauffage ?? '—'} />
-        {exposition != null && <Ligne label="Exposition (annonce)" valeur={nomCap(exposition).label} />}
+        {exposition && (
+          <Ligne
+            label={exposition.source === 'visite' ? 'Exposition (mesurée)' : 'Exposition (annonce)'}
+            valeur={exposition.source === 'visite' ? `${nomCap(exposition.deg).label} · ${exposition.deg}°` : nomCap(exposition.deg).label}
+          />
+        )}
         <Ligne label="Disponible le" valeur={a.disponible_le ? new Date(a.disponible_le).toLocaleDateString('fr-FR') : '—'} />
         {a.contact && <Ligne label="Contact" valeur={a.contact} />}
       </Card>

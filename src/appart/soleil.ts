@@ -142,6 +142,34 @@ export function expositionAnnoncee(texte: string | null | undefined): number | n
   return CAP.find((c) => c.label === mot)?.deg ?? null
 }
 
+const ABREGES: Record<string, string> = { N: 'N', NE: 'NE', E: 'E', SE: 'SE', S: 'S', SO: 'SO', SW: 'SO', O: 'O', W: 'O', NO: 'NO', NW: 'NO' }
+
+/** Une direction notée à la main ou à la boussole (« sud-ouest (224°) », « SO », « 135° »), en degrés ; ou null. */
+export function capNote(texte: string | null | undefined): number | null {
+  if (!texte) return null
+  const deg = texte.match(/(\d{1,3}(?:[.,]\d+)?)\s*°/)
+  if (deg) {
+    const v = Number(deg[1].replace(',', '.'))
+    if (v >= 0 && v <= 360) return Math.round(v) % 360
+  }
+  const mot = texte.toLowerCase().match(/\b(sud[\s-]*ouest|sud[\s-]*est|nord[\s-]*ouest|nord[\s-]*est|sud|nord|est|ouest)\b/)
+  if (mot) return CAP.find((c) => c.label === mot[1].replace(/[\s-]+/g, '-'))?.deg ?? null
+  const abrege = ABREGES[texte.trim().toUpperCase()]
+  return abrege ? (CAP.find((c) => c.id === abrege)?.deg ?? null) : null
+}
+
+/** Vers où donne le séjour : mesuré en visite d'abord, sinon d'après le texte de l'annonce. */
+export function expositionDe(a: { checklist?: Record<string, boolean | string> | null; texte_source?: string | null }): {
+  deg: number
+  source: 'visite' | 'annonce'
+} | null {
+  const notee = a.checklist?.m_exposition
+  const mesuree = capNote(typeof notee === 'string' ? notee : null)
+  if (mesuree != null) return { deg: mesuree, source: 'visite' }
+  const lue = expositionAnnoncee(a.texte_source)
+  return lue != null ? { deg: lue, source: 'annonce' } : null
+}
+
 /** Le point cardinal le plus proche d'un cap. */
 export function nomCap(deg: number): (typeof CAP)[number] {
   return CAP[Math.round(norm(deg) / 45) % 8]

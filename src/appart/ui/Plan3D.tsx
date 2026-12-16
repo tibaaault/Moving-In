@@ -22,6 +22,7 @@ import {
   type Piece,
   type Plan,
 } from '../plan'
+import { BoutonBoussole } from './Boussole'
 import { CAP, capDeFenetre, fenetreReference, instantParis, leverCoucher, nomCap, nordDepuisFenetre, positionSoleil, texteHeure, versLeSoleil } from '../soleil'
 
 const MURS_BAS = 110
@@ -486,8 +487,8 @@ export default function Plan3D({
 }: {
   plan: Plan
   onNord?: (nord: number) => void
-  /** L'exposition lue dans l'annonce, en degrés, pour la proposer. */
-  exposition?: number | null
+  /** Vers où donne le séjour (mesuré en visite ou lu dans l'annonce), pour le proposer. */
+  exposition?: { deg: number; source: 'visite' | 'annonce' } | null
 }) {
   const hote = useRef<HTMLDivElement>(null)
   const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
@@ -797,6 +798,7 @@ export default function Plan3D({
   const reference = fenetreReference(plan)
   const coteRef = reference?.cote ?? 'n'
   const capActuel = nord != null ? nomCap(capDeFenetre(coteRef, nord)) : null
+  const suggere = exposition ? nomCap(exposition.deg) : null
   const choisirSaison = (saison: Saison) => {
     setLecture(false)
     setSoleil({ saison, heure: saison.heure })
@@ -877,8 +879,8 @@ export default function Plan3D({
                   return (
                     <button
                       key={c.id}
-                      aria-label={exposition === c.deg ? `${c.label}, comme dit l’annonce` : c.label}
-                      className={`rounded-lg border px-2 py-1.5 ${choisi ? 'border-accent bg-accent-soft font-medium text-accent' : exposition === c.deg ? 'border-dashed border-accent' : 'border-line'}`}
+                      aria-label={suggere?.id === c.id ? `${c.label}, ${exposition?.source === 'visite' ? 'mesuré en visite' : 'comme dit l’annonce'}` : c.label}
+                      className={`rounded-lg border px-2 py-1.5 ${choisi ? 'border-accent bg-accent-soft font-medium text-accent' : suggere?.id === c.id ? 'border-dashed border-accent' : 'border-line'}`}
                       onClick={() => {
                         onNord?.(nordDepuisFenetre(coteRef, c.deg))
                         setOrienter(false)
@@ -890,10 +892,20 @@ export default function Plan3D({
                 })}
               </div>
               <p className="mt-2 text-xs text-muted">
-                {exposition != null
-                  ? `L’annonce dit « exposé ${nomCap(exposition).label} » (en pointillés) : c’est en général le séjour. À vérifier avec la boussole du téléphone pendant la visite, dos à la fenêtre.`
-                  : 'L’annonce le dit souvent (« exposé sud ») ; sinon, la boussole du téléphone pendant la visite, dos à la fenêtre.'}
+                {exposition?.source === 'visite'
+                  ? `Mesuré en visite : ${nomCap(exposition.deg).label}, ${exposition.deg}° (en pointillés).`
+                  : exposition
+                    ? `L’annonce dit « exposé ${nomCap(exposition.deg).label} » (en pointillés) : c’est en général le séjour. À vérifier à la boussole pendant la visite.`
+                    : 'L’annonce le dit souvent (« exposé sud ») ; sinon, la boussole du téléphone pendant la visite.'}
               </p>
+              <div className="mt-2">
+                <BoutonBoussole
+                  onCap={(deg) => {
+                    onNord?.(nordDepuisFenetre(coteRef, deg))
+                    setOrienter(false)
+                  }}
+                />
+              </div>
             </div>
           ) : (
             <>

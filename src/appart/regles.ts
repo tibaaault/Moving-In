@@ -102,13 +102,14 @@ export const CHECKLIST: { groupe: string; items: { id: string; label: string }[]
 ]
 
 /** À mesurer pendant la visite : c'est ce qui manque toujours au moment d'acheter les meubles. */
-export const MESURES: { id: string; label: string; aide?: string }[] = [
+export const MESURES: { id: string; label: string; aide?: string; exemple?: string }[] = [
   { id: 'm_salon', label: 'Salon : le plus grand mur libre', aide: 'Pour le canapé et le meuble TV' },
   { id: 'm_chambre', label: 'Chambre : largeur × longueur', aide: 'Un lit 160×200 demande environ 60 cm de passage de chaque côté' },
   { id: 'm_fenetres', label: 'Fenêtres : largeur × hauteur', aide: 'Pour les rideaux et les tringles' },
   { id: 'm_frigo', label: 'Cuisine : place du frigo (l × h)' },
   { id: 'm_lavelinge', label: 'Emplacement du lave-linge (largeur)' },
   { id: 'm_acces', label: 'Porte d’entrée et escalier : largeur', aide: 'Un canapé doit pouvoir passer' },
+  { id: 'm_exposition', label: 'Fenêtres du séjour : vers où ?', aide: 'Pour voir où entre le soleil, sur le plan en 3D', exemple: 'ex. sud-ouest' },
 ]
 
 /** Ce qu'un bailleur n'a pas le droit d'exiger (décret 2015-1437). */

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { exemple } from '../plan'
 import {
   capDeFenetre,
+  capNote,
+  expositionDe,
   decalageParis,
   expositionAnnoncee,
   fenetreReference,
@@ -63,6 +65,15 @@ describe('soleil à Lille', () => {
     // « est » tout seul, c'est le verbe.
     expect(expositionAnnoncee('Le séjour est lumineux, il est au calme')).toBeNull()
     expect(expositionAnnoncee(null)).toBeNull()
+    expect(capNote('sud-ouest (224°)')).toBe(224)
+    expect(capNote('Sud Est')).toBe(135)
+    expect(capNote('SW')).toBe(225)
+    expect(capNote('est')).toBe(90)
+    expect(capNote('je ne sais pas')).toBeNull()
+    // La mesure de la visite passe avant ce que dit l'annonce.
+    expect(expositionDe({ checklist: { m_exposition: 'ouest (268°)' }, texte_source: 'exposé sud' })).toEqual({ deg: 268, source: 'visite' })
+    expect(expositionDe({ checklist: {}, texte_source: 'exposé sud' })).toEqual({ deg: 180, source: 'annonce' })
+    expect(expositionDe({ checklist: {}, texte_source: null })).toBeNull()
     const ref = fenetreReference(exemple())!
     expect(ref.piece).toBe('Séjour et cuisine')
   })

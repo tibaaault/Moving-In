@@ -6,6 +6,8 @@ import type { Annonce, Avis } from '../types'
 import type { Ctx } from './contexte'
 import { Case, Champ, Etoiles, Titre, Zone } from './kit'
 import { Galerie } from './Photos'
+import { BoutonBoussole } from './Boussole'
+import { nomCap } from '../soleil'
 
 function fraiche(ctx: Ctx, a: Annonce): Annonce {
   return ctx.donnees.annonces.find((x) => x.id === a.id) ?? a
@@ -53,13 +55,21 @@ export function ChecklistVisite({ ctx, annonce, mesures = false }: { ctx: Ctx; a
           <Titre>Mesures</Titre>
           <Card className="space-y-3 !p-4">
             {MESURES.map((m) => (
-              <Mesure
-                key={m.id + String(checklist[m.id] ?? '')}
-                label={m.label}
-                aide={m.aide}
-                valeur={typeof checklist[m.id] === 'string' ? (checklist[m.id] as string) : ''}
-                onSauver={(v) => void cocher(m.id, v)}
-              />
+              <div key={m.id}>
+                <Mesure
+                  key={m.id + String(checklist[m.id] ?? '')}
+                  label={m.label}
+                  aide={m.aide}
+                  exemple={m.exemple}
+                  valeur={typeof checklist[m.id] === 'string' ? (checklist[m.id] as string) : ''}
+                  onSauver={(v) => void cocher(m.id, v)}
+                />
+                {m.id === 'm_exposition' && (
+                  <div className="mt-1.5">
+                    <BoutonBoussole onCap={(deg) => void cocher(m.id, `${nomCap(deg).label} (${deg}°)`)} />
+                  </div>
+                )}
+              </div>
             ))}
           </Card>
         </>
@@ -69,13 +79,25 @@ export function ChecklistVisite({ ctx, annonce, mesures = false }: { ctx: Ctx; a
   )
 }
 
-function Mesure({ label, aide, valeur, onSauver }: { label: string; aide?: string; valeur: string; onSauver: (v: string) => void }) {
+function Mesure({
+  label,
+  aide,
+  exemple = 'ex. 3,20 m ou 140 × 120',
+  valeur,
+  onSauver,
+}: {
+  label: string
+  aide?: string
+  exemple?: string
+  valeur: string
+  onSauver: (v: string) => void
+}) {
   const [v, setV] = useState(valeur)
   return (
     <Champ
       label={label}
       aide={aide}
-      placeholder="ex. 3,20 m ou 140 × 120"
+      placeholder={exemple}
       value={v}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => v !== valeur && onSauver(v.trim())}
