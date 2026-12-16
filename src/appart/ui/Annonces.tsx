@@ -7,6 +7,8 @@ import type { Ctx } from './contexte'
 import { euros, PastilleScore } from './kit'
 import { Vignette } from './Photos'
 import { OuOnEnEst } from './Etapes'
+import { journees } from '../visites'
+import { aujourdhui } from '../etapes'
 import type { Section } from '../etapes'
 
 const Carte = lazy(() => import('./Carte'))
@@ -51,9 +53,7 @@ export function Annonces({
   const nouvelles = annonces.filter((a) => ctx.estNouvelle(a)).length
   const relances = annonces.filter((a) => aRelancer(a)).length
 
-  const prochaines = annonces
-    .filter((a) => a.statut === 'visite_prevue' && a.visite_le && a.visite_le >= new Date().toISOString().slice(0, 10))
-    .sort((x, y) => x.visite_le!.localeCompare(y.visite_le!))
+  const visites = journees(annonces, aujourdhui())
 
   return (
     <div>
@@ -70,19 +70,40 @@ export function Annonces({
         </p>
       )}
 
-      {prochaines.length > 0 && (
+      {visites.length > 0 && (
         <div className="mt-4 rounded-2xl border border-accent/40 bg-accent-soft p-4">
           <div className="text-sm font-semibold text-accent">Prochaines visites</div>
-          <ul className="mt-1 space-y-1 text-sm">
-            {prochaines.map((a) => (
-              <li key={a.id}>
-                <button className="text-left underline-offset-2 hover:underline" onClick={() => onOuvrir(a)}>
-                  {new Date(a.visite_le!).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                  {' — '}{a.titre || 'Sans titre'}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {visites.map((j) => (
+            <div key={j.jour} className="mt-2">
+              <div className="flex items-baseline justify-between gap-2 text-xs font-medium uppercase tracking-wide text-muted">
+                <span>{new Date(`${j.jour}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+                {j.lien && (
+                  <a href={j.lien} target="_blank" rel="noreferrer" className="normal-case tracking-normal text-accent underline underline-offset-2">
+                    Itinéraire de la journée ↗
+                  </a>
+                )}
+              </div>
+              <ul className="mt-0.5 space-y-0.5 text-sm">
+                {j.visites.map((a) => {
+                  const avant = j.enchainements.find((e) => e.vers.id === a.id)
+                  return (
+                    <li key={a.id}>
+                      {avant && avant.marge < 10 && (
+                        <div className={`text-xs ${avant.marge < 0 ? 'text-wrong' : 'text-muted'}`}>
+                          {avant.marge < 0 ? '⚠️ Trop serré' : '⏱ Juste'} : ≈ {avant.route} min de route après une visite de 30 min
+                        </div>
+                      )}
+                      <button className="text-left underline-offset-2 hover:underline" onClick={() => onOuvrir(a)}>
+                        <span className="tabular-nums">{a.visite_le!.slice(11, 16).replace(':', ' h ')}</span>
+                        {' — '}
+                        {a.titre || 'Sans titre'}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
         </div>
       )}
 

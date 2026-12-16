@@ -95,6 +95,23 @@ export function trajet(depuis: { lat: number; lon: number }, vers: Lieu): Trajet
   }
 }
 
+/**
+ * Le prix au m² comparé à nos autres annonces de taille proche (± 15 m²) :
+ * les petites surfaces sont toujours plus chères au m², on ne compare donc
+ * pas un studio à un T3.
+ */
+export function reperePrix(a: Annonce, annonces: Annonce[]): { mediane: number; ecart: number; n: number } | null {
+  if (!a.surface || !a.loyer_hc) return null
+  const prix = annonces
+    .filter((x) => x.id !== a.id && x.surface && x.loyer_hc && Math.abs(x.surface - a.surface!) <= 15)
+    .map((x) => x.loyer_hc! / x.surface!)
+    .sort((x, y) => x - y)
+  if (prix.length < 2) return null
+  const m = prix.length / 2
+  const mediane = prix.length % 2 ? prix[Math.floor(m)] : (prix[m - 1] + prix[m]) / 2
+  return { mediane, ecart: Math.round(((a.loyer_hc / a.surface) / mediane - 1) * 100), n: prix.length }
+}
+
 export function lienItineraire(depuis: string, vers: Lieu): string {
   const p = new URLSearchParams({
     api: '1',

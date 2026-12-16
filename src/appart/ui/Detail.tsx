@@ -12,6 +12,7 @@ import {
   loyerCC,
   score,
   trajetsMembres,
+  reperePrix,
 } from '../calcul'
 import { invitationVisite, lettre, messageAnnonceur, messageRelance } from '../conseils'
 import { majAnnonce, supprimerAnnonce } from '../db'
@@ -61,6 +62,7 @@ export function Detail({
   const avis = tousAvis.filter((v) => v.annonce_id === a.id)
   const s = score(a, avis, membres, foyer.reglages)
   const trajets = trajetsMembres(a, membres)
+  const repere = reperePrix(a, ctx.donnees.annonces)
   const entree = coutEntree(a, foyer.reglages.demenagement ?? 300)
   const cc = loyerCC(a)
   const energie = energieMensuelle(a)
@@ -190,6 +192,14 @@ export function Detail({
         <Ligne label="Assurance habitation" valeur={`≈ ${euros(ASSURANCE_MENSUELLE)}`} />
         <Ligne label="Total réel" valeur={euros(coutMensuel(a))} fort />
         {a.surface && a.loyer_hc ? <Ligne label="Prix au m² (HC)" valeur={`${(a.loyer_hc / a.surface).toFixed(2).replace('.', ',')} €`} /> : null}
+        {repere && (
+          <p className={`mt-1 text-xs ${repere.ecart >= 10 ? 'text-wrong' : repere.ecart <= -10 ? 'text-accent' : 'text-muted'}`}>
+            {Math.abs(repere.ecart) < 3
+              ? 'Dans la moyenne'
+              : `${Math.abs(repere.ecart)} % ${repere.ecart > 0 ? 'plus cher' : 'moins cher'}`}{' '}
+            que nos {repere.n} annonces de taille proche ({repere.mediane.toFixed(2).replace('.', ',')} €/m² en médiane).
+          </p>
+        )}
       </Card>
 
       <Titre>Pour entrer</Titre>

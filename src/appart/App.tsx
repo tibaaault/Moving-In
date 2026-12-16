@@ -3,7 +3,8 @@ import type { User } from '@supabase/supabase-js'
 import { Screen } from '../ui/components'
 import { charger, configure, ecouterFoyer, ecrireCache, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
 import { lireVues, marquerVue } from './vues'
-import type { Section } from './etapes'
+import { aujourdhui, type Section } from './etapes'
+import { journees, trajetsAVenir } from './visites'
 import { chercherRoutes } from './routes'
 import { SECTEURS } from './guide'
 import { notifier as notifierFoyer, type Message } from './notifications'
@@ -163,6 +164,21 @@ export default function App() {
       () => {},
     )
   }, [clesTrajets])
+
+  // Et d'une visite à la suivante, les jours de plusieurs visites.
+  const clesVisites = donnees
+    ? trajetsAVenir(journees(donnees.annonces, aujourdhui()))
+        .map(([a, b]) => `${a.lat},${a.lon},${b.lat},${b.lon}`)
+        .join(';')
+    : ''
+  useEffect(() => {
+    if (!clesVisites) return
+    const paires = clesVisites.split(';').map((c) => c.split(',').map(Number))
+    Promise.all(paires.map(([la, oa, lb, ob]) => chercherRoutes([{ lat: la, lon: oa }], [{ lat: lb, lon: ob }], { modes: ['voiture'] }))).then(
+      (ns) => ns.some((n) => n > 0) && setDonnees((d) => d && { ...d, annonces: [...d.annonces] }),
+      () => {},
+    )
+  }, [clesVisites])
 
   // Accolades obligatoires : les navigateurs récents font renvoyer une
   // promesse à scrollTo, que React prendrait pour une fonction de nettoyage.

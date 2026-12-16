@@ -108,12 +108,16 @@ let enCours: Promise<number> = Promise.resolve(0)
  * travail. Renvoie le nombre de trajets nouvellement connus. Les appels se
  * suivent, jamais en parallèle, pour ménager le serveur.
  */
-export function chercherRoutes(de: Point[], vers: Point[], opts: { f?: typeof fetch; pause?: number } = {}): Promise<number> {
+export function chercherRoutes(
+  de: Point[],
+  vers: Point[],
+  opts: { f?: typeof fetch; pause?: number; modes?: Mode[] } = {},
+): Promise<number> {
   const f = opts.f ?? ((...a: Parameters<typeof fetch>) => fetch(...a))
   const pause = opts.pause ?? 1100
   const suite = enCours.then(async () => {
     let n = 0
-    for (const mode of ['voiture', 'velo'] as Mode[]) {
+    for (const mode of opts.modes ?? (['voiture', 'velo'] as Mode[])) {
       const paires: [Point, Point][] = []
       for (const o of de) for (const d of vers) if (!routeConnue(o, d, mode)) paires.push([o, d])
       if (!paires.length) continue

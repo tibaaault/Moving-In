@@ -20,6 +20,8 @@ les données.
   créer, simulations d'aides), puis, une fois une annonce acceptée, les
   tâches datées par rapport au jour d'entrée (congé selon le préavis de
   chacun, déménageurs, box internet, assurance…), en retard en rouge.
+- **Prochaines visites** jour par jour, avec l'itinéraire de la journée
+  et une alerte quand deux visites sont trop rapprochées pour la route.
 - **Mode visite** sur le téléphone : photo directe, questions à poser, cases
   à cocher (que l'on peut cocher à deux en même temps), mesures des pièces
   pour les meubles, avis.
@@ -45,7 +47,8 @@ les données.
   à vélo, calculés par les serveurs d'itinéraires d'OpenStreetMap (sans
   trafic) et gardés sur le téléphone ; estimation à vol d'oiseau en
   attendant ou hors ligne.
-- **Fiche** : alertes, coût réel, trajets, **ce qu'il y a autour** (métro,
+- **Fiche** : alertes, coût réel (et prix au m² comparé à nos annonces de
+  taille proche), trajets, **ce qu'il y a autour** (métro,
   tram, gare, V'Lille, bus, courses, boulangerie, pharmacie, parc, d'après
   OpenStreetMap), score, avis de chacun, checklist
   de visite, **message prêt à envoyer à l'annonceur** (avec les questions
