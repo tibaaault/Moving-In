@@ -771,6 +771,11 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
             </button>
           ))}
         </div>
+        {vue === '3d' && nbAnnuler > 0 && (
+          <button className="rounded-lg border border-line px-3 py-1.5" onClick={annuler} aria-label="Annuler le dernier changement">
+            ↶
+          </button>
+        )}
         <span className="ml-auto text-xs text-muted">
           {surface(plan)} m² tracés{annonce.surface ? ` · annonce : ${annonce.surface} m²` : ''}
         </span>
@@ -778,7 +783,19 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
 
       {vue === '3d' ? (
         <Suspense fallback={<div className="h-[62dvh] rounded-2xl border border-line" />}>
-          <Plan3D plan={plan} onNord={(nord) => appliquer((p) => ({ ...p, nord }))} exposition={expositionDe(vivante)} />
+          <Plan3D
+            plan={plan}
+            onNord={(nord) => appliquer((p) => ({ ...p, nord }))}
+            exposition={expositionDe(vivante)}
+            selection={meuble?.id ?? null}
+            onSelection={(id) => setSel(id ? { coll: 'meubles', id } : null)}
+            onDeplacer={(id, x, y) => {
+              const m = plan.meubles?.[id]
+              if (!m) return
+              setSel({ coll: 'meubles', id })
+              appliquer(changer('meubles', id, aimanterMeuble(plan, m, x, y)))
+            }}
+          />
         </Suspense>
       ) : (
         <>
@@ -1154,6 +1171,58 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
       )}
 
       {erreur && <p className="text-sm text-wrong">{erreur}</p>}
+
+      {vue === '3d' && meuble && (
+        <Card key={meuble.id} className="space-y-2 !p-3">
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-medium">{meuble.nom}</span>
+            <span className="shrink-0 text-xs text-muted tabular-nums">
+              {meuble.l} × {meuble.p} cm
+            </span>
+            <button className="shrink-0 px-2 text-muted" aria-label="Ne plus choisir ce meuble" onClick={() => setSel(null)}>
+              ✕
+            </button>
+          </div>
+          {remarques
+            .filter((r) => !r.attente && r.ids.includes(meuble.id))
+            .map((r) => (
+              <p key={r.texte} className="text-sm">
+                ⚠️ {r.texte}
+              </p>
+            ))}
+          <div className="flex flex-wrap gap-2 text-sm">
+            <button
+              className="rounded-lg border border-line px-3 py-1.5"
+              onClick={() => appliquer(changer('meubles', meuble.id, { rot: ((meuble.rot + 90) % 360) as Rotation }))}
+            >
+              ↻ Tourner
+            </button>
+            <button
+              className="rounded-lg border border-line px-3 py-1.5"
+              onClick={() => {
+                if (!placerMeuble(meuble)) setErreur(`Pas de place libre pour ${meuble.nom.toLowerCase()} : faites de la place, ou posez-le à la main.`)
+              }}
+            >
+              🪄 Lui trouver une place
+            </button>
+            <button
+              className="rounded-lg border border-line px-3 py-1.5"
+              onClick={() => setVue('plan')}
+            >
+              Régler sur le plan
+            </button>
+            <button
+              className="ml-auto rounded-lg px-2 py-1.5 text-wrong"
+              onClick={() => {
+                appliquer(retirer('meubles', meuble.id))
+                setSel(null)
+              }}
+            >
+              Retirer
+            </button>
+          </div>
+        </Card>
+      )}
 
       {vue === 'plan' && piece && (
         <Card key={piece.id} className="space-y-3 !p-4">

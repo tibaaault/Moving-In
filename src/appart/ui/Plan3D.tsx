@@ -410,6 +410,7 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
     const modele = modele3d(meuble, m)
     modele.position.set(meuble.x, 0, meuble.y)
     modele.rotation.y = (-meuble.rot * Math.PI) / 180
+    modele.userData.meuble = meuble.id
     g.add(modele)
   }
   return g
@@ -484,11 +485,19 @@ export default function Plan3D({
   plan,
   onNord,
   exposition,
+  selection = null,
+  onSelection,
+  onDeplacer,
 }: {
   plan: Plan
   onNord?: (nord: number) => void
   /** Vers où donne le séjour (mesuré en visite ou lu dans l'annonce), pour le proposer. */
   exposition?: { deg: number; source: 'visite' | 'annonce' } | null
+  /** Le meuble choisi, entouré dans la vue. */
+  selection?: string | null
+  onSelection?: (id: string | null) => void
+  /** Un meuble glissé au sol : sa nouvelle position (centre, en cm). */
+  onDeplacer?: (id: string, x: number, y: number) => void
 }) {
   const hote = useRef<HTMLDivElement>(null)
   const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
@@ -511,9 +520,14 @@ export default function Plan3D({
   const [erreur] = useState(() => (webgl() ? null : 'Ce téléphone ne sait pas afficher la 3D (WebGL indisponible).'))
   // Le plan le plus récent, pour la caméra qui ne se recentre pas à chaque meuble déplacé.
   const dernierPlan = useRef(plan)
+  const rappels = useRef({ onSelection, onDeplacer })
   useEffect(() => {
     dernierPlan.current = plan
+    rappels.current = { onSelection, onDeplacer }
   })
+  // Le contour du meuble choisi, à suivre pendant qu'on le fait glisser.
+  const contour = useRef<THREE.BoxHelper | null>(null)
+  const modifiable = !!onDeplacer
   const clePieces = liste(plan.pieces)
     .map((p) => `${p.x},${p.y},${p.l},${p.p}`)
     .join(';')
@@ -629,6 +643,125 @@ export default function Plan3D({
     e.racine.add(construire(plan, vue === 'ensemble' && mursBas, m, vue === 'yeux', suivreSoleil))
     e.rendre()
   }, [plan, mursBas, vue, suivreSoleil])
+
+  // Le meuble choisi : un contour de la couleur de l'application.
+  useEffect(() => {
+    const e = moteur.current
+    if (!e || !selection) return
+    let objet: THREE.Object3D | null = null
+    e.racine.traverse((o) => {
+      if (o.userData.meuble === selection) objet = o
+    })
+    if (!objet) return
+    e.racine.updateMatrixWorld(true)
+    const couleur = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() || '#2f6f4f'
+    const aide = new THREE.BoxHelper(objet, couleur)
+    const mat = aide.material as THREE.LineBasicMaterial
+    mat.depthTest = false
+    mat.transparent = true
+    aide.renderOrder = 10
+    e.scene.add(aide)
+    contour.current = aide
+    e.rendre()
+    return () => {
+      e.scene.remove(aide)
+      aide.geometry.dispose()
+      mat.dispose()
+      contour.current = null
+      e.rendre()
+    }
+  }, [selection, plan, mursBas, vue, suivreSoleil])
+
+  // Toucher un meuble le choisit ; le faire glisser le déplace au sol.
+  useEffect(() => {
+    const e = moteur.current
+    if (!e || !modifiable) return
+    const canvas = e.renderer.domElement
+    const rayon = new THREE.Raycaster()
+    const sol = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+    const viser = (ev: PointerEvent) => {
+      const r = canvas.getBoundingClientRect()
+      rayon.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), e.camera)
+    }
+    const auSol = () => rayon.ray.intersectPlane(sol, new THREE.Vector3())
+    /** Le meuble sous le doigt, s'il est la première chose visible touchée (pas derrière un mur). */
+    const meubleSous = (): THREE.Object3D | null => {
+      const visible = (o: THREE.Object3D) => {
+        const mat = (o as THREE.Mesh).material as THREE.Material | undefined
+        return !!mat && mat.colorWrite !== false && !mat.transparent
+      }
+      const touche = rayon.intersectObjects(e.racine.children, true).find((t) => visible(t.object))
+      let o: THREE.Object3D | null = touche?.object ?? null
+      while (o && !o.userData.meuble) o = o.parent
+      return o
+    }
+    let prise: { objet: THREE.Object3D; pointeur: number; depart: { x: number; y: number }; p0: THREE.Vector3; x0: number; z0: number; bouge: boolean } | null =
+      null
+    let vide: { pointeur: number; x: number; y: number } | null = null
+    const lacher = (annuler: boolean) => {
+      if (!prise) return
+      if (annuler) prise.objet.position.set(prise.x0, 0, prise.z0)
+      contour.current?.update()
+      e.controls.enabled = true
+      prise = null
+      e.rendre()
+    }
+    const bas = (ev: PointerEvent) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return
+      // Un deuxième doigt : on revient au zoom et à la rotation.
+      if (prise) return lacher(true)
+      viser(ev)
+      const objet = meubleSous()
+      const p0 = objet && auSol()
+      if (!objet || !p0) {
+        vide = { pointeur: ev.pointerId, x: ev.clientX, y: ev.clientY }
+        return
+      }
+      vide = null
+      // Avant OrbitControls (écouteur en capture) : la vue ne tourne pas pendant qu'on déplace.
+      e.controls.enabled = false
+      prise = { objet, pointeur: ev.pointerId, depart: { x: ev.clientX, y: ev.clientY }, p0, x0: objet.position.x, z0: objet.position.z, bouge: false }
+      canvas.setPointerCapture(ev.pointerId)
+    }
+    const bouge = (ev: PointerEvent) => {
+      if (!prise || ev.pointerId !== prise.pointeur) return
+      if (!prise.bouge && Math.hypot(ev.clientX - prise.depart.x, ev.clientY - prise.depart.y) < 6) return
+      prise.bouge = true
+      viser(ev)
+      const p = auSol()
+      if (!p) return
+      prise.objet.position.x = prise.x0 + (p.x - prise.p0.x) * 100
+      prise.objet.position.z = prise.z0 + (p.z - prise.p0.z) * 100
+      contour.current?.update()
+      e.rendre()
+    }
+    const haut = (ev: PointerEvent) => {
+      if (prise && ev.pointerId === prise.pointeur) {
+        const { objet, bouge: aBouge } = prise
+        const id = objet.userData.meuble as string
+        lacher(false)
+        // Ni marche (à hauteur d'yeux) ni autre geste : c'était pour le meuble.
+        ev.stopImmediatePropagation()
+        if (aBouge) rappels.current.onDeplacer?.(id, Math.round(objet.position.x), Math.round(objet.position.z))
+        else rappels.current.onSelection?.(id)
+        return
+      }
+      if (vide && ev.pointerId === vide.pointeur && Math.hypot(ev.clientX - vide.x, ev.clientY - vide.y) < 8) rappels.current.onSelection?.(null)
+      vide = null
+    }
+    const annule = () => lacher(true)
+    canvas.addEventListener('pointerdown', bas, { capture: true })
+    canvas.addEventListener('pointermove', bouge)
+    canvas.addEventListener('pointerup', haut, { capture: true })
+    canvas.addEventListener('pointercancel', annule)
+    return () => {
+      lacher(true)
+      canvas.removeEventListener('pointerdown', bas, { capture: true })
+      canvas.removeEventListener('pointermove', bouge)
+      canvas.removeEventListener('pointerup', haut, { capture: true })
+      canvas.removeEventListener('pointercancel', annule)
+    }
+  }, [modifiable])
 
   // Caméra : vue d'ensemble ou à hauteur d'yeux.
   useEffect(() => {
@@ -851,6 +984,7 @@ export default function Plan3D({
         {vue === 'ensemble'
           ? 'Un doigt pour tourner, deux pour zoomer ou déplacer.'
           : 'Glissez pour regarder autour de vous, touchez le sol pour y aller.'}
+        {modifiable && ' Touchez un meuble pour le choisir, faites-le glisser pour le déplacer.'}
       </p>
 
       {soleil && (

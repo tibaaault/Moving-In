@@ -44,7 +44,8 @@ les données.
   place d'elle-même (🪄 : contre un mur, hors du battant des portes, sans
   masquer de fenêtre ; chevets de part et d'autre du lit, télé face au
   canapé, chaises autour de la table, électroménager près de la cuisine). Vue de dessus pour
-  placer (tout se colle aux murs), vue 3D d'ensemble ou à hauteur d'yeux
+  placer (tout se colle aux murs), vue 3D d'ensemble ou à hauteur d'yeux, où
+  l'on touche un meuble pour le choisir et le fait glisser pour le déplacer
   (Three.js) pour voir ce que ça donne, avec la déco : couleur de chaque
   meuble, peinture des murs et sol pièce par pièce. Un meuble dessiné
   s'ajoute d'un geste à la liste « Meubler », et les meubles posés sur le plan
