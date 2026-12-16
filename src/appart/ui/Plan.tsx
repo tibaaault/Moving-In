@@ -189,8 +189,11 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const svg = useRef<SVGSVGElement>(null)
 
   // Ce que l'autre a changé arrive par la relecture : on le prend quand rien n'est en cours ici.
+  // Un envoi raté (hors ligne) : le plan d'ici fait foi, on le renverra en entier.
+  const aRenvoyer = useRef(false)
+
   useEffect(() => {
-    if (envois.current !== 0 || geste.current) return
+    if (envois.current !== 0 || geste.current || aRenvoyer.current) return
     if (canon(planActuel.current) === distantJson) return
     // L'autre a modifié le plan : annuler nos gestes d'avant effacerait les siens.
     historique.current = []
@@ -200,16 +203,29 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
 
   /** Enregistre une modification déjà visible à l'écran. */
   function envoyer(modif: Modif) {
+    // Après un échec, on envoie tout le plan tel qu'il est ici, modification comprise.
+    const envoi: Modif = aRenvoyer.current ? ((base) => () => modif(base))(planActuel.current) : modif
     envois.current++
     setErreur(null)
     file.current = file.current
-      .then(() => majPlan(annonce.id, modif))
-      .catch((e: Error) => setErreur(`Pas enregistré : ${e.message}`))
+      .then(() => majPlan(annonce.id, envoi))
+      .then(() => {
+        if (envoi !== modif) aRenvoyer.current = false
+      })
+      .catch(() => {
+        aRenvoyer.current = true
+        setErreur('Pas encore enregistré (pas de réseau ?) : ce sera envoyé dès que possible. Gardez cette page ouverte.')
+      })
       .finally(() => {
         envois.current--
         if (envois.current === 0) void ctx.recharger()
       })
   }
+  useEffect(() => {
+    const reprendre = () => aRenvoyer.current && envoyer((p) => p)
+    window.addEventListener('online', reprendre)
+    return () => window.removeEventListener('online', reprendre)
+  })
   function memoriser(avant: Plan) {
     historique.current = [...historique.current.slice(-39), avant]
     setNbAnnuler(historique.current.length)
