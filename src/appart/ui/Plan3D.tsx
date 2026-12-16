@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
+  boite as boiteMeuble,
   bornes,
   HAUTEUR,
   liste,
@@ -358,6 +359,44 @@ function liberer(o: THREE.Object3D) {
   })
 }
 
+/** Milieu de la première porte ou du premier passage qui mène à la pièce, ou null. */
+function porteDe(plan: Plan, piece: Piece): { x: number; y: number } | null {
+  for (const o of liste(plan.ouvertures)) {
+    if (o.type === 'fenetre' || o.type === 'porte_fenetre') continue
+    const p = plan.pieces?.[o.piece]
+    if (!p) continue
+    const l = ligneOuverture(o, p)
+    const milieu = (l.a + l.b) / 2
+    if (l.o === 'h' && milieu >= piece.x && milieu <= piece.x + piece.l && (Math.abs(l.c - piece.y) < 1 || Math.abs(l.c - piece.y - piece.p) < 1))
+      return { x: milieu, y: l.c }
+    if (l.o === 'v' && milieu >= piece.y && milieu <= piece.y + piece.p && (Math.abs(l.c - piece.x) < 1 || Math.abs(l.c - piece.x - piece.l) < 1))
+      return { x: l.c, y: milieu }
+  }
+  return null
+}
+
+/**
+ * Où se tenir pour voir la pièce : à 45 cm d'un coin, le plus près de la porte,
+ * pas dans un grand meuble ; on regarde vers le coin opposé.
+ */
+function coinDeVue(plan: Plan, piece: Piece): { x: number; y: number; vx: number; vy: number } {
+  const R = 45
+  const porte = porteDe(plan, piece) ?? { x: piece.x, y: piece.y + piece.p }
+  const grands = liste(plan.meubles)
+    .filter((m) => m.h > 120)
+    .map(boiteMeuble)
+  const coins = [
+    { x: piece.x + R, y: piece.y + R },
+    { x: piece.x + piece.l - R, y: piece.y + R },
+    { x: piece.x + R, y: piece.y + piece.p - R },
+    { x: piece.x + piece.l - R, y: piece.y + piece.p - R },
+  ].sort((a, b) => Math.hypot(a.x - porte.x, a.y - porte.y) - Math.hypot(b.x - porte.x, b.y - porte.y))
+  const libre = coins.find((c) => !grands.some((b) => c.x > b.x1 - 20 && c.x < b.x2 + 20 && c.y > b.y1 - 20 && c.y < b.y2 + 20)) ?? coins[0]
+  const cx = piece.x + piece.l / 2
+  const cy = piece.y + piece.p / 2
+  return { x: libre.x, y: libre.y, vx: cx - libre.x, vy: cy - libre.y }
+}
+
 function webgl(): boolean {
   try {
     const c = document.createElement('canvas')
@@ -526,13 +565,11 @@ export default function Plan3D({ plan }: { plan: Plan }) {
       const recul = 1.15 * Math.max((largeur / 2) / (Math.tan(demi) * camera.aspect), (profondeur * 0.85 + 1.5) / 2 / Math.tan(demi))
       camera.position.copy(new THREE.Vector3(0.12, 1.15, 0.85).normalize().multiplyScalar(recul).add(new THREE.Vector3(cx, 0, cz)))
     } else {
-      // Dans la plus grande pièce, dos à un mur, regard dans sa longueur.
+      // Comme une photo d'agence : dans un coin de la plus grande pièce (celui le plus
+      // près de sa porte), regard vers le coin opposé.
       const grande = liste(plan.pieces).sort((a, c) => c.l * c.p - a.l * a.p)[0]
-      const [px, pz, vx, vz] = !grande
-        ? [cx, cz + 2, 0, -1]
-        : grande.l >= grande.p
-          ? [(grande.x + Math.min(70, grande.l / 4)) / 100, (grande.y + grande.p / 2) / 100, 1, 0]
-          : [(grande.x + grande.l / 2) / 100, (grande.y + grande.p - Math.min(70, grande.p / 4)) / 100, 0, -1]
+      const vue3 = grande ? coinDeVue(plan, grande) : null
+      const [px, pz, vx, vz] = vue3 ? [vue3.x / 100, vue3.y / 100, vue3.vx, vue3.vy] : [cx, cz + 2, 0, -1]
       controls.minPolarAngle = 0.35
       controls.maxPolarAngle = Math.PI - 0.35
       controls.enableZoom = false
@@ -541,7 +578,8 @@ export default function Plan3D({ plan }: { plan: Plan }) {
       controls.maxDistance = 0.01
       controls.rotateSpeed = -0.5
       camera.position.set(px, 1.6, pz)
-      controls.target.set(px + vx * 0.01, 1.6, pz + vz * 0.01)
+      const n = Math.hypot(vx, vz) || 1
+      controls.target.set(px + (vx / n) * 0.01, 1.6, pz + (vz / n) * 0.01)
     }
     controls.update()
     e.rendre()
