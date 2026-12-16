@@ -146,6 +146,7 @@ export function ecrireCache(userId: string, d: Donnees) {
 }
 
 function oublierCache() {
+  navigator.serviceWorker?.controller?.postMessage('oublier-photos')
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(CLE_CACHE)) localStorage.removeItem(k)
   } catch {
@@ -277,14 +278,19 @@ export async function urlsPhotos(chemins: string[]): Promise<Record<string, stri
   const maintenant = Date.now()
   const manquants = [...new Set(chemins)].filter((c) => (urls.get(c)?.expire ?? 0) < maintenant + 60_000)
   if (manquants.length) {
-    const { data } = await db().storage.from(BUCKET).createSignedUrls(manquants, 3600)
-    for (const d of data ?? [])
-      if (d.signedUrl && d.path) urls.set(d.path, { url: d.signedUrl, expire: maintenant + 3_600_000 })
+    try {
+      const { data } = await db().storage.from(BUCKET).createSignedUrls(manquants, 3600)
+      for (const d of data ?? [])
+        if (d.signedUrl && d.path) urls.set(d.path, { url: d.signedUrl, expire: maintenant + 3_600_000 })
+    } catch {
+      // Hors ligne : voir plus bas.
+    }
   }
   const out: Record<string, string> = {}
   for (const c of chemins) {
-    const u = urls.get(c)
-    if (u) out[c] = u.url
+    // Sans adresse signée (hors ligne), l'adresse sans jeton : le service
+    // worker y répond avec la photo gardée sur l'appareil, s'il l'a.
+    out[c] = urls.get(c)?.url ?? `${url}/storage/v1/object/sign/${BUCKET}/${encodeURI(c)}`
   }
   return out
 }

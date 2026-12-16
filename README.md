@@ -29,8 +29,9 @@ les données.
   compressées sur le téléphone, rangées dans un stockage privé que seuls
   les deux membres peuvent lire.
 - **En direct** : ce que l'un ajoute ou modifie apparaît chez l'autre sans
-  recharger. La dernière version reste sur le téléphone, lisible hors ligne
-  pendant une visite.
+  recharger. L'application s'installe sur l'écran d'accueil et s'ouvre
+  **hors ligne** (service worker) avec la dernière version des données et
+  des photos déjà vues : pratique dans une cave ou une cage d'escalier.
 - **Fiche** : alertes, coût réel, trajets, score, avis de chacun, checklist
   de visite, **message prêt à envoyer à l'annonceur** (avec les questions
   sur ce qui manque à l'annonce), lettre de dossier adaptée, visite à
@@ -65,7 +66,8 @@ Le code est public ; **les données ne le sont pas.**
   règles ; l'application n'en obtient que des liens valables une heure.
 - Le temps réel applique les mêmes politiques : on ne reçoit que les
   changements de son foyer.
-- Les données gardées pour le hors-ligne sont effacées à la déconnexion.
+- Les données et photos gardées pour le hors-ligne sont effacées à la
+  déconnexion.
 - On rejoint un foyer avec son code d'invitation, et un foyer accepte
   **deux membres au plus** : une fois complet, le code ne permet plus
   d'entrer.
