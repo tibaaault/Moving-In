@@ -21,10 +21,12 @@ import {
   cotes,
   COTES,
   deplacerPiece,
+  dispositionActuelle,
   effacerMeubles,
   etalonner,
   exemple,
   forme,
+  garderDisposition,
   largeurNotee,
   liste,
   ligneOuverture,
@@ -35,9 +37,11 @@ import {
   nouveauMeuble,
   nouvelId,
   OUVERTURES,
+  oublierDisposition,
   PEINTURES,
   pieceEn,
   poser,
+  reprendreDisposition,
   reprendreMeubles,
   retirer,
   REVETEMENTS,
@@ -65,7 +69,7 @@ import type { Achat, Annonce, Dimensions } from '../types'
 import type { Ctx } from './contexte'
 import { Titre } from './kit'
 import { useUrls } from './Photos'
-import { Contour } from './ApercuPlan'
+import { ApercuPlan, Contour } from './ApercuPlan'
 import { expositionAnnoncee } from '../soleil'
 
 const Plan3D = lazy(() => import('./Plan3D'))
@@ -254,6 +258,8 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const notee = vivante.checklist?.m_acces
   const acces = largeurNotee(typeof notee === 'string' ? notee : null)
   const remarques = useMemo(() => verifier(plan, { acces }), [plan, acces])
+  const dispositions = Object.entries(plan.dispositions ?? {}).sort(([, a], [, c]) => a.le.localeCompare(c.le))
+  const actuelle = useMemo(() => dispositionActuelle(plan), [plan])
   const lesMurs = useMemo(() => murs(plan), [plan])
   const fond = plan.fond
   const urlsFond = useUrls(fond ? [fond.photo] : [])
@@ -1244,6 +1250,59 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                 </li>
               ))}
             </ul>
+          </Card>
+        </>
+      )}
+
+      {(meubles.length > 0 || dispositions.length > 0) && (
+        <>
+          <Titre>Dispositions</Titre>
+          <Card className="space-y-3 !p-3">
+            {dispositions.length > 0 && (
+              <div className="grid grid-cols-2 gap-2">
+                {dispositions.map(([id, d]) => (
+                  <div key={id} className={`rounded-xl border p-1.5 ${actuelle === id ? 'border-accent bg-accent-soft/40' : 'border-line'}`}>
+                    <button
+                      className="block w-full text-left"
+                      aria-label={actuelle === id ? `« ${d.nom} », sur le plan` : `Reprendre « ${d.nom} »`}
+                      onClick={() => {
+                        if (actuelle === id) return
+                        if (actuelle == null && meubles.length && !window.confirm('Les meubles tels qu’ils sont posés ne sont pas gardés. Les remplacer quand même ? (↶ pour revenir)'))
+                          return
+                        appliquer(reprendreDisposition(id))
+                        setSel(null)
+                      }}
+                    >
+                      <ApercuPlan plan={{ ...plan, meubles: d.meubles }} className="h-24" />
+                      <span className="mt-1 block truncate text-xs font-medium">{d.nom}</span>
+                      <span className="block text-xs text-muted">{actuelle === id ? 'Sur le plan' : 'Toucher pour la reprendre'}</span>
+                    </button>
+                    <button
+                      className="mt-0.5 text-xs text-muted underline underline-offset-2"
+                      onClick={() => window.confirm(`Oublier « ${d.nom} » ?`) && appliquer(oublierDisposition(id))}
+                    >
+                      Oublier
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {meubles.length > 0 && actuelle == null && (
+              <button
+                className="text-sm font-medium text-accent"
+                onClick={() => {
+                  const nom = window.prompt('Nom de cette disposition', `Disposition ${String.fromCharCode(65 + dispositions.length)}`)?.trim()
+                  if (nom) appliquer(garderDisposition(nouvelId(), nom, new Date().toISOString()))
+                }}
+              >
+                ＋ Garder cette disposition
+              </button>
+            )}
+            <p className="text-xs text-muted">
+              {dispositions.length
+                ? 'Déplacez les meubles pour essayer autre chose, gardez-la aussi, puis passez de l’une à l’autre (en 3D aussi).'
+                : 'Gardez la disposition actuelle avant d’en essayer une autre (canapé face à la fenêtre, puis face au mur…) : on passe ensuite de l’une à l’autre.'}
+            </p>
           </Card>
         </>
       )}

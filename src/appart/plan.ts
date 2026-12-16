@@ -191,9 +191,19 @@ export interface Plan {
   fond?: Fond
   /** Où pointe le nord, en degrés depuis le haut du plan (sens horaire). */
   nord?: number
+  /** Des façons de meubler gardées pour comparer (« canapé face à la fenêtre »). */
+  dispositions?: Record<string, Disposition>
   pieces?: Record<string, Piece>
   ouvertures?: Record<string, Ouverture>
   meubles?: Record<string, Meuble>
+}
+
+/** Les meubles posés à un moment donné, gardés sous un nom. */
+export interface Disposition {
+  nom: string
+  /** Date (ISO) à laquelle on l'a gardée. */
+  le: string
+  meubles: Record<string, Meuble>
 }
 
 export const HAUTEUR = 250
@@ -819,6 +829,38 @@ export function reprendreMeubles(source: Plan): Modif {
 
 export const toutEffacer: Modif = () => ({})
 export const effacerMeubles: Modif = (p) => ({ ...p, meubles: {} })
+
+/** Garder les meubles tels qu'ils sont posés (id et date choisis hors de la modification, pour la rejouer à l'identique). */
+export function garderDisposition(id: string, nom: string, le: string): Modif {
+  return (p) => ({ ...p, dispositions: { ...(p.dispositions ?? {}), [id]: { nom, le, meubles: p.meubles ?? {} } } })
+}
+
+/** Reposer les meubles d'une disposition gardée, à la place de ceux du plan. */
+export function reprendreDisposition(id: string): Modif {
+  return (p) => (p.dispositions?.[id] ? { ...p, meubles: p.dispositions[id].meubles } : p)
+}
+
+export function oublierDisposition(id: string): Modif {
+  return (p) => {
+    const reste = { ...(p.dispositions ?? {}) }
+    delete reste[id]
+    return { ...p, dispositions: reste }
+  }
+}
+
+/** La disposition gardée qui correspond exactement aux meubles posés, s'il y en a une. */
+export function dispositionActuelle(p: Plan): string | null {
+  const ici = canonMeubles(p.meubles ?? {})
+  return Object.entries(p.dispositions ?? {}).find(([, d]) => canonMeubles(d.meubles) === ici)?.[0] ?? null
+}
+
+function canonMeubles(m: Record<string, Meuble>): string {
+  return JSON.stringify(
+    Object.keys(m)
+      .sort()
+      .map((k) => Object.fromEntries(Object.entries(m[k]).sort(([a], [b]) => a.localeCompare(b)))),
+  )
+}
 
 export function nouveauMeuble(type: TypeMeuble, x: number, y: number, achat?: string): Meuble {
   const m = modele(type)

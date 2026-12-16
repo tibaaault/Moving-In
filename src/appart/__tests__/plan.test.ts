@@ -11,6 +11,10 @@ import {
   changer,
   cotes,
   deplacerPiece,
+  dispositionActuelle,
+  garderDisposition,
+  oublierDisposition,
+  reprendreDisposition,
   emprises,
   exemple,
   forme,
@@ -309,5 +313,27 @@ describe('plan : modifications et aimantation', () => {
     expect(modeleDepuisNom('Matelas 160×200')).toBe('lit160')
     expect(modeleDepuisNom('Armoire ou penderie')).toBe('armoire')
     expect(modeleDepuisNom('Couette, oreillers')).toBeNull()
+  })
+})
+
+describe('plan : dispositions', () => {
+  it('garde une disposition, la reprend après d’autres essais, et la reconnaît', () => {
+    let p = exemple()
+    const garder = garderDisposition('d1', 'Canapé face à la fenêtre', '2026-12-16')
+    p = garder(p)
+    // Rejouée sur la version en base, la modification donne le même résultat.
+    expect(garder(exemple())).toEqual(p)
+    expect(dispositionActuelle(p)).toBe('d1')
+    const canape = 'canape3-260-250'
+    const avant = p.meubles![canape].rot
+    p = changer('meubles', canape, { rot: avant === 180 ? 0 : 180 })(p)
+    expect(dispositionActuelle(p)).toBeNull()
+    p = reprendreDisposition('d1')(p)
+    expect(p.meubles![canape].rot).toBe(avant)
+    expect(dispositionActuelle(p)).toBe('d1')
+    // Une disposition inconnue ne change rien ; l'oublier la retire.
+    expect(reprendreDisposition('inconnue')(p)).toBe(p)
+    p = oublierDisposition('d1')(p)
+    expect(p.dispositions).toEqual({})
   })
 })

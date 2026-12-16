@@ -45,6 +45,9 @@ les données.
   meuble, peinture des murs et sol pièce par pièce. Un meuble dessiné
   s'ajoute d'un geste à la liste « Meubler », et les meubles posés sur le plan
   d'une annonce se reprennent sur une autre pour voir s'ils y tiennent.
+  Plusieurs **dispositions** se gardent sous un nom (« canapé face à la
+  fenêtre », « canapé contre le mur ») pour passer de l'une à l'autre, et la
+  vue 3D se partage en image (📷).
   **☀️ Soleil** : on dit vers où donnent les fenêtres du séjour (« exposé
   sud-ouest »), et la 3D montre où entre le vrai soleil de Lille, heure par
   heure, le 21 décembre, le 21 mars ou le 21 juin (lever, coucher, heure
