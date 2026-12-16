@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Card } from '../../ui/components'
 import { chercherQuartier, minutesAPied, quartierGarde, type Proche, type Quartier } from '../quartier'
 import type { Annonce } from '../types'
@@ -25,31 +25,24 @@ function Ligne({ icone, label, p }: { icone: string; label: string; p?: Proche }
 
 /** Transports et commerces autour du logement, d'après OpenStreetMap. */
 export function Autour({ annonce: a }: { annonce: Annonce }) {
-  const [q, setQ] = useState<Quartier | null>(() => (a.lat != null && a.lon != null ? quartierGarde(a.lat, a.lon) : null))
-  const [etat, setEtat] = useState<'attente' | 'erreur' | null>(null)
+  const cle = `${a.lat},${a.lon}`
+  const garde = useMemo(() => (a.lat != null && a.lon != null ? quartierGarde(a.lat, a.lon) : null), [a.lat, a.lon])
+  const [res, setRes] = useState<{ cle: string; q?: Quartier; erreur?: boolean } | null>(null)
 
   useEffect(() => {
-    if (a.lat == null || a.lon == null) return
-    const garde = quartierGarde(a.lat, a.lon)
-    if (garde) {
-      setQ(garde)
-      return
-    }
-    if (!navigator.onLine) return
+    if (a.lat == null || a.lon == null || garde || !navigator.onLine) return
     let actif = true
-    setEtat('attente')
     chercherQuartier(a.lat, a.lon).then(
-      (r) => {
-        if (!actif) return
-        setQ(r)
-        setEtat(null)
-      },
-      () => actif && setEtat('erreur'),
+      (q) => actif && setRes({ cle, q }),
+      () => actif && setRes({ cle, erreur: true }),
     )
     return () => {
       actif = false
     }
-  }, [a.lat, a.lon])
+  }, [a.lat, a.lon, garde, cle])
+
+  const q = garde ?? (res?.cle === cle ? res.q : undefined) ?? null
+  const etat = q ? null : res?.cle === cle && res.erreur ? 'erreur' : navigator.onLine ? 'attente' : null
 
   if (a.lat == null || a.lon == null) return null
 
