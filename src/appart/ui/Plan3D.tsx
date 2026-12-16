@@ -768,6 +768,31 @@ export default function Plan3D({
 
   if (erreur) return <p className="rounded-2xl border border-line p-4 text-sm text-muted">{erreur}</p>
 
+  /** L'image de la vue, envoyée par le partage du téléphone, ou téléchargée. */
+  async function photo() {
+    const e = moteur.current
+    if (!e) return
+    // Rendue juste avant la capture : le tampon de dessin n'est pas conservé entre deux images.
+    e.rendre()
+    const blob = await new Promise<Blob | null>((ok) => e.renderer.domElement.toBlob(ok, 'image/png'))
+    if (!blob) return
+    const fichier = new File([blob], 'notre-appartement.png', { type: 'image/png' })
+    if (navigator.canShare?.({ files: [fichier] })) {
+      try {
+        await navigator.share({ files: [fichier], title: 'Notre futur appartement' })
+        return
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return
+      }
+    }
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = fichier.name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+
   // La fenêtre qui sert à orienter le plan : celle du séjour, sinon le haut du plan.
   const reference = fenetreReference(plan)
   const coteRef = reference?.cote ?? 'n'
@@ -809,7 +834,17 @@ export default function Plan3D({
           ☀️ Soleil
         </button>
       </div>
-      <div ref={hote} className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line" />
+      <div className="relative">
+        <div ref={hote} className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line" />
+        <button
+          className="absolute right-2 bottom-2 grid h-11 w-11 place-items-center rounded-full border border-line bg-surface/90 text-lg shadow-sm"
+          aria-label="Partager cette vue en image"
+          title="Partager cette vue en image"
+          onClick={() => void photo()}
+        >
+          📷
+        </button>
+      </div>
       <p className="mt-2 text-xs text-muted">
         {vue === 'ensemble'
           ? 'Un doigt pour tourner, deux pour zoomer ou déplacer.'
