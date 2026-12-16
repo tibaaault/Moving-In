@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { Screen } from '../ui/components'
 import { charger, configure, ecouterFoyer, ecrireCache, executer, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
@@ -23,8 +23,10 @@ import { Fiche } from './ui/Fiche'
 import { Navigation, type Onglet } from './ui/kit'
 import { Nous } from './ui/Nous'
 import { Visite } from './ui/Visite'
-import { EtatDesLieux } from './ui/EtatDesLieux'
-import { PlanAppart } from './ui/Plan'
+// Écrans lourds, chargés seulement quand on les ouvre (le service worker les garde pour le hors-ligne).
+const EtatDesLieux = lazy(() => import('./ui/EtatDesLieux').then((m) => ({ default: m.EtatDesLieux })))
+const PlanAppart = lazy(() => import('./ui/Plan').then((m) => ({ default: m.PlanAppart })))
+const EnChargement = () => <p className="py-8 text-center text-sm text-muted">Chargement…</p>
 
 type Vue =
   | { type: 'onglet' }
@@ -372,7 +374,9 @@ export default function App() {
     return (
       <Screen title="État des lieux d’entrée" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
         <BandeauHorsLigne horsLigne={horsLigne} enAttente={enAttente} />
-        <EtatDesLieux ctx={ctx} annonce={vue.annonce} />
+        <Suspense fallback={<EnChargement />}>
+          <EtatDesLieux ctx={ctx} annonce={vue.annonce} />
+        </Suspense>
       </Screen>
     )
 
@@ -380,7 +384,9 @@ export default function App() {
     return (
       <Screen title="Plan et meubles" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
         <BandeauHorsLigne horsLigne={horsLigne} enAttente={enAttente} />
-        <PlanAppart ctx={ctx} annonce={frais(vue.annonce)} />
+        <Suspense fallback={<EnChargement />}>
+          <PlanAppart ctx={ctx} annonce={frais(vue.annonce)} />
+        </Suspense>
       </Screen>
     )
 
