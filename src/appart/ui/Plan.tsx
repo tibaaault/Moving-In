@@ -693,7 +693,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
 
       {vue === '3d' ? (
         <Suspense fallback={<div className="h-[62dvh] rounded-2xl border border-line" />}>
-          <Plan3D plan={plan} />
+          <Plan3D plan={plan} onNord={(nord) => appliquer((p) => ({ ...p, nord }))} />
         </Suspense>
       ) : (
         <>
@@ -1034,6 +1034,28 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                 {points.map((q, i) => (
                   <circle key={i} cx={q.x} cy={q.y} r={fs * 0.3} stroke="#fff" strokeWidth={fs / 10} />
                 ))}
+              </g>
+            )}
+            {plan.nord != null && (
+              // La boussole, dans le coin du cadre : réglée depuis « ☀️ Soleil » en 3D.
+              <g
+                pointerEvents="none"
+                transform={`translate(${vb.x + vb.w - fs * 1.6} ${vb.y + fs * 1.8}) rotate(${plan.nord})`}
+                aria-label="Nord"
+              >
+                <circle r={fs * 0.95} fill="#fbfaf8" fillOpacity={0.85} stroke="#b9b2a8" strokeWidth={fs / 18} />
+                <path d={`M 0 ${-fs * 0.75} L ${fs * 0.28} ${fs * 0.35} L 0 ${fs * 0.15} L ${-fs * 0.28} ${fs * 0.35} Z`} fill="#3d3a36" />
+                <text
+                  y={-fs * 1.15}
+                  fontSize={fs * 0.6}
+                  textAnchor="middle"
+                  fontWeight={600}
+                  fill="#3d3a36"
+                  transform={`rotate(${-plan.nord} 0 ${-fs * 1.15})`}
+                  dominantBaseline="central"
+                >
+                  N
+                </text>
               </g>
             )}
           </svg>

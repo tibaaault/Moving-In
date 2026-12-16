@@ -2,7 +2,7 @@
 // Tout est construit en centimètres dans un groupe mis à l'échelle 1/100 :
 // la caméra, les lumières et les ombres travaillent en mètres.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
@@ -22,6 +22,7 @@ import {
   type Piece,
   type Plan,
 } from '../plan'
+import { CAP, capDeFenetre, fenetreReference, instantParis, leverCoucher, nomCap, nordDepuisFenetre, positionSoleil, texteHeure, versLeSoleil } from '../soleil'
 
 const MURS_BAS = 110
 const EPAISSEUR = 10
@@ -45,7 +46,16 @@ const C = {
   verre: '#bcd8e6',
 }
 
-type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean }) => THREE.Material
+type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean }) => THREE.Material
+
+/** Un volume que l'on ne voit pas mais qui fait de l'ombre : murs coupés et plafond, quand on suit le soleil. */
+function ecran(g: THREE.Group, m: Matieres, l: number, h: number, p: number, x: number, y: number, z: number) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)), m('#000', { invisible: true }))
+  mesh.position.set(x, y, z)
+  mesh.castShadow = true
+  mesh.receiveShadow = false
+  g.add(mesh)
+}
 
 function boite(g: THREE.Group, m: Matieres, l: number, h: number, p: number, couleur: string, x = 0, y = h / 2, z = 0, options?: { verre?: boolean }) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)), m(couleur, options))
@@ -325,7 +335,7 @@ function feuille(o: Ouverture, p: Piece, m: Matieres, hMax: number): THREE.Mesh 
   return mesh
 }
 
-function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false): THREE.Group {
+function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, soleil = false): THREE.Group {
   const g = new THREE.Group()
   const H = plan.hauteur ?? HAUTEUR
   const coupe = mursBas ? MURS_BAS : H
@@ -341,18 +351,22 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false):
       const haut = boite(g, m, p.l + EPAISSEUR, 2, p.p + EPAISSEUR, '#e9e6df', p.x + p.l / 2, H + 1, p.y + p.p / 2)
       // Éclairé à plat : par en dessous, la lumière du ciel le rendrait brun.
       haut.material = m('#e9e6df', { mat: true })
-      haut.castShadow = false
+      // Au soleil, le plafond arrête la lumière : elle n'entre que par les fenêtres.
+      haut.castShadow = soleil
       haut.receiveShadow = false
-    }
+    } else if (soleil && p.type !== 'balcon') ecran(g, m, p.l + EPAISSEUR, 2, p.p + EPAISSEUR, p.x + p.l / 2, H + 1, p.y + p.p / 2)
   }
 
   for (const w of murs(plan)) {
     const z1 = w.z1
     const z2 = Math.min(w.z2, coupe)
-    if (z2 - z1 < 1) continue
     const longueur = w.b - w.a + (w.z1 === 0 ? EPAISSEUR : 0)
     const milieu = (w.a + w.b) / 2
     const [l, p, x, z] = w.o === 'h' ? [longueur, EPAISSEUR, milieu, w.c] : [EPAISSEUR, longueur, w.c, milieu]
+    // Au soleil, le haut des murs coupés (linteaux compris) fait quand même son ombre.
+    const z3 = Math.max(w.z1, z2)
+    if (soleil && w.z2 - z3 >= 1) ecran(g, m, l, w.z2 - z3, p, x, (z3 + w.z2) / 2, z)
+    if (z2 - z1 < 1) continue
     boite(g, m, l, z2 - z1, p, C.mur, x, (z1 + z2) / 2, z)
     // Tranche sombre en haut des murs coupés, comme sur une maquette.
     if (z2 < w.z2) boite(g, m, l + 0.2, 1, p + 0.2, C.coupe, x, z2 + 0.5, z).castShadow = false
@@ -453,16 +467,30 @@ function webgl(): boolean {
   }
 }
 
-export default function Plan3D({ plan }: { plan: Plan }) {
+/** Les jours proposés pour suivre le soleil : l'hiver de l'emménagement, puis le printemps et l'été. */
+const SAISONS = [
+  { id: 'hiver', label: 'Hiver', date: '21 déc.', annee: 2026, mois: 11, jour: 21, heure: 11 },
+  { id: 'printemps', label: 'Printemps', date: '21 mars', annee: 2027, mois: 2, jour: 21, heure: 11 },
+  { id: 'ete', label: 'Été', date: '21 juin', annee: 2027, mois: 5, jour: 21, heure: 14 },
+] as const
+
+type Saison = (typeof SAISONS)[number]
+
+export default function Plan3D({ plan, onNord }: { plan: Plan; onNord?: (nord: number) => void }) {
   const hote = useRef<HTMLDivElement>(null)
   const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
   const [mursBas, setMursBas] = useState(true)
+  // Suivre le soleil : le jour choisi et l'heure (décimale, heure de Paris).
+  const [soleil, setSoleil] = useState<{ saison: Saison; heure: number } | null>(null)
+  const [orienter, setOrienter] = useState(false)
+  const [lecture, setLecture] = useState(false)
   const moteur = useRef<{
     renderer: THREE.WebGLRenderer
     scene: THREE.Scene
     camera: THREE.PerspectiveCamera
     controls: OrbitControls
     soleil: THREE.DirectionalLight
+    ciel: THREE.HemisphereLight
     racine: THREE.Group
     matieres: Map<string, THREE.Material>
     rendre: () => void
@@ -476,6 +504,15 @@ export default function Plan3D({ plan }: { plan: Plan }) {
   const clePieces = liste(plan.pieces)
     .map((p) => `${p.x},${p.y},${p.l},${p.p}`)
     .join(';')
+  const nord = plan.nord
+  const suivreSoleil = soleil != null && nord != null
+  const saison = soleil?.saison ?? null
+  const heure = soleil?.heure ?? 12
+  const journee = useMemo(() => (saison ? leverCoucher(saison.annee, saison.mois, saison.jour) : null), [saison])
+  const position = useMemo(
+    () => (suivreSoleil && saison ? positionSoleil(instantParis(saison.annee, saison.mois, saison.jour, heure)) : null),
+    [suivreSoleil, saison, heure],
+  )
 
   // Moteur : créé une fois.
   useEffect(() => {
@@ -503,7 +540,8 @@ export default function Plan3D({ plan }: { plan: Plan }) {
     controls.enableDamping = false
     controls.maxPolarAngle = Math.PI / 2 - 0.08
 
-    scene.add(new THREE.HemisphereLight('#ffffff', '#a89f92', 1.6))
+    const ciel = new THREE.HemisphereLight('#ffffff', '#a89f92', 1.6)
+    scene.add(ciel)
     const soleil = new THREE.DirectionalLight('#fff6e8', 2.2)
     soleil.castShadow = true
     soleil.shadow.mapSize.set(2048, 2048)
@@ -538,7 +576,7 @@ export default function Plan3D({ plan }: { plan: Plan }) {
     }
     const obs = new ResizeObserver(taille)
     obs.observe(el)
-    moteur.current = { renderer, scene, camera, controls, soleil, racine, matieres, rendre }
+    moteur.current = { renderer, scene, camera, controls, soleil, ciel, racine, matieres, rendre }
     taille()
 
     return () => {
@@ -557,10 +595,12 @@ export default function Plan3D({ plan }: { plan: Plan }) {
     const e = moteur.current
     if (!e) return
     const m: Matieres = (couleur, options) => {
-      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}`
+      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}`
       let mat = e.matieres.get(k)
       if (!mat) {
-        mat = options?.mat
+        mat = options?.invisible
+          ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
+          : options?.mat
           ? new THREE.MeshBasicMaterial({ color: couleur })
           : options?.verre
           ? new THREE.MeshPhysicalMaterial({ color: couleur, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false })
@@ -573,9 +613,9 @@ export default function Plan3D({ plan }: { plan: Plan }) {
       liberer(enfant)
       e.racine.remove(enfant)
     }
-    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, m, vue === 'yeux'))
+    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, m, vue === 'yeux', suivreSoleil))
     e.rendre()
-  }, [plan, mursBas, vue])
+  }, [plan, mursBas, vue, suivreSoleil])
 
   // Caméra : vue d'ensemble ou à hauteur d'yeux.
   useEffect(() => {
@@ -585,16 +625,7 @@ export default function Plan3D({ plan }: { plan: Plan }) {
     const b = bornes(plan) ?? { x1: 0, y1: 0, x2: 500, y2: 400 }
     const cx = (b.x1 + b.x2) / 200
     const cz = (b.y1 + b.y2) / 200
-    const taille = Math.max(b.x2 - b.x1, b.y2 - b.y1) / 100
-    const { camera, controls, soleil } = e
-    soleil.position.set(cx - taille * 0.6, taille * 1.4, cz + taille * 0.9)
-    soleil.target.position.set(cx, 0, cz)
-    const ombre = soleil.shadow.camera
-    ombre.left = ombre.bottom = -taille * 0.9
-    ombre.right = ombre.top = taille * 0.9
-    ombre.near = 0.5
-    ombre.far = taille * 4
-    ombre.updateProjectionMatrix()
+    const { camera, controls } = e
     // Champ de vision plus large à hauteur d'yeux, comme quand on entre dans une pièce.
     camera.fov = vue === 'yeux' ? 72 : 45
     camera.updateProjectionMatrix()
@@ -636,6 +667,60 @@ export default function Plan3D({ plan }: { plan: Plan }) {
     // Recentrer seulement quand on change de vue ou de pièces, pas à chaque meuble déplacé.
   }, [vue, clePieces])
 
+  // Lumière : un soleil d'atelier par défaut, ou le vrai soleil de Lille au jour et à l'heure choisis.
+  useEffect(() => {
+    const e = moteur.current
+    if (!e) return
+    const b = bornes(dernierPlan.current) ?? { x1: 0, y1: 0, x2: 500, y2: 400 }
+    const cx = (b.x1 + b.x2) / 200
+    const cz = (b.y1 + b.y2) / 200
+    const taille = Math.max(b.x2 - b.x1, b.y2 - b.y1) / 100
+    const { soleil: lumiere, ciel } = e
+    let dir = new THREE.Vector3(-0.6, 1.4, 0.9).normalize()
+    if (position) {
+      const v = versLeSoleil(position, nord ?? 0)
+      dir = new THREE.Vector3(v.x, v.z, v.y)
+      // Bas sur l'horizon, le soleil est plus doux et plus orangé.
+      const force = Math.max(0, Math.min(1, Math.sin((position.hauteur * Math.PI) / 180) * 4))
+      lumiere.intensity = 3.6 * force
+      lumiere.color.set('#ffc98f').lerp(new THREE.Color('#fff4e2'), Math.min(1, Math.max(0, position.hauteur / 25)))
+      ciel.intensity = position.hauteur > 0 ? 1.25 : 0.6
+    } else {
+      lumiere.intensity = 2.2
+      lumiere.color.set('#fff6e8')
+      ciel.intensity = 1.6
+    }
+    lumiere.position.set(cx + dir.x * taille * 2, Math.max(0.2, dir.y) * taille * 2, cz + dir.z * taille * 2)
+    lumiere.target.position.set(cx, 0, cz)
+    const ombre = lumiere.shadow.camera
+    ombre.left = ombre.bottom = -taille * 0.9
+    ombre.right = ombre.top = taille * 0.9
+    ombre.near = 0.1
+    ombre.far = taille * 4.5
+    ombre.updateProjectionMatrix()
+    e.rendre()
+  }, [vue, clePieces, position, nord])
+
+  // « Toute la journée » : l'heure défile du lever au coucher en une dizaine de secondes.
+  useEffect(() => {
+    if (!lecture || !saison || !journee) return
+    let avant = performance.now()
+    let id = requestAnimationFrame(function pas(t) {
+      const dt = (t - avant) / 1000
+      avant = t
+      let fini = false
+      setSoleil((s) => {
+        if (!s) return s
+        const heure = s.heure + ((journee.coucher - journee.lever) / 10) * dt
+        if (heure >= journee.coucher) fini = true
+        return { ...s, heure: Math.min(heure, journee.coucher) }
+      })
+      if (fini) setLecture(false)
+      else id = requestAnimationFrame(pas)
+    })
+    return () => cancelAnimationFrame(id)
+  }, [lecture, saison, journee])
+
   // À hauteur d'yeux : toucher le sol pour s'y rendre.
   useEffect(() => {
     const e = moteur.current
@@ -671,6 +756,15 @@ export default function Plan3D({ plan }: { plan: Plan }) {
 
   if (erreur) return <p className="rounded-2xl border border-line p-4 text-sm text-muted">{erreur}</p>
 
+  // La fenêtre qui sert à orienter le plan : celle du séjour, sinon le haut du plan.
+  const reference = fenetreReference(plan)
+  const coteRef = reference?.cote ?? 'n'
+  const capActuel = nord != null ? nomCap(capDeFenetre(coteRef, nord)) : null
+  const choisirSaison = (saison: Saison) => {
+    setLecture(false)
+    setSoleil({ saison, heure: saison.heure })
+  }
+
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
@@ -691,6 +785,17 @@ export default function Plan3D({ plan }: { plan: Plan }) {
             {mursBas ? 'Monter les murs' : 'Couper les murs à 1 m'}
           </button>
         )}
+        <button
+          className={`rounded-lg border px-3 py-1.5 ${soleil ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line text-muted'}`}
+          aria-pressed={soleil != null}
+          onClick={() => {
+            setLecture(false)
+            setSoleil(soleil ? null : { saison: SAISONS[0], heure: SAISONS[0].heure })
+            setOrienter(nord == null)
+          }}
+        >
+          ☀️ Soleil
+        </button>
       </div>
       <div ref={hote} className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line" />
       <p className="mt-2 text-xs text-muted">
@@ -698,6 +803,107 @@ export default function Plan3D({ plan }: { plan: Plan }) {
           ? 'Un doigt pour tourner, deux pour zoomer ou déplacer.'
           : 'Glissez pour regarder autour de vous, touchez le sol pour y aller.'}
       </p>
+
+      {soleil && (
+        <div className="mt-3 space-y-3 rounded-2xl border border-line bg-surface p-3 text-sm">
+          {orienter || nord == null ? (
+            <div>
+              <p>
+                {reference ? (
+                  <>
+                    Les fenêtres de « {reference.piece} » donnent au…
+                  </>
+                ) : (
+                  'Le haut du plan est tourné vers le…'
+                )}
+              </p>
+              <div className="mt-2 grid grid-cols-4 gap-1.5">
+                {CAP.map((c) => (
+                  <button
+                    key={c.id}
+                    className={`rounded-lg border px-2 py-1.5 ${capActuel?.id === c.id ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line'}`}
+                    onClick={() => {
+                      onNord?.(nordDepuisFenetre(coteRef, c.deg))
+                      setOrienter(false)
+                    }}
+                  >
+                    {c.label.charAt(0).toUpperCase() + c.label.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                L’annonce le dit souvent (« exposé sud ») ; sinon, la boussole du téléphone pendant la visite, dos à la
+                fenêtre.
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="flex flex-wrap items-baseline gap-x-2">
+                <span>
+                  {reference ? `Fenêtres de « ${reference.piece} »` : 'Haut du plan'} au {capActuel?.label}
+                </span>
+                <button className="text-accent" onClick={() => setOrienter(true)}>
+                  Changer
+                </button>
+              </p>
+              <div className="flex overflow-hidden rounded-lg border border-line">
+                {SAISONS.map((x) => (
+                  <button
+                    key={x.id}
+                    onClick={() => choisirSaison(x)}
+                    aria-pressed={soleil.saison.id === x.id}
+                    className={`flex-1 px-2 py-1.5 leading-tight ${soleil.saison.id === x.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted'}`}
+                  >
+                    {x.label}
+                    <span className="block text-xs font-normal">{x.date}</span>
+                  </button>
+                ))}
+              </div>
+              {journee && (
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium tabular-nums">{texteHeure(soleil.heure)}</span>
+                    <span className="text-xs text-muted">
+                      {position && position.hauteur > 0
+                        ? `soleil à ${Math.round(position.hauteur)}° au-dessus de l’horizon, ${nomCap(position.azimut).label}`
+                        : 'soleil couché'}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    className="mt-1 w-full accent-[var(--color-accent)]"
+                    aria-label="Heure de la journée"
+                    min={Math.floor(journee.lever * 4) / 4}
+                    max={Math.ceil(journee.coucher * 4) / 4}
+                    step={0.25}
+                    value={soleil.heure}
+                    onChange={(ev) => {
+                      setLecture(false)
+                      setSoleil({ ...soleil, heure: Number(ev.target.value) })
+                    }}
+                  />
+                  <div className="flex justify-between text-xs text-muted">
+                    <span>Lever {texteHeure(journee.lever)}</span>
+                    <button
+                      className="font-medium text-accent"
+                      onClick={() => {
+                        if (!lecture && soleil.heure >= journee.coucher - 0.1) setSoleil({ ...soleil, heure: journee.lever })
+                        setLecture(!lecture)
+                      }}
+                    >
+                      {lecture ? '❚❚ Pause' : '▶ Toute la journée'}
+                    </button>
+                    <span>Coucher {texteHeure(journee.coucher)}</span>
+                  </div>
+                </div>
+              )}
+              <p className="text-xs text-muted">
+                Sans les immeubles ni les arbres d’en face : en hiver, le soleil est bas et un vis-à-vis suffit à le cacher.
+              </p>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

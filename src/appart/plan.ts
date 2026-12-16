@@ -189,6 +189,8 @@ export interface Plan {
   /** Hauteur sous plafond. */
   hauteur?: number
   fond?: Fond
+  /** Où pointe le nord, en degrés depuis le haut du plan (sens horaire). */
+  nord?: number
   pieces?: Record<string, Piece>
   ouvertures?: Record<string, Ouverture>
   meubles?: Record<string, Meuble>

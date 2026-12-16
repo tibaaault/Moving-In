@@ -45,6 +45,10 @@ les données.
   meuble, peinture des murs et sol pièce par pièce. Un meuble dessiné
   s'ajoute d'un geste à la liste « Meubler », et les meubles posés sur le plan
   d'une annonce se reprennent sur une autre pour voir s'ils y tiennent.
+  **☀️ Soleil** : on dit vers où donnent les fenêtres du séjour (« exposé
+  sud-ouest »), et la 3D montre où entre le vrai soleil de Lille, heure par
+  heure, le 21 décembre, le 21 mars ou le 21 juin (lever, coucher, heure
+  d'été comprise), avec une boussole sur le plan.
   L'application signale ce qui coince :
   passage de moins de 60 cm, porte qui heurte un meuble, fenêtre masquée,
   lit accessible d'un seul côté, meuble qui ne passera pas la porte d'entrée
