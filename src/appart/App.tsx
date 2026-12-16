@@ -6,6 +6,7 @@ import { lireVues, marquerVue } from './vues'
 import { aujourdhui, type Section } from './etapes'
 import { journees, trajetsAVenir } from './visites'
 import { chercherRoutes } from './routes'
+import { lirePartage } from './partage'
 import { SECTEURS } from './guide'
 import { notifier as notifierFoyer, type Message } from './notifications'
 import type { Annonce } from './types'
@@ -25,7 +26,7 @@ import { EtatDesLieux } from './ui/EtatDesLieux'
 type Vue =
   | { type: 'onglet' }
   | { type: 'detail'; annonce: Annonce }
-  | { type: 'fiche'; annonce?: Annonce }
+  | { type: 'fiche'; annonce?: Annonce; partage?: string }
   | { type: 'visite'; annonce: Annonce }
   | { type: 'edl'; annonce: Annonce }
 
@@ -137,6 +138,17 @@ export default function App() {
     setVue({ type: 'detail', annonce: a })
   }, [donnees, user])
 
+  // Annonce partagée depuis une autre application (Leboncoin…), sur Android
+  // une fois l'application installée : ?titre=…&texte=…&lien=…
+  const partage = useRef<string | null>(lirePartage())
+  useEffect(() => {
+    if (!partage.current || !donnees || !user) return
+    const texte = partage.current
+    partage.current = null
+    window.history.replaceState(null, '', window.location.pathname)
+    setVue({ type: 'fiche', partage: texte })
+  }, [donnees, user])
+
   // Trajets par la route : demandés une fois pour chaque logement localisé,
   // puis gardés sur l'appareil. Une fois connus, on redessine les écrans
   // (nouvelle liste d'annonces, mêmes données) pour mettre scores et temps à jour.
@@ -215,6 +227,7 @@ export default function App() {
         <Fiche
           ctx={ctx}
           annonce={vue.annonce && frais(vue.annonce)}
+          partage={vue.partage}
           onFini={(a) => setVue(a ? { type: 'detail', annonce: a } : { type: 'onglet' })}
         />
       </Screen>

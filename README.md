@@ -15,6 +15,9 @@ les données.
   loyer de référence, date de disponibilité (« libre au 1er février »,
   « début février »…), rue et quartier de Lille (« 59000 Wazemmes » compte
   bien comme Lille pour l'encadrement des loyers).
+  Bouton « Coller » pour aller plus vite ; sur Android, une fois
+  l'application installée, le bouton « Partager » de Leboncoin (ou d'un
+  autre site) envoie l'annonce directement dans une nouvelle fiche.
   Doublons signalés. Vue **liste** ou **carte** (OpenStreetMap). Badge
   « Nouveau » sur ce que l'autre a ajouté, « À relancer » sur les annonces
   contactées depuis 3 jours sans suite.

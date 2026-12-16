@@ -131,9 +131,25 @@ describe('détails', () => {
     expect(lireAnnonce('Appartement de type 3').pieces).toBe(3)
   })
 
+  it('prend un montant seul comme loyer en dernier recours', () => {
+    expect(lireAnnonce('Appartement 2 pièces 45 m² Lille 720 €').loyer_hc).toBe(720)
+    expect(lireAnnonce('Dépôt de garantie 700 €, T2 Lille').loyer_hc).toBeUndefined()
+    expect(lireAnnonce('T2 Lille 690 €. Charges : 40 €').loyer_hc).toBe(650)
+  })
+
   it('« Ascenseur : non », « Places de parking : 0 »', () => {
     const a = lireAnnonce('Ascenseur : non. Places de parking : 0')
     expect(a.ascenseur).toBe(false)
     expect(a.parking).toBe('aucun')
+  })
+})
+
+describe('partage depuis une autre application', async () => {
+  const { lirePartage } = await import('../partage')
+  it('réunit titre, texte et lien sans doublon', () => {
+    expect(lirePartage('?titre=T2%2048%20m%C2%B2&texte=Appartement%202%20pi%C3%A8ces%2048%20m%C2%B2%20Lille%20https%3A%2F%2Fwww.leboncoin.fr%2Fad%2Flocations%2F123&lien=https%3A%2F%2Fwww.leboncoin.fr%2Fad%2Flocations%2F123'))
+      .toBe('T2 48 m²\nAppartement 2 pièces 48 m² Lille https://www.leboncoin.fr/ad/locations/123')
+    expect(lirePartage('?lien=https%3A%2F%2Fx.fr%2F1')).toBe('https://x.fr/1')
+    expect(lirePartage('?annonce=abc')).toBeNull()
   })
 })

@@ -13,39 +13,70 @@ const NON_MODIFIABLES = new Set([
   'id', 'foyer_id', 'created_by', 'created_at', 'updated_at', 'statut_le', 'photos', 'checklist', 'statut', 'visite_le',
 ])
 
+/**
+ * Remplit la fiche à partir du texte d'une annonce : les cases vides, et
+ * celles qu'une lecture précédente avait remplies (`auto`). Ce qui a été
+ * saisi à la main n'est jamais écrasé.
+ */
+function remplir(f: AnnonceSaisie, texte: string, auto: string[] = []): { nouveau: AnnonceSaisie; remplis: string[] } {
+  const extrait = lireAnnonce(texte)
+  const nouveau: AnnonceSaisie = { ...f }
+  const remplis: string[] = []
+  for (const [k, v] of Object.entries(extrait) as [keyof AnnonceSaisie, unknown][]) {
+    if (v == null || v === '') continue
+    if (nouveau[k] == null || nouveau[k] === '' || auto.includes(k) || k === 'texte_source' || k === 'titre') {
+      ;(nouveau as Record<string, unknown>)[k] = v
+      if (k !== 'texte_source' && k !== 'titre') remplis.push(k)
+    }
+  }
+  return { nouveau, remplis }
+}
+
+const pressePapiers = typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function'
+
 /** Création (sans `annonce`) ou modification d'une annonce. */
 export function Fiche({
   ctx,
   annonce,
+  partage,
   onFini,
 }: {
   ctx: Ctx
   annonce?: Annonce
+  /** Texte reçu par le bouton « Partager » d'une autre application. */
+  partage?: string
   onFini: (a: Annonce | null) => void
 }) {
-  const [f, setF] = useState<AnnonceSaisie>(annonce ?? {})
-  const [texte, setTexte] = useState('')
-  const [lu, setLu] = useState<string[] | null>(null)
+  const [depart] = useState(() => (partage ? remplir(annonce ?? {}, partage) : null))
+  const [f, setF] = useState<AnnonceSaisie>(depart?.nouveau ?? annonce ?? {})
+  const [texte, setTexte] = useState(partage ?? '')
+  const [lu, setLu] = useState<string[] | null>(depart?.remplis ?? null)
   const [busy, setBusy] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
 
-  const maj = (patch: AnnonceSaisie) => setF((x) => ({ ...x, ...patch }))
+  const maj = (patch: AnnonceSaisie) => {
+    setF((x) => ({ ...x, ...patch }))
+    // Corrigé à la main : une prochaine lecture n'y touchera plus.
+    setLu((l) => l && l.filter((k) => !(k in patch)))
+  }
   const deja = doublon({ ...f, titre: f.titre?.trim() || titreAuto(f) }, ctx.donnees.annonces, annonce?.id)
 
-  function lire() {
-    const extrait = lireAnnonce(texte)
-    // On n'écrase pas ce qui a déjà été saisi à la main.
-    const nouveau: AnnonceSaisie = { ...f }
-    const remplis: string[] = []
-    for (const [k, v] of Object.entries(extrait) as [keyof AnnonceSaisie, unknown][]) {
-      if (v == null || v === '') continue
-      if (nouveau[k] == null || nouveau[k] === '' || k === 'texte_source' || k === 'titre') {
-        ;(nouveau as Record<string, unknown>)[k] = v
-        if (k !== 'texte_source' && k !== 'titre') remplis.push(k)
-      }
-    }
+  function lire(source = texte) {
+    const { nouveau, remplis } = remplir(f, source, lu ?? [])
     setF(nouveau)
     setLu(remplis)
+  }
+
+  async function coller() {
+    try {
+      const colle = (await navigator.clipboard.readText()).trim()
+      if (!colle) return setErreur('Le presse-papiers est vide : copiez d’abord le texte de l’annonce.')
+      const tout = texte.trim() ? `${texte.trim()}\n${colle}` : colle
+      setTexte(tout)
+      lire(tout)
+    } catch {
+      setErreur('Le téléphone n’a pas autorisé la lecture du presse-papiers : collez le texte dans la case.')
+    }
   }
 
   async function enregistrer() {
@@ -104,9 +135,21 @@ export function Fiche({
             lignes={6}
             placeholder="Sélectionnez tout le texte de l’annonce sur le site, copiez, collez ici."
           />
-          <Button variant="ghost" className="w-full" disabled={!texte.trim()} onClick={lire}>
-            Remplir la fiche automatiquement
-          </Button>
+          {partage && (
+            <p className="text-xs text-muted">
+              Reçu par « Partager ». Le partage ne contient souvent que le titre et le lien : collez aussi la description pour compléter.
+            </p>
+          )}
+          <div className="flex gap-2">
+            {pressePapiers && (
+              <Button variant="ghost" className="flex-1" onClick={() => void coller()}>
+                📋 Coller
+              </Button>
+            )}
+            <Button variant="ghost" className="flex-[2]" disabled={!texte.trim()} onClick={() => lire()}>
+              Remplir la fiche
+            </Button>
+          </div>
           {lu && (
             <p className="text-sm text-muted">
               {lu.length

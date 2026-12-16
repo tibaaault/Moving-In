@@ -149,7 +149,19 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
     new RegExp(MONTANT + EUR + String.raw`\s*(?:/|par)\s*mois`, 'i'),
   )
   const vHc = somme ? montant(somme) : montant(hc)
-  const vCc = montant(cc)
+  let vCc = montant(cc)
+  if (vHc == null && vCc == null) {
+    // Dernier recours (titre partagé, annonce très courte) : le premier
+    // montant plausible qui n'est ni des charges, ni un dépôt, ni des frais.
+    for (const m of t.matchAll(new RegExp(MONTANT + EUR + String.raw`(?!\s*(?:/\s*m|par\s+m))`, 'gi'))) {
+      const v = montant(m)
+      const avant = t.slice(Math.max(0, (m.index ?? 0) - 35), m.index)
+      if (v != null && v >= 250 && v <= 3000 && !/charges?|d[ée]p[oô]t|garantie|caution|honoraires|frais|agence|[ée]tat\s+des\s+lieux|dont|suppl[ée]ment/i.test(avant)) {
+        vCc = v
+        break
+      }
+    }
+  }
   if (vHc != null) out.loyer_hc = vHc
   else if (vCc != null) out.loyer_hc = out.charges != null && out.charges < vCc ? vCc - out.charges : vCc
   if (vHc != null && vCc != null && out.charges == null && vCc > vHc)
