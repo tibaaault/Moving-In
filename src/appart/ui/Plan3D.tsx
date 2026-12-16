@@ -47,7 +47,112 @@ const C = {
   verre: '#bcd8e6',
 }
 
-type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean }) => THREE.Material
+type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean; sol?: Motif }) => THREE.Material
+
+// --- Sols ---------------------------------------------------------------------------
+
+type Motif = 'parquet' | 'carrelage' | 'moquette' | 'beton'
+
+/** Le dessin du sol d'une pièce : son revêtement, sinon l'habitude (carrelage en salle d'eau et en cuisine). */
+function motifDu(p: Piece): Motif {
+  const r = p.revetement
+  if (r === 'carrelage' || r === 'carrelage_fonce') return 'carrelage'
+  if (r === 'beton') return 'beton'
+  if (r === 'moquette') return 'moquette'
+  if (r) return 'parquet'
+  return p.type === 'sdb' || p.type === 'wc' || p.type === 'cuisine' ? 'carrelage' : p.type === 'balcon' ? 'beton' : 'parquet'
+}
+
+/** Côté (cm) du carré de sol que représente une texture : 8 lames de 15 cm, 4 carreaux de 60 cm… */
+const MOTIF_CM: Record<Motif, number> = { parquet: 120, carrelage: 120, moquette: 60, beton: 240 }
+const RUGOSITE: Record<Motif, number> = { parquet: 0.62, carrelage: 0.32, moquette: 1, beton: 0.55 }
+
+/** Une texture de sol dessinée à la main (pas d'image à télécharger), qui se répète sans couture. */
+function dessinerMotif(motif: Motif, couleur: string): HTMLCanvasElement {
+  const n = 512
+  const c = document.createElement('canvas')
+  c.width = c.height = n
+  const g = c.getContext('2d')
+  if (!g) return c
+  const base = new THREE.Color(couleur)
+  const teinte = (dl: number, ds = 0) => `#${base.clone().offsetHSL(0, ds, dl).getHexString()}`
+  // Toujours le même hasard : la texture ne change pas d'une image à l'autre.
+  let graine = 12345
+  const hasard = () => (graine = (graine * 16807) % 2147483647) / 2147483647
+  g.fillStyle = couleur
+  g.fillRect(0, 0, n, n)
+  const grain = (nb: number, force: number, taille = 1.5) => {
+    for (let i = 0; i < nb; i++) {
+      g.fillStyle = teinte((hasard() - 0.5) * force)
+      g.fillRect(hasard() * n, hasard() * n, taille, taille)
+    }
+  }
+  if (motif === 'parquet') {
+    const rangs = 8
+    const h = n / rangs
+    for (let i = 0; i < rangs; i++) {
+      const y = i * h
+      // Une lame de 120 cm par rang, joints décalés d'un rang à l'autre.
+      g.fillStyle = teinte((hasard() - 0.5) * 0.09, (hasard() - 0.5) * 0.05)
+      g.fillRect(0, y, n, h)
+      g.globalAlpha = 0.18
+      g.strokeStyle = teinte(-0.09)
+      g.lineWidth = 1
+      for (let k = 0; k < 7; k++) {
+        const yy = y + 3 + hasard() * (h - 6)
+        const a = (hasard() - 0.5) * 5
+        g.beginPath()
+        g.moveTo(0, yy)
+        g.bezierCurveTo(n * 0.33, yy + a, n * 0.66, yy - a, n, yy)
+        g.stroke()
+      }
+      g.globalAlpha = 1
+      g.fillStyle = teinte(-0.2)
+      g.fillRect(0, y, n, 1.5)
+      g.fillRect(((i * 0.38 + 0.11) % 1) * n, y, 1.5, h)
+    }
+  } else if (motif === 'carrelage') {
+    const cote = n / 2
+    const clair = base.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5
+    for (let i = 0; i < 2; i++)
+      for (let j = 0; j < 2; j++) {
+        g.fillStyle = teinte((hasard() - 0.5) * 0.04)
+        g.fillRect(i * cote, j * cote, cote, cote)
+      }
+    grain(2500, 0.05)
+    g.fillStyle = clair ? teinte(-0.13) : teinte(0.1)
+    for (let k = 0; k < 2; k++) {
+      g.fillRect(k * cote - 1.5, 0, 3, n)
+      g.fillRect(0, k * cote - 1.5, n, 3)
+    }
+    g.fillRect(n - 1.5, 0, 1.5, n)
+    g.fillRect(0, n - 1.5, n, 1.5)
+  } else if (motif === 'moquette') {
+    grain(26000, 0.12, 1.2)
+  } else {
+    for (let k = 0; k < 14; k++) {
+      const x = hasard() * n
+      const y = hasard() * n
+      const r = 40 + hasard() * 120
+      for (const [dx, dy] of [[0, 0], [n, 0], [-n, 0], [0, n], [0, -n]]) {
+        const d = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r)
+        d.addColorStop(0, teinte((hasard() - 0.5) * 0.08))
+        d.addColorStop(1, `#${base.getHexString()}00`)
+        g.fillStyle = d
+        g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r)
+      }
+    }
+    grain(6000, 0.05)
+  }
+  return c
+}
+
+/** Les coordonnées de texture du dessus d'un sol, à l'échelle : la texture se répète tous les `cm`. */
+function aLEchelle(geo: THREE.BufferGeometry, l: number, p: number, cm: number) {
+  const uv = geo.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * l) / cm, (uv.getY(i) * p) / cm)
+  uv.needsUpdate = true
+}
 
 /** Un volume que l'on ne voit pas mais qui fait de l'ombre : murs coupés et plafond, quand on suit le soleil. */
 function ecran(g: THREE.Group, m: Matieres, l: number, h: number, p: number, x: number, y: number, z: number) {
@@ -344,7 +449,10 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
   const pieces = liste(plan.pieces)
   for (const p of pieces) {
     const teinte = (p.revetement && REVETEMENTS[p.revetement]?.couleur) ?? TYPES_PIECE[p.type]?.sol3d ?? '#bbb'
+    const motif = motifDu(p)
     const sol = boite(g, m, p.l, 2, p.p, teinte, p.x + p.l / 2, -1, p.y + p.p / 2)
+    sol.material = m(teinte, { sol: motif })
+    aLEchelle(sol.geometry, p.l, p.p, MOTIF_CM[motif])
     sol.castShadow = false
     sol.userData.sol = true
     // Plafond, seulement à hauteur d'yeux (vu de dessus, il cacherait tout).
@@ -610,7 +718,10 @@ export default function Plan3D({
       obs.disconnect()
       controls.dispose()
       liberer(scene)
-      for (const mat of matieres.values()) mat.dispose()
+      for (const mat of matieres.values()) {
+        if (mat instanceof THREE.MeshStandardMaterial) mat.map?.dispose()
+        mat.dispose()
+      }
       renderer.dispose()
       renderer.domElement.remove()
       moteur.current = null
@@ -622,8 +733,16 @@ export default function Plan3D({
     const e = moteur.current
     if (!e) return
     const m: Matieres = (couleur, options) => {
-      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}`
+      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.sol ? `:${options.sol}` : ''}`
       let mat = e.matieres.get(k)
+      if (!mat && options?.sol) {
+        const t = new THREE.CanvasTexture(dessinerMotif(options.sol, couleur))
+        t.colorSpace = THREE.SRGBColorSpace
+        t.wrapS = t.wrapT = THREE.RepeatWrapping
+        t.anisotropy = Math.min(8, e.renderer.capabilities.getMaxAnisotropy())
+        mat = new THREE.MeshStandardMaterial({ map: t, roughness: RUGOSITE[options.sol] })
+        e.matieres.set(k, mat)
+      }
       if (!mat) {
         mat = options?.invisible
           ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
