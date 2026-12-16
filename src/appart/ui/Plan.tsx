@@ -32,6 +32,7 @@ import {
   PEINTURES,
   pieceEn,
   poser,
+  reprendreMeubles,
   retirer,
   REVETEMENTS,
   surface,
@@ -174,6 +175,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const [sel, setSel] = useState<Selection>(null)
   const [vue, setVue] = useState<'plan' | '3d'>('plan')
   const [catalogue, setCatalogue] = useState(false)
+  const [ailleurs, setAilleurs] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
   const [cadre, setCadre] = useState<Cadre | null>(null)
   // Calque : réglages ouverts, mode de toucher, points d'étalonnage, transparence.
@@ -530,6 +532,8 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   // --- Rendu ----------------------------------------------------------------
 
   const vide = !pieces.length && !fond
+  // Les autres annonces où l'on a déjà posé des meubles.
+  const autresPlans = ctx.donnees.annonces.filter((a) => a.id !== annonce.id && liste(a.plan?.meubles).length > 0)
   const photos = annonce.photos ?? []
 
   const reglagesCalque = (
@@ -697,6 +701,11 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
             <button className="rounded-lg border border-line px-3 py-1.5" onClick={() => setCatalogue(!catalogue)} aria-expanded={catalogue}>
               + Meuble
             </button>
+            {autresPlans.length > 0 && (
+              <button className="rounded-lg border border-line px-3 py-1.5" onClick={() => setAilleurs(!ailleurs)} aria-expanded={ailleurs}>
+                Nos meubles d’ailleurs
+              </button>
+            )}
             {aPlacer.length > 0 && (
               <button className="rounded-lg border border-accent px-3 py-1.5 text-accent" onClick={placerListe}>
                 + Notre liste ({aPlacer.length})
@@ -722,6 +731,29 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
           </div>
 
           {calque && reglagesCalque}
+
+          {ailleurs && (
+            <Card className="space-y-2 !p-4">
+              <p className="text-sm text-muted">
+                Reprendre les meubles posés sur le plan d’une autre annonce, pour voir s’ils tiennent ici. Ils arrivent à droite du
+                plan, dans la même disposition : faites-les glisser dans les pièces.
+              </p>
+              {autresPlans.map((a) => (
+                <button
+                  key={a.id}
+                  className="flex w-full items-center gap-2 rounded-xl border border-line px-3 py-2 text-left text-sm active:opacity-70"
+                  onClick={() => {
+                    appliquer(reprendreMeubles(a.plan ?? {}))
+                    setAilleurs(false)
+                    setCadre(null)
+                  }}
+                >
+                  <span className="min-w-0 flex-1 truncate">{a.titre}</span>
+                  <span className="shrink-0 text-xs text-muted">{liste(a.plan?.meubles).length} meubles</span>
+                </button>
+              ))}
+            </Card>
+          )}
 
           {catalogue && (
             <Card className="!p-3">
@@ -857,7 +889,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                 const bx = boite(m)
                 const plat = modele(m.type).plat
                 const choisi = sel?.id === m.id
-                const gene = remarques.some((r) => r.ids.includes(m.id))
+                const gene = remarques.some((r) => !r.attente && r.ids.includes(m.id))
                 const lw = bx.x2 - bx.x1
                 const lh = bx.y2 - bx.y1
                 // Trait épais côté dos (tête de lit, dossier) pour voir l'orientation.
@@ -1113,7 +1145,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                       setVue('plan')
                     }}
                   >
-                    ⚠️ {r.texte}
+                    {r.attente ? '📦' : '⚠️'} {r.texte}
                   </button>
                 </li>
               ))}

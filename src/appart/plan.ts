@@ -397,6 +397,8 @@ export function murs(plan: Plan): BoutDeMur[] {
 export interface Remarque {
   texte: string
   ids: string[]
+  /** Rien d'anormal : des meubles attendent d'être placés. */
+  attente?: boolean
 }
 
 const recouvre = (a: Boite, b: Boite) => Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) > 1 && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) > 1
@@ -446,8 +448,12 @@ export function verifier(plan: Plan): Remarque[] {
   if (!pieces.length) return r
   const pleins = meubles.filter((m) => !modele(m.type).plat)
 
+  // Un meuble posé entièrement à côté du plan attend d'être placé : une seule remarque pour tous.
+  const aPlacer: Meuble[] = []
   for (const m of meubles) {
-    if (!dansLesPieces(boite(m), pieces)) r.push({ texte: `${m.nom} dépasse des murs.`, ids: [m.id] })
+    const b = boite(m)
+    if (!pieces.some((p) => recouvre(b, boitePiece(p)))) aPlacer.push(m)
+    else if (!dansLesPieces(b, pieces)) r.push({ texte: `${m.nom} dépasse des murs.`, ids: [m.id] })
   }
   for (let i = 0; i < pleins.length; i++) {
     for (let j = i + 1; j < pleins.length; j++) {
@@ -462,7 +468,8 @@ export function verifier(plan: Plan): Remarque[] {
         continue
       }
       // Un passage se mesure dans une même pièce : pas à travers un mur.
-      const memePiece = pieceEn(plan, a.x, a.y)?.id === pieceEn(plan, b.x, b.y)?.id
+      const ia = pieceEn(plan, a.x, a.y)?.id
+      const memePiece = ia !== undefined && ia === pieceEn(plan, b.x, b.y)?.id
       const e = memePiece ? ecartFace(ba, bb) : null
       const assis = (x: Meuble) => x.type === 'chaise' || x.type === 'table_basse' || x.type === 'chevet'
       if (e != null && e > 2 && e < PASSAGE && !assis(a) && !assis(b))
@@ -503,6 +510,16 @@ export function verifier(plan: Plan): Remarque[] {
     if (n === 1) r.push({ texte: `${lit.nom} : un seul côté accessible (50 cm de chaque côté, c’est plus pratique à deux).`, ids: [lit.id] })
     if (n === 0) r.push({ texte: `${lit.nom} : aucun côté n’a 50 cm de passage.`, ids: [lit.id] })
   }
+
+  if (aPlacer.length)
+    r.push({
+      texte:
+        aPlacer.length === 1
+          ? `${aPlacer[0].nom} est à côté du plan : faites-le glisser dans une pièce.`
+          : `${aPlacer.length} meubles sont à côté du plan, à placer dans les pièces.`,
+      ids: aPlacer.map((m) => m.id),
+      attente: true,
+    })
 
   // Ce qui arrive d'un bloc doit passer la porte d'entrée, même en le basculant.
   const entrees = liste(plan.ouvertures).filter((o) => o.type === 'porte_entree')
@@ -568,6 +585,28 @@ export function deplacerPiece(id: string, dx: number, dy: number, meubles: strin
     const m = { ...(p.meubles ?? {}) }
     for (const k of meubles) if (m[k]) m[k] = { ...m[k], x: m[k].x + dx, y: m[k].y + dy }
     return { ...p, pieces: { ...p.pieces, [id]: { ...piece, x: piece.x + dx, y: piece.y + dy } }, meubles: m }
+  }
+}
+
+/**
+ * Les meubles d'un autre plan, copiés à droite de celui-ci en gardant leur
+ * disposition : on les fait ensuite glisser dans les pièces.
+ */
+export function reprendreMeubles(source: Plan): Modif {
+  const venus = liste(source.meubles)
+  // Identifiants tirés une fois : la modification est rejouée en base, elle doit donner le même plan.
+  const ids = venus.map(() => nouvelId())
+  return (p) => {
+    if (!venus.length) return p
+    const ici = bornes(p)
+    const la = venus.map(boite).reduce((a, b) => ({ x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1), x2: Math.max(a.x2, b.x2), y2: Math.max(a.y2, b.y2) }))
+    const dx = (ici ? ici.x2 + 100 : 0) - la.x1
+    const dy = (ici ? ici.y1 : 0) - la.y1
+    const meubles = { ...p.meubles }
+    venus.forEach((m, i) => {
+      meubles[ids[i]] = { ...m, id: ids[i], x: arrondi(m.x + dx), y: arrondi(m.y + dy) }
+    })
+    return { ...p, meubles }
   }
 }
 

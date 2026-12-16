@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   aimanterMeuble,
   etalonner,
+  reprendreMeubles,
   aimanterPiece,
   boite,
+  bornes,
+  liste,
   changer,
   deplacerPiece,
   exemple,
@@ -158,6 +161,26 @@ describe('plan : modifications et aimantation', () => {
     expect(aimanterPiece(p, p.pieces!.b, 412, 7)).toEqual({ x: 400, y: 0 })
     const m = nouveauMeuble('armoire', 0, 0)
     expect(aimanterMeuble(p, m, 58, 40)).toEqual({ x: 50, y: 30 })
+  })
+
+  it('reprend les meubles d’un autre plan à côté de celui-ci', () => {
+    const source = exemple()
+    const cible = deuxPieces()
+    const p = reprendreMeubles(source)(cible)
+    const venus = liste(p.meubles)
+    expect(venus).toHaveLength(liste(source.meubles).length)
+    // Tous à droite du logement, sans chevaucher ses pièces.
+    const droite = bornes(cible)!.x2
+    expect(venus.every((m) => boite(m).x1 >= droite + 100 - 1)).toBe(true)
+    // Une seule remarque pour tout ce qui attend d'être placé.
+    const r = verifier(p).filter((x) => x.texte.includes('à côté du plan'))
+    expect(r).toHaveLength(1)
+    expect(r[0].ids).toHaveLength(venus.length)
+    expect(r[0].attente).toBe(true)
+    // Rejouée en base, la même modification donne le même plan.
+    const modif = reprendreMeubles(source)
+    expect(modif(cible)).toEqual(modif(cible))
+    expect(verifier(p).some((x) => x.texte.includes('dépasse') || x.texte.includes('Passage'))).toBe(false)
   })
 
   it('met le calque à l’échelle à partir d’un mur de longueur connue', () => {
