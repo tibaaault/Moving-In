@@ -32,6 +32,10 @@ les données.
   recharger. L'application s'installe sur l'écran d'accueil et s'ouvre
   **hors ligne** (service worker) avec la dernière version des données et
   des photos déjà vues : pratique dans une cave ou une cage d'escalier.
+- **Notifications** sur le téléphone (à activer dans « Nous », sur chaque
+  appareil) : l'autre est prévenu d'une nouvelle annonce, d'un changement
+  de statut, d'une date de visite, d'une visite terminée ou d'un avis. Sur
+  iPhone, il faut d'abord ajouter l'application à l'écran d'accueil.
 - **Fiche** : alertes, coût réel, trajets, **ce qu'il y a autour** (métro,
   tram, gare, V'Lille, bus, courses, boulangerie, pharmacie, parc, d'après
   OpenStreetMap), score, avis de chacun, checklist
@@ -74,6 +78,12 @@ Le code est public ; **les données ne le sont pas.**
   changements de son foyer.
 - Les données et photos gardées pour le hors-ligne sont effacées à la
   déconnexion.
+- Les notifications passent par la fonction serveur
+  [`appart-notifier`](supabase/functions/appart-notifier/) : elle vérifie
+  que l'expéditeur est membre du foyer et ne prévient que l'autre membre.
+  Le message est chiffré pour chaque téléphone (Web Push) ; la clé privée
+  qui signe les envois reste côté serveur (`appart_vapid`, lisible avec la
+  seule clé service).
 - On rejoint un foyer avec son code d'invitation, et un foyer accepte
   **deux membres au plus** : une fois complet, le code ne permet plus
   d'entrer.
@@ -87,7 +97,12 @@ Le code est public ; **les données ne le sont pas.**
 1. **Supabase** : le schéma est appliqué sur le projet partagé avec Lang
    (tables `public.appart_*`). Pour le reconstruire ailleurs, coller
    [`supabase/appart.sql`](supabase/appart.sql) dans *SQL Editor* et lancer.
-2. **GitHub Pages** : *Settings → Pages → Source : GitHub Actions*. Chaque
+2. **Notifications** : la fonction
+   [`supabase/functions/appart-notifier`](supabase/functions/appart-notifier/)
+   est déployée sans vérification JWT automatique (elle contrôle le jeton
+   elle-même, pour répondre aux requêtes CORS). Les clés VAPID se créent
+   seules au premier appel.
+3. **GitHub Pages** : *Settings → Pages → Source : GitHub Actions*. Chaque
    poussée sur `main` passe les tests puis publie le site.
 
 ## Développer

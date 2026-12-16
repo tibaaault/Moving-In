@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import {
   alertes,
@@ -22,6 +22,14 @@ import { copier, euros, ListeAlertes, PastilleScore, Titre } from './kit'
 import { Autour } from './Autour'
 import { Galerie } from './Photos'
 import { ChecklistVisite, MesuresRelevees, MonAvis, NotesCommunes } from './Visite'
+
+const MESSAGES_STATUT: Partial<Record<Statut, (prenom: string) => string>> = {
+  contacte: (p) => `${p} a contacté l’annonceur`,
+  visite: (p) => `${p} a marqué la visite comme faite`,
+  dossier_envoye: (p) => `${p} a envoyé notre dossier`,
+  accepte: () => '🎉 Dossier accepté !',
+  refuse: () => 'Dossier refusé',
+}
 
 function Ligne({ label, valeur, fort }: { label: string; valeur: string; fort?: boolean }) {
   return (
@@ -71,6 +79,20 @@ export function Detail({
 
   function changerStatut(statut: Statut) {
     void sauver(() => majAnnonce(a.id, { statut }))
+    const titre = MESSAGES_STATUT[statut]?.(ctx.moi.prenom)
+    if (titre && statut !== a.statut) ctx.notifier({ titre, texte: a.titre, annonceId: a.id, tag: `statut-${a.id}` })
+  }
+
+  // Date de visite : on prévient l'autre une fois la saisie terminée.
+  const minuterieVisite = useRef<number | undefined>(undefined)
+  function changerVisite(valeur: string) {
+    void sauver(() => majAnnonce(a.id, { visite_le: valeur || null }))
+    window.clearTimeout(minuterieVisite.current)
+    if (!valeur) return
+    minuterieVisite.current = window.setTimeout(() => {
+      const quand = new Date(valeur).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+      ctx.notifier({ titre: `Visite ${quand}`, texte: `${a.titre} — ajoutée par ${ctx.moi.prenom}`, annonceId: a.id, tag: `visite-${a.id}` })
+    }, 2500)
   }
 
   async function supprimer() {
@@ -117,7 +139,7 @@ export function Detail({
             type="datetime-local"
             className="mt-1 block min-h-12 w-full rounded-xl border border-line bg-surface px-3"
             value={a.visite_le ? a.visite_le.slice(0, 16) : ''}
-            onChange={(e) => void sauver(() => majAnnonce(a.id, { visite_le: e.target.value || null }))}
+            onChange={(e) => changerVisite(e.target.value)}
           />
         </label>
       )}

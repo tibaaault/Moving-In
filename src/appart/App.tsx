@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { Screen } from '../ui/components'
 import { charger, configure, ecouterFoyer, ecrireCache, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
 import { lireVues, marquerVue } from './vues'
+import { notifier as notifierFoyer, type Message } from './notifications'
 import type { Annonce } from './types'
 import { Annonces } from './ui/Annonces'
 import { Budget } from './ui/Budget'
@@ -118,6 +119,19 @@ export default function App() {
     }
   }, [foyerId, recharger])
 
+  // Ouverture depuis une notification : ?annonce=<id> ouvre la fiche.
+  const aOuvrir = useRef<string | null>(new URLSearchParams(window.location.search).get('annonce'))
+  useEffect(() => {
+    const id = aOuvrir.current
+    if (!id || !donnees || !user) return
+    const a = donnees.annonces.find((x) => x.id === id)
+    if (!a) return
+    aOuvrir.current = null
+    window.history.replaceState(null, '', window.location.pathname)
+    setVues(marquerVue(user.id, a.id))
+    setVue({ type: 'detail', annonce: a })
+  }, [donnees, user])
+
   // Accolades obligatoires : les navigateurs récents font renvoyer une
   // promesse à scrollTo, que React prendrait pour une fonction de nettoyage.
   useEffect(() => {
@@ -141,7 +155,8 @@ export default function App() {
   const moi = donnees.membres.find((m) => m.user_id === user.id)
   if (!moi) return <Chargement erreur="Vous ne faites plus partie de cet espace." />
   const estNouvelle = (a: Annonce) => a.created_by !== user.id && !vues.has(a.id)
-  const ctx: Ctx = { user, donnees, moi, recharger, estNouvelle }
+  const notifier = (m: Message) => notifierFoyer(donnees.foyer.id, m)
+  const ctx: Ctx = { user, donnees, moi, recharger, estNouvelle, notifier }
 
   // Toujours la version la plus récente d'une annonce (l'autre a pu la modifier).
   const frais = (a: Annonce) => donnees.annonces.find((x) => x.id === a.id) ?? a

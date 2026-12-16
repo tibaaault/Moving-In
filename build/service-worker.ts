@@ -101,6 +101,42 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith(new URL(self.registration.scope).pathname)) e.respondWith(fichier(r))
 })
 
+self.addEventListener('push', (e) => {
+  let m = {}
+  try {
+    m = e.data ? e.data.json() : {}
+  } catch {
+    m = { titre: e.data ? e.data.text() : '' }
+  }
+  const portee = self.registration.scope
+  e.waitUntil(
+    self.registration.showNotification(m.titre || 'Notre appart', {
+      body: m.texte || '',
+      icon: portee + 'icon-192.png',
+      badge: portee + 'icon-192.png',
+      tag: m.tag || undefined,
+      data: { lien: m.lien || './' },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const portee = self.registration.scope
+  const cible = new URL((e.notification.data && e.notification.data.lien) || './', portee).href
+  e.waitUntil(
+    (async () => {
+      const fenetres = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const ouverte = fenetres.find((f) => f.url.startsWith(portee))
+      if (ouverte) {
+        await ouverte.focus()
+        return ouverte.navigate ? ouverte.navigate(cible) : undefined
+      }
+      return self.clients.openWindow(cible)
+    })(),
+  )
+})
+
 self.addEventListener('message', (e) => {
   // À la déconnexion : les photos gardées sur l'appareil sont effacées.
   if (e.data === 'oublier-photos') e.waitUntil(caches.delete(PHOTOS))

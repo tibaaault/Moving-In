@@ -12,7 +12,8 @@
 --  foyer accepte deux membres au plus.
 --
 --  Pour tout retirer :
---    drop table if exists public.appart_achats, public.appart_avis,
+--    drop table if exists public.appart_abonnements, public.appart_vapid,
+--      public.appart_achats, public.appart_avis,
 --      public.appart_annonces, public.appart_membres, public.appart_foyers cascade;
 --    drop function if exists public.appart_est_membre(uuid),
 --      public.appart_creer_foyer(text, text), public.appart_rejoindre(text, text),
@@ -382,3 +383,34 @@ end $$;
 -- ============================================================================
 alter table public.appart_annonces
   add column if not exists edl jsonb not null default '{}'::jsonb;
+
+-- ============================================================================
+--  Notifications : appareils abonnés, clés VAPID (lues par la fonction
+--  serveur supabase/functions/appart-notifier uniquement).
+-- ============================================================================
+create table if not exists public.appart_abonnements (
+  endpoint   text primary key,
+  user_id    uuid not null default auth.uid() references auth.users on delete cascade,
+  foyer_id   uuid not null references public.appart_foyers on delete cascade,
+  p256dh     text not null,
+  auth       text not null,
+  appareil   text,
+  created_at timestamptz not null default now()
+);
+create index if not exists appart_abonnements_foyer on public.appart_abonnements (foyer_id);
+create index if not exists appart_abonnements_user on public.appart_abonnements (user_id);
+alter table public.appart_abonnements enable row level security;
+drop policy if exists "appart abonnements perso" on public.appart_abonnements;
+create policy "appart abonnements perso" on public.appart_abonnements
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()) and public.appart_est_membre(foyer_id));
+
+create table if not exists public.appart_vapid (
+  id         int primary key default 1 check (id = 1),
+  publique   text not null,
+  privee     jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table public.appart_vapid enable row level security;
+revoke all on public.appart_vapid from anon, authenticated;

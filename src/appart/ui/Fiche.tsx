@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Button, Card } from '../../ui/components'
-import { estEncadree } from '../calcul'
+import { estEncadree, loyerCC } from '../calcul'
 import { doublon } from '../conseils'
 import { creerAnnonce, geocoder, majAnnonce } from '../db'
 import { lireAnnonce, titreAuto } from '../parse'
 import { CUISINES, DPE, PARKINGS, STATIONNEMENTS } from '../regles'
 import type { Annonce, AnnonceSaisie } from '../types'
 import type { Ctx } from './contexte'
-import { Champ, ChampNombre, Choix, Titre, Zone } from './kit'
+import { Champ, ChampNombre, Choix, euros, Titre, Zone } from './kit'
 
 const NON_MODIFIABLES = new Set([
   'id', 'foyer_id', 'created_by', 'created_at', 'updated_at', 'statut_le', 'photos', 'checklist', 'statut', 'visite_le',
@@ -77,6 +77,12 @@ export function Fiche({
         onFini({ ...annonce, ...donnees } as Annonce)
       } else {
         const cree = await creerAnnonce(ctx.donnees.foyer.id, ctx.user.id, donnees)
+        ctx.notifier({
+          titre: `${ctx.moi.prenom} a ajouté une annonce`,
+          texte: [cree.titre, loyerCC(cree) != null ? `${euros(loyerCC(cree))} CC` : null].filter(Boolean).join(' · '),
+          annonceId: cree.id,
+          tag: `annonce-${cree.id}`,
+        })
         await ctx.recharger()
         onFini(cree)
       }

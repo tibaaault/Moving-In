@@ -7,6 +7,7 @@ import { POIDS_DEFAUT } from '../regles'
 import type { Poids, Situation } from '../types'
 import type { Ctx } from './contexte'
 import { Champ, Choix, copier, Titre } from './kit'
+import { Notifications } from './Notifications'
 
 /** Lieux de travail déjà connus, pour ne pas avoir à chercher l'adresse. */
 const LIEUX_CONNUS = [{ label: 'Decathlon Campus', adresse: '4 boulevard de Mons, 59650 Villeneuve-d’Ascq' }]
@@ -157,6 +158,8 @@ export function Nous({ ctx }: { ctx: Ctx }) {
             {m.travail?.label ?? 'pas encore renseigné'}
           </p>
         ))}
+
+      <Notifications ctx={ctx} />
 
       <Titre>Notre projet</Titre>
       <Card className="space-y-3 !p-4">

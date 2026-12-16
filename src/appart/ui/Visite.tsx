@@ -151,7 +151,19 @@ export function MonAvis({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
         <Button
           variant="ghost"
           className="w-full !min-h-11"
-          onClick={() => void sauver(monAvis).then((ok) => ok && setEnregistre(true))}
+          onClick={() =>
+            void sauver(monAvis).then((ok) => {
+              if (!ok) return
+              setEnregistre(true)
+              if (monAvis.commentaire)
+                ctx.notifier({
+                  titre: `L’avis de ${ctx.moi.prenom}`,
+                  texte: `${annonce.titre} : « ${monAvis.commentaire.slice(0, 120)} »`,
+                  annonceId: annonce.id,
+                  tag: `avis-${annonce.id}-${ctx.user.id}`,
+                })
+            })
+          }
         >
           {enregistre ? 'Enregistré ✓' : 'Enregistrer mon commentaire'}
         </Button>
@@ -203,6 +215,7 @@ export function Visite({ ctx, annonce, onFini }: { ctx: Ctx; annonce: Annonce; o
     if (avant.includes(a.statut)) {
       try {
         await majAnnonce(a.id, { statut: 'visite' })
+        ctx.notifier({ titre: `${ctx.moi.prenom} a terminé la visite`, texte: a.titre, annonceId: a.id, tag: `statut-${a.id}` })
         await ctx.recharger()
       } catch {
         // Hors ligne : le statut se changera depuis la fiche.

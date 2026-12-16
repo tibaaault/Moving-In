@@ -1,5 +1,6 @@
 import type { User } from '@supabase/supabase-js'
 import type { Donnees } from '../db'
+import type { Message } from '../notifications'
 import type { Annonce, Membre } from '../types'
 
 /** Ce que chaque écran reçoit : qui est connecté, les données du foyer, et de quoi les relire. */
@@ -10,4 +11,6 @@ export interface Ctx {
   recharger: () => Promise<void>
   /** Ajoutée par l'autre et pas encore ouverte sur cet appareil. */
   estNouvelle: (a: Annonce) => boolean
+  /** Prévient l'autre membre sur son téléphone (s'il a activé les notifications). */
+  notifier: (m: Message) => void
 }
