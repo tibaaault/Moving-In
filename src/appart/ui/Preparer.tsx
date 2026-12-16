@@ -8,15 +8,17 @@ import { INTERDITS, TACHES } from '../regles'
 import type { Membre } from '../types'
 import type { Ctx } from './contexte'
 import { Case, copier, Titre } from './kit'
+import { Bail } from './Bail'
 import { Meubler } from './Meubler'
 
-type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'demenagement' | 'meubler'
+type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'bail' | 'demenagement' | 'meubler'
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'dossier', label: 'Dossier' },
   { id: 'aides', label: 'Aides' },
   { id: 'chercher', label: 'Chercher' },
   { id: 'secteurs', label: 'Secteurs' },
+  { id: 'bail', label: 'Bail' },
   { id: 'demenagement', label: 'Déménagement' },
   { id: 'meubler', label: 'Meubler' },
 ]
@@ -42,6 +44,7 @@ export function Preparer({ ctx }: { ctx: Ctx }) {
       {section === 'aides' && <Aides ctx={ctx} />}
       {section === 'chercher' && <Chercher />}
       {section === 'secteurs' && <Secteurs ctx={ctx} />}
+      {section === 'bail' && <Bail ctx={ctx} />}
       {section === 'demenagement' && <Demenagement ctx={ctx} />}
       {section === 'meubler' && <Meubler ctx={ctx} />}
     </div>
@@ -298,14 +301,14 @@ function Secteurs({ ctx }: { ctx: Ctx }) {
 
 function Demenagement({ ctx }: { ctx: Ctx }) {
   const { foyer } = ctx.donnees
-  const [taches, setTaches] = useState(foyer.reglages.taches ?? {})
+  const [local, setLocal] = useState<Record<string, boolean>>({})
+  const taches = { ...(foyer.reglages.taches ?? {}), ...local }
   const [erreur, setErreur] = useState<string | null>(null)
 
   async function cocher(id: string, v: boolean) {
-    const t = { ...taches, [id]: v }
-    setTaches(t)
+    setLocal((x) => ({ ...x, [id]: v }))
     try {
-      await majReglages(foyer.id, { ...foyer.reglages, taches: t })
+      await majReglages(foyer.id, (r) => ({ ...r, taches: { ...r.taches, [id]: v } }))
       await ctx.recharger()
     } catch (err) {
       setErreur((err as Error).message)

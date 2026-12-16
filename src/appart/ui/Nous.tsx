@@ -180,7 +180,7 @@ export function Nous({ ctx }: { ctx: Ctx }) {
           className="w-full !min-h-11"
           disabled={entree === (foyer.reglages.entree ?? '') && fen.du === fenAvant.du && fen.au === fenAvant.au}
           onClick={async () => {
-            await majReglages(foyer.id, { ...foyer.reglages, entree: entree.trim() || undefined, fenetre: fen })
+            await majReglages(foyer.id, { entree: entree.trim() || undefined, fenetre: fen })
             await ctx.recharger()
           }}
         >
@@ -211,7 +211,7 @@ export function Nous({ ctx }: { ctx: Ctx }) {
           variant="ghost"
           className="w-full !min-h-11"
           onClick={async () => {
-            await majReglages(foyer.id, { ...foyer.reglages, poids })
+            await majReglages(foyer.id, { poids })
             await ctx.recharger()
           }}
         >

@@ -20,6 +20,22 @@ export interface Situation {
   fin?: string
   /** Moins de 30 ans : ouvre Visale sans condition et Mobili-Jeune. */
   moins30?: boolean
+  /** Le logement que l'on quitte, pour la lettre de congé. */
+  conge?: Conge
+}
+
+export interface Conge {
+  /** Adresse du logement que l'on quitte. */
+  adresse?: string
+  /** Nom et adresse du propriétaire ou de l'agence. */
+  bailleur?: string
+  meuble?: boolean
+  /** Logement actuel en zone tendue (toute la métropole lilloise) : oui par défaut. */
+  zoneTendue?: boolean
+  /** Date de départ visée (AAAA-MM-JJ). */
+  depart?: string
+  /** Pas de logement à quitter (chez ses parents, par exemple). */
+  aucun?: boolean
 }
 
 export interface Membre {

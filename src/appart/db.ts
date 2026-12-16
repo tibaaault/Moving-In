@@ -171,7 +171,14 @@ export function ecouterFoyer(foyerId: string, surChangement: () => void): () => 
   }
 }
 
-export async function majReglages(foyerId: string, reglages: Reglages) {
+/**
+ * Change une partie des réglages communs. La version en base est relue
+ * juste avant : on ne perd pas ce que l'autre vient de modifier ailleurs.
+ */
+export async function majReglages(foyerId: string, patch: Partial<Reglages> | ((r: Reglages) => Reglages)) {
+  const r = await db().from('appart_foyers').select('reglages').eq('id', foyerId).single()
+  const actuels = ((verifie(r) as { reglages: Reglages | null }).reglages ?? {}) as Reglages
+  const reglages = typeof patch === 'function' ? patch(actuels) : { ...actuels, ...patch }
   verifie(await db().from('appart_foyers').update({ reglages }).eq('id', foyerId))
 }
 

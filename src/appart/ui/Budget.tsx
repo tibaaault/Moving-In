@@ -16,10 +16,9 @@ export function Budget({ ctx }: { ctx: Ctx }) {
   const [erreur, setErreur] = useState<string | null>(null)
 
   async function sauverReglages(patch: Partial<Reglages>) {
-    const n = { ...r, ...patch }
-    setR(n)
+    setR({ ...r, ...patch })
     try {
-      await majReglages(foyer.id, n)
+      await majReglages(foyer.id, patch)
       await ctx.recharger()
     } catch (err) {
       setErreur((err as Error).message)

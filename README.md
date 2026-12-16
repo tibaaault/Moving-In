@@ -51,7 +51,9 @@ les données.
 - **Préparer** : dossier locataire selon le contrat de chacun (CDI,
   alternance…), aides calculées d'après la situation (Visale, Mobili-Jeune,
   Avance Loca-Pass, APL, AL'in), où et comment chercher, arnaques, guide des
-  secteurs avec les trajets, rétroplanning du déménagement, et **liste pour
+  secteurs avec les trajets, **bail** (ce qu'il doit contenir, clauses sans
+  effet, lettre de congé avec le préavis calculé : 1 mois en zone tendue),
+  rétroplanning du déménagement, et **liste pour
   meubler** le logement vide : objets de base par pièce, priorités (premier
   soir, premier mois, plus tard), budget estimé et dépensé, où acheter.
 

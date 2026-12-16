@@ -4,6 +4,7 @@ import { messageRelance, texteEntree, texteFenetre } from '../conseils'
 import { lireAnnonce } from '../parse'
 import { bilanAchats, LISTE_DE_BASE, manquants } from '../meubler'
 import { avancementEdl, defauts, lettreComplement, limiteComplement, photosEdl, PIECES_EDL, recapitulatif } from '../edl'
+import { envoiAuPlusTard, finPreavis, lettreConge, moisPreavis } from '../bail'
 import { analyser, minutesAPied, requete } from '../quartier'
 import type { Achat, Annonce, Edl, Membre } from '../types'
 
@@ -213,5 +214,30 @@ describe('autour du logement', () => {
     const r = requete(50.64, 3.06)
     expect(r).toContain('around:1500,50.64,3.06')
     expect(r).toContain('[out:json]')
+  })
+})
+
+describe('bail et congé', () => {
+  it('calcule le préavis selon le logement quitté', () => {
+    expect(moisPreavis({})).toBe(1)
+    expect(moisPreavis({ zoneTendue: false })).toBe(3)
+    expect(moisPreavis({ zoneTendue: false, meuble: true })).toBe(1)
+  })
+
+  it('calcule la fin du préavis et la date d’envoi', () => {
+    expect(finPreavis('2026-12-20', 1)).toBe('2027-01-20')
+    expect(finPreavis('2027-01-31', 1)).toBe('2027-02-28')
+    expect(finPreavis('2026-11-15', 3)).toBe('2027-02-15')
+    expect(envoiAuPlusTard('2027-02-01', 1)).toBe('2026-12-29')
+    expect(envoiAuPlusTard('2027-03-31', 1)).toBe('2027-02-25')
+  })
+
+  it('rédige la lettre de congé avec le bon motif', () => {
+    const tendue = lettreConge(moi, { adresse: '3 rue Esquermoise, Lille', bailleur: 'M. Dupont' })
+    expect(tendue).toContain('zone tendue')
+    expect(tendue).toContain('3 rue Esquermoise, Lille')
+    expect(tendue).toContain('M. Dupont')
+    expect(lettreConge(moi, { zoneTendue: false })).toContain('trois mois')
+    expect(lettreConge(moi, { meuble: true })).toContain('meublé')
   })
 })
