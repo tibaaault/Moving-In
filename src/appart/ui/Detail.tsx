@@ -19,6 +19,7 @@ import { CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
 import type { Annonce, Statut } from '../types'
 import type { Ctx } from './contexte'
 import { copier, euros, ListeAlertes, PastilleScore, Titre } from './kit'
+import { Autour } from './Autour'
 import { Galerie } from './Photos'
 import { ChecklistVisite, MesuresRelevees, MonAvis, NotesCommunes } from './Visite'
 
@@ -217,6 +218,8 @@ export function Detail({
           <p className="mt-1 text-xs text-muted">Estimation à vol d’oiseau ; l’itinéraire donne le temps réel avec le trafic.</p>
         </Card>
       )}
+
+      <Autour annonce={a} />
 
       <Titre>Score</Titre>
       <Card className="!p-4">

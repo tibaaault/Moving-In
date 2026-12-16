@@ -32,7 +32,9 @@ les données.
   recharger. L'application s'installe sur l'écran d'accueil et s'ouvre
   **hors ligne** (service worker) avec la dernière version des données et
   des photos déjà vues : pratique dans une cave ou une cage d'escalier.
-- **Fiche** : alertes, coût réel, trajets, score, avis de chacun, checklist
+- **Fiche** : alertes, coût réel, trajets, **ce qu'il y a autour** (métro,
+  tram, gare, V'Lille, bus, courses, boulangerie, pharmacie, parc, d'après
+  OpenStreetMap), score, avis de chacun, checklist
   de visite, **message prêt à envoyer à l'annonceur** (avec les questions
   sur ce qui manque à l'annonce), lettre de dossier adaptée, visite à
   ajouter à l'agenda (.ics).

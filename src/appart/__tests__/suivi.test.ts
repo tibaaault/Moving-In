@@ -4,6 +4,7 @@ import { messageRelance, texteEntree, texteFenetre } from '../conseils'
 import { lireAnnonce } from '../parse'
 import { bilanAchats, LISTE_DE_BASE, manquants } from '../meubler'
 import { avancementEdl, defauts, lettreComplement, limiteComplement, photosEdl, PIECES_EDL, recapitulatif } from '../edl'
+import { analyser, minutesAPied, requete } from '../quartier'
 import type { Achat, Annonce, Edl, Membre } from '../types'
 
 function annonce(p: Partial<Annonce> = {}): Annonce {
@@ -167,5 +168,50 @@ describe('état des lieux', () => {
     expect(l).toContain('30 janvier 2027')
     expect(l).toContain('Agence du Vieux-Lille')
     expect(l).toContain('- Cuisine, évier, robinet : usé')
+  })
+})
+
+describe('autour du logement', () => {
+  const ici = { lat: 50.6405, lon: 3.0635 }
+  const el = (dLat: number, tags: Record<string, string>) => ({ type: 'node', lat: ici.lat + dLat, lon: ici.lon, tags })
+
+  it('trie les lieux par catégorie et garde le plus proche', () => {
+    const q = analyser(
+      [
+        el(0.004, { railway: 'station', station: 'subway', name: 'Rihour' }),
+        el(0.002, { railway: 'station', station: 'subway', name: 'Gare Lille Flandres' }),
+        el(0.01, { railway: 'station', name: 'Lille-Flandres' }),
+        el(0.003, { railway: 'tram_stop', name: 'Gare Lille Flandres' }),
+        el(0.001, { highway: 'bus_stop', name: 'Monnaie' }),
+        el(0.0012, { highway: 'bus_stop', name: 'Monnaie' }),
+        el(0.002, { highway: 'bus_stop', name: 'Conservatoire' }),
+        el(0.001, { shop: 'bakery' }),
+        el(0.002, { shop: 'supermarket', brand: 'Carrefour City', name: 'Carrefour City Monnaie' }),
+        { type: 'way', center: { lat: ici.lat + 0.005, lon: ici.lon }, tags: { leisure: 'park', name: 'Jardin Vauban' } },
+      ],
+      ici.lat,
+      ici.lon,
+    )
+    expect(q.metro?.nom).toBe('Gare Lille Flandres')
+    expect(q.metro?.m).toBeGreaterThan(200)
+    expect(q.metro?.m).toBeLessThan(240)
+    expect(q.train?.nom).toBe('Lille-Flandres')
+    expect(q.tram?.nom).toBe('Gare Lille Flandres')
+    expect(q.bus).toBe(2)
+    expect(q.boulangerie?.nom).toBe('Boulangerie')
+    expect(q.supermarche?.nom).toBe('Carrefour City Monnaie')
+    expect(q.parc?.nom).toBe('Jardin Vauban')
+    expect(q.pharmacie).toBeUndefined()
+  })
+
+  it('compte les minutes à pied', () => {
+    expect(minutesAPied(400)).toBe(7)
+    expect(minutesAPied(10)).toBe(1)
+  })
+
+  it('construit une requête centrée sur le logement', () => {
+    const r = requete(50.64, 3.06)
+    expect(r).toContain('around:1500,50.64,3.06')
+    expect(r).toContain('[out:json]')
   })
 })
