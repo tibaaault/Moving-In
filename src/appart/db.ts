@@ -9,6 +9,7 @@ import { heureLocale, instant } from './heures'
 import type { Plan } from './plan'
 import { photosEdl } from './edl'
 import { oublierFiles, type Operation } from './attente'
+import { oublierPlanEssai } from './essai'
 import { oublierPhoto, oublierToutesPhotos, photoGardee } from './photosAttente'
 import type { Achat, Annonce, AnnonceSaisie, Avis, Edl, Foyer, Lieu, Membre, Reglages } from './types'
 
@@ -76,6 +77,7 @@ export async function deconnexion() {
   // à la déconnexion, sur un appareil prêté par exemple.
   oublierCache()
   oublierFiles()
+  oublierPlanEssai()
   await oublierToutesPhotos().catch(() => undefined)
   await db().auth.signOut()
 }

@@ -23,7 +23,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'meubler', label: 'Meubler' },
 ]
 
-export function Preparer({ ctx, section, onSection }: { ctx: Ctx; section: Section; onSection: (s: Section) => void }) {
+export function Preparer({ ctx, section, onSection, onEssai }: { ctx: Ctx; section: Section; onSection: (s: Section) => void; onEssai: () => void }) {
   const setSection = onSection
   return (
     <div>
@@ -46,7 +46,7 @@ export function Preparer({ ctx, section, onSection }: { ctx: Ctx; section: Secti
       {section === 'secteurs' && <Secteurs ctx={ctx} />}
       {section === 'bail' && <Bail ctx={ctx} />}
       {section === 'demenagement' && <Demenagement ctx={ctx} />}
-      {section === 'meubler' && <Meubler ctx={ctx} />}
+      {section === 'meubler' && <Meubler ctx={ctx} onEssai={onEssai} />}
     </div>
   )
 }

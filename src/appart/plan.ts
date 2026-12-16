@@ -677,6 +677,11 @@ function nomPorte(plan: Plan, o: Ouverture, p: Piece): string {
 /** Posés par le bailleur ou montés sur place : pas à faire passer par la porte. */
 const FIXES = new Set<string>(['douche', 'baignoire', 'wc', 'lavabo', 'plan_travail'])
 
+/** Fait partie du logement (douche, WC, évier…) plutôt que de nos meubles. */
+export function estFixe(type: string): boolean {
+  return FIXES.has(type)
+}
+
 /**
  * La largeur de passage notée en visite (« 0,78 m », « porte 83 cm, escalier
  * 90 »), en cm : la plus étroite des valeurs, ou null si rien de lisible.
@@ -817,7 +822,8 @@ export function deplacerPiece(id: string, dx: number, dy: number, meubles: strin
  * disposition : on les fait ensuite glisser dans les pièces.
  */
 export function reprendreMeubles(source: Plan): Modif {
-  const venus = liste(source.meubles)
+  // Douche, WC, évier : ils restent dans l'autre logement.
+  const venus = liste(source.meubles).filter((m) => !FIXES.has(m.type))
   // Identifiants tirés une fois : la modification est rejouée en base, elle doit donner le même plan.
   const ids = venus.map(() => nouvelId())
   return (p) => {

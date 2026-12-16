@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import { creerAchats, majAchat, majPlan, urlsPhotos } from '../db'
 import { dimensionsValides, texteDimensions } from '../meubler'
+import { ecrirePlanEssai, ID_ESSAI, lirePlanEssai, planEssaiNeuf } from '../essai'
 import {
   aimanterMeuble,
   aimanterPiece,
@@ -23,6 +24,7 @@ import {
   deplacerPiece,
   dispositionActuelle,
   effacerMeubles,
+  estFixe,
   etalonner,
   exemple,
   forme,
@@ -162,7 +164,8 @@ function canon(v: unknown): string {
 
 const CHAMP_SAISIE = new Set(['INPUT', 'SELECT', 'TEXTAREA'])
 
-export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
+/** `essai` : le T2 d'exemple gardé sur ce téléphone (voir essai.ts), rien n'est envoyé en base. */
+export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce: Annonce; essai?: boolean }) {
   const vivante = ctx.donnees.annonces.find((a) => a.id === annonce.id) ?? annonce
   const distant = vivante.plan ?? {}
   const distantJson = canon(distant)
@@ -201,16 +204,24 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const [tour, setTour] = useState(0)
 
   useEffect(() => {
-    if (envois.current !== 0 || geste.current || aRenvoyer.current) return
+    if (essai || envois.current !== 0 || geste.current || aRenvoyer.current) return
     if (canon(planActuel.current) === distantJson) return
     // L'autre a modifié le plan : annuler nos gestes d'avant effacerait les siens.
     historique.current = []
     setNbAnnuler(0)
     setPlan(JSON.parse(distantJson) as Plan)
-  }, [distantJson, tour])
+  }, [distantJson, tour, essai])
+
+  // L'essai se garde sur le téléphone à chaque changement.
+  useEffect(() => {
+    if (essai) ecrirePlanEssai(plan)
+  }, [essai, plan])
+  // Le plan d'essai, pour en reprendre les meubles dans le plan d'une vraie annonce.
+  const [essaiGarde] = useState(() => (essai ? null : lirePlanEssai()))
 
   /** Enregistre une modification déjà visible à l'écran. */
   function envoyer(modif: Modif) {
+    if (essai) return
     // Après un échec, on envoie tout le plan tel qu'il est ici, modification comprise.
     const envoi: Modif = aRenvoyer.current ? ((base) => () => modif(base))(planActuel.current) : modif
     envois.current++
@@ -550,7 +561,11 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
 
   const vide = !pieces.length && !fond
   // Les autres annonces où l'on a déjà posé des meubles.
-  const autresPlans = ctx.donnees.annonces.filter((a) => a.id !== annonce.id && liste(a.plan?.meubles).length > 0)
+  const autresPlans: { id: string; titre: string; plan: Plan }[] = ctx.donnees.annonces
+    .filter((a) => a.id !== annonce.id && liste(a.plan?.meubles).some((m) => !estFixe(m.type)))
+    .map((a) => ({ id: a.id, titre: a.titre, plan: a.plan ?? {} }))
+  if (essaiGarde && liste(essaiGarde.meubles).some((m) => !estFixe(m.type)))
+    autresPlans.unshift({ id: ID_ESSAI, titre: 'Notre essai dans le T2 d’exemple', plan: essaiGarde })
   const photos = annonce.photos ?? []
 
   const reglagesCalque = (
@@ -687,6 +702,26 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
 
   return (
     <div className="space-y-3">
+      {essai && (
+        <Card className="space-y-2 !p-4">
+          <p className="text-sm">
+            <b>Un T2 de 45 m² pour essayer.</b> Posez les meubles de la liste avec « + Notre liste », déplacez-les, regardez en 3D
+            ce qui tient. Cet essai reste sur ce téléphone ; une fois une annonce trouvée, reprenez ces meubles dans son plan
+            (« Nos meubles d’ailleurs »).
+          </p>
+          <button
+            className="text-sm text-accent"
+            onClick={() => {
+              if (liste(plan.meubles).some((m) => !estFixe(m.type)) && !confirm('Retirer tous nos meubles du T2 d’exemple ?')) return
+              appliquer(() => planEssaiNeuf())
+              setSel(null)
+              setCadre(null)
+            }}
+          >
+            Repartir du T2 vide
+          </button>
+        </Card>
+      )}
       <div className="flex items-center gap-2 text-sm">
         <div className="flex overflow-hidden rounded-lg border border-line">
           {(['plan', '3d'] as const).map((v) => (
@@ -728,9 +763,11 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                 + Notre liste ({aPlacer.length})
               </button>
             )}
-            <button className="rounded-lg border border-line px-3 py-1.5" onClick={() => setCalque(!calque)} aria-expanded={calque}>
-              Calque
-            </button>
+            {!essai && (
+              <button className="rounded-lg border border-line px-3 py-1.5" onClick={() => setCalque(!calque)} aria-expanded={calque}>
+                Calque
+              </button>
+            )}
             <button className="rounded-lg border border-line px-3 py-1.5 disabled:opacity-40" onClick={annuler} disabled={!nbAnnuler} aria-label="Annuler le dernier changement">
               ↶
             </button>
@@ -752,7 +789,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
           {ailleurs && (
             <Card className="space-y-2 !p-4">
               <p className="text-sm text-muted">
-                Reprendre les meubles posés sur le plan d’une autre annonce, pour voir s’ils tiennent ici. Ils arrivent à droite du
+                Reprendre les meubles posés sur un autre plan, pour voir s’ils tiennent ici (douche, WC et cuisine restent là-bas). Ils arrivent à droite du
                 plan, dans la même disposition : faites-les glisser dans les pièces.
               </p>
               {autresPlans.map((a) => (
@@ -760,13 +797,13 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                   key={a.id}
                   className="flex w-full items-center gap-2 rounded-xl border border-line px-3 py-2 text-left text-sm active:opacity-70"
                   onClick={() => {
-                    appliquer(reprendreMeubles(a.plan ?? {}))
+                    appliquer(reprendreMeubles(a.plan))
                     setAilleurs(false)
                     setCadre(null)
                   }}
                 >
                   <span className="min-w-0 flex-1 truncate">{a.titre}</span>
-                  <span className="shrink-0 text-xs text-muted">{liste(a.plan?.meubles).length} meubles</span>
+                  <span className="shrink-0 text-xs text-muted">{liste(a.plan.meubles).filter((m) => !estFixe(m.type)).length} meubles</span>
                 </button>
               ))}
             </Card>

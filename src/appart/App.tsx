@@ -9,6 +9,7 @@ import { journees, trajetsAVenir } from './visites'
 import { chercherRoutes } from './routes'
 import { lirePartage } from './partage'
 import { lireInvitation, oublierInvitation } from './invitation'
+import { annonceEssai } from './essai'
 import { SECTEURS } from './guide'
 import { notifier as notifierFoyer, type Message } from './notifications'
 import type { Annonce } from './types'
@@ -35,6 +36,7 @@ type Vue =
   | { type: 'visite'; annonce: Annonce }
   | { type: 'edl'; annonce: Annonce }
   | { type: 'plan'; annonce: Annonce }
+  | { type: 'essai'; annonce: Annonce }
 
 const TITRES: Record<Onglet, string> = {
   annonces: 'Annonces',
@@ -390,6 +392,15 @@ export default function App() {
       </Screen>
     )
 
+  if (vue.type === 'essai')
+    return (
+      <Screen title="Essayer nos meubles" onBack={() => setVue({ type: 'onglet' })}>
+        <Suspense fallback={<EnChargement />}>
+          <PlanAppart ctx={ctx} annonce={vue.annonce} essai />
+        </Suspense>
+      </Screen>
+    )
+
   if (vue.type === 'visite')
     return (
       <Screen title="Visite" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
@@ -423,7 +434,9 @@ export default function App() {
           )}
           {onglet === 'comparer' && <Comparer ctx={ctx} onOuvrir={ouvrir} />}
           {onglet === 'budget' && <Budget ctx={ctx} />}
-          {onglet === 'preparer' && <Preparer ctx={ctx} section={section} onSection={setSection} />}
+          {onglet === 'preparer' && (
+            <Preparer ctx={ctx} section={section} onSection={setSection} onEssai={() => setVue({ type: 'essai', annonce: annonceEssai(ctx.donnees.foyer.id) })} />
+          )}
           {onglet === 'foyer' && <Nous ctx={ctx} />}
         </div>
       </Screen>

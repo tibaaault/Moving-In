@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Card, ProgressBar } from '../../ui/components'
 import { creerAchats, majAchat, supprimerAchat } from '../db'
 import { bilanAchats, dimensionsValides, estFait, manquants, OU_ACHETER, PIECES, PRIORITES, STATUTS_ACHAT, texteDimensions } from '../meubler'
-import { largeurNotee, passageEntree, passeLaPorte } from '../plan'
+import { largeurNotee, modeleDepuisNom, passageEntree, passeLaPorte } from '../plan'
 import { STATUTS_ACTIFS } from '../regles'
 import type { Achat, Priorite } from '../types'
 import type { Ctx } from './contexte'
@@ -11,13 +11,15 @@ import { Champ, ChampNombre, Choix, euros, Titre } from './kit'
 type Filtre = 'tout' | 'jour1' | 'reste'
 
 /** Ce qu'il faut acheter pour meubler un logement vide, et combien ça coûte. */
-export function Meubler({ ctx }: { ctx: Ctx }) {
+export function Meubler({ ctx, onEssai }: { ctx: Ctx; onEssai?: () => void }) {
   const { achats, foyer } = ctx.donnees
   const [filtre, setFiltre] = useState<Filtre>('tout')
   const [ouvert, setOuvert] = useState<string | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const b = bilanAchats(achats)
+  // Ce que le plan saura dessiner : un modèle du catalogue, ou des dimensions notées.
+  const aPoser = achats.filter((a) => modeleDepuisNom(a.nom) || dimensionsValides(a.dimensions)).length
   const absents = manquants(achats)
   // Les annonces en cours dont on connaît le passage d'entrée (porte du plan, ou mesurée en visite).
   const entrees = ctx.donnees.annonces
@@ -94,6 +96,27 @@ export function Meubler({ ctx }: { ctx: Ctx }) {
         )}
       </Card>
       {erreur && <p className="mt-2 text-sm text-wrong">{erreur}</p>}
+      {onEssai && achats.length > 0 && (
+        <button
+          className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-left active:opacity-70"
+          onClick={onEssai}
+        >
+          <span className="text-2xl" aria-hidden>
+            📐
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Essayer nos meubles en 3D</span>
+            <span className="block text-xs text-muted">
+              {aPoser > 0
+                ? `Dans un T2 d’exemple, sans attendre d’annonce : ${aPoser} objet${aPoser > 1 ? 's' : ''} de la liste à poser`
+                : 'Dans un T2 d’exemple, sans attendre d’annonce'}
+            </span>
+          </span>
+          <span className="text-muted" aria-hidden>
+            ›
+          </span>
+        </button>
+      )}
 
       {achats.length > 0 && (
         <>

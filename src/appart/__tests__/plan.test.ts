@@ -16,6 +16,7 @@ import {
   oublierDisposition,
   reprendreDisposition,
   emprises,
+  estFixe,
   exemple,
   forme,
   largeurNotee,
@@ -277,7 +278,10 @@ describe('plan : modifications et aimantation', () => {
     const cible = deuxPieces()
     const p = reprendreMeubles(source)(cible)
     const venus = liste(p.meubles)
-    expect(venus).toHaveLength(liste(source.meubles).length)
+    // Douche, WC, lavabo et plans de travail restent dans l'autre logement.
+    expect(venus).toHaveLength(liste(source.meubles).filter((m) => !estFixe(m.type)).length)
+    expect(venus.some((m) => estFixe(m.type))).toBe(false)
+    expect(venus.some((m) => m.type === 'frigo')).toBe(true)
     // Tous à droite du logement, sans chevaucher ses pièces.
     const droite = bornes(cible)!.x2
     expect(venus.every((m) => boite(m).x1 >= droite + 100 - 1)).toBe(true)
