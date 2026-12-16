@@ -22,6 +22,73 @@ export const TYPES_PIECE: Record<TypePiece, { label: string; sol: string; sol3d:
   autre: { label: 'Autre', sol: '#e5e2dc', sol3d: '#bdb7ab' },
 }
 
+// --- Déco ----------------------------------------------------------------------
+
+export type Revetement = 'parquet_clair' | 'parquet_fonce' | 'stratifie_gris' | 'carrelage' | 'carrelage_fonce' | 'beton' | 'moquette'
+
+export const REVETEMENTS: Record<Revetement, { label: string; couleur: string }> = {
+  parquet_clair: { label: 'Parquet clair', couleur: '#cfa97c' },
+  parquet_fonce: { label: 'Parquet foncé', couleur: '#7b5639' },
+  stratifie_gris: { label: 'Stratifié gris', couleur: '#a59d93' },
+  carrelage: { label: 'Carrelage clair', couleur: '#dedad2' },
+  carrelage_fonce: { label: 'Carrelage anthracite', couleur: '#5e5f61' },
+  beton: { label: 'Béton ciré', couleur: '#a9a7a1' },
+  moquette: { label: 'Moquette', couleur: '#b7aa98' },
+}
+
+export const PEINTURES: { nom: string; couleur: string }[] = [
+  { nom: 'Blanc', couleur: '#f3f0ea' },
+  { nom: 'Blanc cassé', couleur: '#ece3d3' },
+  { nom: 'Lin', couleur: '#dbcfba' },
+  { nom: 'Gris clair', couleur: '#d2d2cf' },
+  { nom: 'Vert sauge', couleur: '#b3bfa5' },
+  { nom: 'Bleu ciel', couleur: '#c3d2db' },
+  { nom: 'Rose poudré', couleur: '#e2c4ba' },
+  { nom: 'Terracotta', couleur: '#cf9475' },
+  { nom: 'Bleu nuit', couleur: '#3c4a63' },
+  { nom: 'Vert forêt', couleur: '#4d6150' },
+]
+
+export const COULEURS_MEUBLE: { nom: string; couleur: string }[] = [
+  { nom: 'Lin', couleur: '#d6cab6' },
+  { nom: 'Gris perle', couleur: '#b8babc' },
+  { nom: 'Anthracite', couleur: '#4a4d52' },
+  { nom: 'Bleu nuit', couleur: '#2f4160' },
+  { nom: 'Bleu canard', couleur: '#2f6b73' },
+  { nom: 'Vert sauge', couleur: '#9aab8d' },
+  { nom: 'Vert forêt', couleur: '#3f5e45' },
+  { nom: 'Terracotta', couleur: '#bf6640' },
+  { nom: 'Moutarde', couleur: '#cf9f38' },
+  { nom: 'Rose poudré', couleur: '#d8b0a6' },
+  { nom: 'Blanc', couleur: '#f1f0eb' },
+  { nom: 'Noir', couleur: '#28282b' },
+  { nom: 'Chêne clair', couleur: '#caa57c' },
+  { nom: 'Noyer', couleur: '#6e4c35' },
+]
+
+/** Meubles dont on peut choisir la couleur, et ce qu'elle change. */
+export const TEINTABLES: Partial<Record<TypeMeuble, string>> = {
+  canape3: 'Tissu',
+  canape2: 'Tissu',
+  fauteuil: 'Tissu',
+  table_basse: 'Plateau',
+  table4: 'Plateau',
+  table6: 'Plateau',
+  bureau: 'Plateau',
+  chaise: 'Assise',
+  meuble_tv: 'Finition',
+  bibliotheque: 'Finition',
+  tapis: 'Couleur',
+  lit160: 'Housse de couette',
+  lit140: 'Housse de couette',
+  chevet: 'Finition',
+  armoire: 'Finition',
+  commode: 'Finition',
+  dressing: 'Finition',
+  plan_travail: 'Façades',
+  bloc: 'Couleur',
+}
+
 /** Côté d'une pièce, vu sur le plan : haut, bas, gauche, droite. */
 export type Cote = 'n' | 's' | 'o' | 'e'
 export const COTES: Record<Cote, string> = { n: 'en haut', s: 'en bas', o: 'à gauche', e: 'à droite' }
@@ -46,6 +113,9 @@ export interface Piece {
   /** Largeur (le long de x) et longueur (le long de y). */
   l: number
   p: number
+  /** Peinture des murs, côté intérieur. */
+  mur?: string
+  revetement?: Revetement
 }
 
 export interface Ouverture {
@@ -73,6 +143,8 @@ export interface Meuble {
   h: number
   /** Quart de tour dans le sens des aiguilles d'une montre ; 0 = façade vers le bas du plan. */
   rot: Rotation
+  /** Tissu, bois ou laque choisis (voir TEINTABLES). */
+  couleur?: string
   /** Objet de la liste « Meubler » qu'il représente. */
   achat?: string
 }

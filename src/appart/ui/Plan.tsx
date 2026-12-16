@@ -5,7 +5,7 @@
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card } from '../../ui/components'
-import { majPlan, urlsPhotos } from '../db'
+import { creerAchats, majPlan, urlsPhotos } from '../db'
 import {
   aimanterMeuble,
   aimanterPiece,
@@ -13,6 +13,7 @@ import {
   boite,
   bornes,
   CATALOGUE,
+  COULEURS_MEUBLE,
   changer,
   COTES,
   deplacerPiece,
@@ -28,10 +29,13 @@ import {
   nouveauMeuble,
   nouvelId,
   OUVERTURES,
+  PEINTURES,
   pieceEn,
   poser,
   retirer,
+  REVETEMENTS,
   surface,
+  TEINTABLES,
   toutEffacer,
   TYPES_PIECE,
   verifier,
@@ -45,6 +49,7 @@ import {
   type Ouverture,
   type Piece,
   type Plan,
+  type Revetement,
   type Rotation,
   type TypeMeuble,
   type TypeOuverture,
@@ -426,6 +431,20 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
     appliquer(poser('pieces', p))
     setSel({ coll: 'pieces', id: p.id })
     if (!fond) setCadre(null)
+  }
+
+  // Pièce de la liste « Meubler » qui correspond à la pièce du plan.
+  const PIECE_LISTE: Partial<Record<TypePiece, string>> = { sejour: 'Salon', chambre: 'Chambre', cuisine: 'Cuisine', sdb: 'Salle de bain', wc: 'Salle de bain', entree: 'Entrée', balcon: 'Balcon' }
+
+  async function ajouterALaListe(m: Meuble) {
+    const id = nouvelId()
+    const pc = pieceEn(plan, m.x, m.y)
+    try {
+      await creerAchats(ctx.donnees.foyer.id, ctx.user.id, [{ id, nom: m.nom, piece: (pc && PIECE_LISTE[pc.type]) ?? null, priorite: 'vite' }])
+      appliquer(changer('meubles', m.id, { achat: id }))
+    } catch (e) {
+      setErreur(`Pas ajouté à la liste : ${(e as Error).message}`)
+    }
   }
 
   async function choisirFond(photo: string) {
@@ -846,7 +865,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                       width={lw}
                       height={lh}
                       rx={2}
-                      fill={COULEURS[modele(m.type).categorie]}
+                      fill={m.couleur ?? COULEURS[modele(m.type).categorie]}
                       fillOpacity={plat ? 0.45 : 0.95}
                       stroke={choisi ? 'var(--color-accent)' : gene ? 'var(--color-wrong)' : '#6b665e'}
                       strokeWidth={choisi ? fs / 4 : gene ? fs / 6 : 1.5}
@@ -859,7 +878,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                         y={m.y + taille * 0.35}
                         textAnchor="middle"
                         fontSize={taille}
-                        fill="#3b3833"
+                        fill={m.couleur && fonce(m.couleur) ? '#fff' : '#3b3833'}
                         pointerEvents="none"
                         transform={lh > lw * 1.4 ? `rotate(-90 ${m.x} ${m.y})` : undefined}
                       >
@@ -957,6 +976,13 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
             <ChampCm label="Largeur" valeur={piece.l} min={50} onValide={(l) => appliquer(changer('pieces', piece.id, { l }))} />
             <ChampCm label="Longueur" valeur={piece.p} min={50} onValide={(p) => appliquer(changer('pieces', piece.id, { p }))} />
           </div>
+          <Liste
+            label="Sol"
+            valeur={piece.revetement ?? ''}
+            options={[['', 'D’origine'], ...(Object.keys(REVETEMENTS) as Revetement[]).map((r): [string, string] => [r, REVETEMENTS[r].label])]}
+            onChange={(r) => appliquer(changer('pieces', piece.id, { revetement: (r || undefined) as Revetement | undefined }))}
+          />
+          <Nuancier label="Peinture des murs" couleurs={PEINTURES} valeur={piece.mur} onChoix={(mur) => appliquer(changer('pieces', piece.id, { mur }))} />
           <AjoutOuverture onAjout={(type, cote) => ajouterOuverture(piece, type, cote)} />
           <button
             className="text-sm text-wrong"
@@ -1010,10 +1036,22 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
             <ChampCm label="Profondeur" valeur={meuble.p} onValide={(p) => appliquer(changer('meubles', meuble.id, { p }))} />
             <ChampCm label="Hauteur" valeur={meuble.h} onValide={(h) => appliquer(changer('meubles', meuble.id, { h }))} />
           </div>
-          {meuble.achat && (
+          {TEINTABLES[meuble.type] && (
+            <Nuancier
+              label={TEINTABLES[meuble.type]!}
+              couleurs={COULEURS_MEUBLE}
+              valeur={meuble.couleur}
+              onChoix={(couleur) => appliquer(changer('meubles', meuble.id, { couleur }))}
+            />
+          )}
+          {meuble.achat ? (
             <p className="text-xs text-muted">
               De notre liste « Meubler » : {ctx.donnees.achats.find((a) => a.id === meuble.achat)?.nom ?? 'objet retiré de la liste'}.
             </p>
+          ) : (
+            <button className="text-sm font-medium text-accent" onClick={() => void ajouterALaListe(meuble)}>
+              + Ajouter à notre liste « Meubler »
+            </button>
           )}
           <div className="flex flex-wrap gap-2">
             <Button variant="ghost" className="flex-1 !min-h-11" onClick={() => appliquer(changer('meubles', meuble.id, { rot: (((meuble.rot + 90) % 360) as Rotation) }))}>
@@ -1088,6 +1126,53 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
         >
           Effacer le plan
         </button>
+      </div>
+    </div>
+  )
+}
+
+/** Couleur foncée : écrire en blanc dessus. */
+function fonce(hex: string): boolean {
+  const n = parseInt(hex.slice(1), 16)
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 140
+}
+
+function Nuancier({
+  label,
+  couleurs,
+  valeur,
+  onChoix,
+}: {
+  label: string
+  couleurs: { nom: string; couleur: string }[]
+  valeur: string | undefined
+  onChoix: (c: string | undefined) => void
+}) {
+  return (
+    <div className="text-sm">
+      <div className="mb-1.5 text-muted">
+        {label}
+        {valeur && <span className="ml-1">: {couleurs.find((c) => c.couleur === valeur)?.nom ?? valeur}</span>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => onChoix(undefined)}
+          aria-pressed={!valeur}
+          className={`h-8 rounded-full border px-3 text-xs ${!valeur ? 'border-accent text-accent' : 'border-line text-muted'}`}
+        >
+          D’origine
+        </button>
+        {couleurs.map((c) => (
+          <button
+            key={c.couleur}
+            onClick={() => onChoix(c.couleur)}
+            aria-label={c.nom}
+            title={c.nom}
+            aria-pressed={valeur === c.couleur}
+            className={`h-8 w-8 rounded-full border border-black/15 ${valeur === c.couleur ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface' : ''}`}
+            style={{ background: c.couleur }}
+          />
+        ))}
       </div>
     </div>
   )

@@ -12,6 +12,7 @@ import {
   ligneOuverture,
   murs,
   OUVERTURES,
+  REVETEMENTS,
   TYPES_PIECE,
   type Meuble,
   type Ouverture,
@@ -70,41 +71,47 @@ function pieds(g: THREE.Group, m: Matieres, l: number, p: number, h: number, cou
  * Un meuble simple, posé sur le sol, centré sur l'origine, façade vers +z
  * (le bas du plan) : quelques volumes suffisent à juger la place qu'il prend.
  */
+/** Une teinte un peu plus claire, pour les coussins sur un canapé de la même couleur. */
+const eclaircir = (c: string) => `#${new THREE.Color(c).offsetHSL(0, -0.04, 0.09).getHexString()}`
+
 function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
   const g = new THREE.Group()
   const { l, p, h } = meuble
   const arriere = -p / 2
+  // Couleur choisie par le couple, sinon celle du modèle.
+  const k = meuble.couleur
   switch (meuble.type) {
     case 'canape3':
     case 'canape2':
     case 'fauteuil': {
       const assise = 42
-      boite(g, m, l, assise - 12, p, C.tissu, 0, (assise - 12) / 2, 0)
-      boite(g, m, l, h - 18, 22, C.tissu, 0, 18 + (h - 18) / 2, arriere + 11)
-      for (const s of [-1, 1]) boite(g, m, 18, 62, p, C.tissu, s * (l / 2 - 9), 31, 0)
+      const tissu = k ?? C.tissu
+      boite(g, m, l, assise - 12, p, tissu, 0, (assise - 12) / 2, 0)
+      boite(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11)
+      for (const s of [-1, 1]) boite(g, m, 18, 62, p, tissu, s * (l / 2 - 9), 31, 0)
       const n = meuble.type === 'fauteuil' ? 1 : l > 180 ? 3 : 2
       const largeur = (l - 36) / n
       for (let i = 0; i < n; i++)
-        boite(g, m, largeur - 2, 14, p - 26, C.tissuClair, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, 11)
+        boite(g, m, largeur - 2, 14, p - 26, k ? eclaircir(k) : C.tissuClair, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, 11)
       break
     }
     case 'table_basse':
     case 'table4':
     case 'table6':
     case 'bureau': {
-      const bois = meuble.type === 'table_basse' ? C.bois : C.boisClair
+      const bois = k ?? (meuble.type === 'table_basse' ? C.bois : C.boisClair)
       boite(g, m, l, 4, p, bois, 0, h - 2, 0)
       pieds(g, m, l, p, h - 4, C.bois, 5, 6)
       break
     }
     case 'chaise': {
-      boite(g, m, l, 4, p - 6, C.boisClair, 0, 45, 3)
+      boite(g, m, l, 4, p - 6, k ?? C.boisClair, 0, 45, 3)
       pieds(g, m, l, p - 6, 43, C.bois, 3, 4)
-      boite(g, m, l, h - 47, 3, C.boisClair, 0, 47 + (h - 47) / 2, arriere + 2)
+      boite(g, m, l, h - 47, 3, k ?? C.boisClair, 0, 47 + (h - 47) / 2, arriere + 2)
       break
     }
     case 'meuble_tv': {
-      boite(g, m, l, h, p, C.blanc)
+      boite(g, m, l, h, p, k ?? C.blanc)
       const ecran = Math.min(l * 0.8, 125)
       boite(g, m, ecran * 0.25, 3, 18, C.noir, 0, h + 1.5, 0)
       boite(g, m, 5, 8, 5, C.noir, 0, h + 7, 0)
@@ -112,13 +119,14 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       break
     }
     case 'bibliotheque': {
-      for (const s of [-1, 1]) boite(g, m, 2, h, p, C.boisClair, s * (l / 2 - 1), h / 2, 0)
-      boite(g, m, l, h, 1, C.boisClair, 0, h / 2, arriere + 0.5)
+      const finition = k ?? C.boisClair
+      for (const s of [-1, 1]) boite(g, m, 2, h, p, finition, s * (l / 2 - 1), h / 2, 0)
+      boite(g, m, l, h, 1, finition, 0, h / 2, arriere + 0.5)
       const etageres = Math.max(2, Math.round(h / 36))
       const couleurs = ['#b5523b', '#3d6a8a', '#d9b44a', '#5e7d4f', '#7a4f7d', '#c9c3b6']
       for (let i = 0; i <= etageres; i++) {
         const y = (h - 2) * (i / etageres) + 1
-        boite(g, m, l - 4, 2, p - 1, C.boisClair, 0, y, 0.5)
+        boite(g, m, l - 4, 2, p - 1, finition, 0, y, 0.5)
         if (i < etageres)
           for (let k = 0; k < 6; k++) {
             const hl = 18 + ((k * 7 + i * 3) % 9)
@@ -128,19 +136,19 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       break
     }
     case 'tapis':
-      boite(g, m, l, 1, p, C.tapis, 0, 0.5, 0)
+      boite(g, m, l, 1, p, k ?? C.tapis, 0, 0.5, 0)
       break
     case 'lit160':
     case 'lit140': {
       boite(g, m, l, 26, p, C.bois, 0, 13, 0)
       boite(g, m, l - 6, 22, p - 14, C.drap, 0, 26 + 11, 4)
       boite(g, m, l, 100, 8, C.bois, 0, 50, arriere + 4)
-      boite(g, m, l - 2, 5, (p - 14) * 0.62, C.couette, 0, 48 + 2.5, p * 0.16)
+      boite(g, m, l - 2, 5, (p - 14) * 0.62, k ?? C.couette, 0, 48 + 2.5, p * 0.16)
       for (const s of [-1, 1]) boite(g, m, l / 2 - 14, 11, 36, C.blanc, s * (l / 4 - 2), 48 + 5, arriere + 32)
       break
     }
     case 'chevet': {
-      boite(g, m, l, h, p, C.bois)
+      boite(g, m, l, h, p, k ?? C.bois)
       cylindre(g, m, 6, 3, C.noir, 0, h + 1.5, 0)
       cylindre(g, m, 1, 22, C.noir, 0, h + 13, 0)
       cylindre(g, m, 12, 16, '#efe6d2', 0, h + 30, 0, 8)
@@ -148,7 +156,7 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
     }
     case 'armoire':
     case 'commode': {
-      boite(g, m, l, h, p, C.boisClair)
+      boite(g, m, l, h, p, k ?? C.boisClair)
       if (meuble.type === 'armoire') {
         boite(g, m, 0.8, h - 8, 1, C.bois, 0, h / 2, p / 2 + 0.3)
         for (const s of [-1, 1]) boite(g, m, 2, 20, 2, C.metal, s * 5, h / 2, p / 2 + 1)
@@ -159,16 +167,16 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       break
     }
     case 'dressing': {
-      for (const s of [-1, 1]) boite(g, m, 3, h, p, C.blanc, s * (l / 2 - 1.5), h / 2, 0)
-      boite(g, m, l, 3, p, C.blanc, 0, h - 1.5, 0)
-      boite(g, m, l, 3, p, C.blanc, 0, 30, 0)
+      for (const s of [-1, 1]) boite(g, m, 3, h, p, k ?? C.blanc, s * (l / 2 - 1.5), h / 2, 0)
+      boite(g, m, l, 3, p, k ?? C.blanc, 0, h - 1.5, 0)
+      boite(g, m, l, 3, p, k ?? C.blanc, 0, 30, 0)
       cylindre(g, m, 1.2, l - 6, C.metal, 0, h - 20, 0).rotation.set(0, 0, Math.PI / 2)
       const vetements = ['#3d5a80', '#ee6c4d', '#e0fbfc', '#293241', '#98c1d9', '#c9ada7']
       for (let k = 0; k < 7; k++) boite(g, m, 3, 75 + (k % 3) * 15, p - 12, vetements[k % 6], -l / 2 + 15 + k * ((l - 30) / 6), h - 22 - (75 + (k % 3) * 15) / 2, 0)
       break
     }
     case 'plan_travail': {
-      boite(g, m, l, 86, p - 2, C.blanc, 0, 43, -1)
+      boite(g, m, l, 86, p - 2, k ?? C.blanc, 0, 43, -1)
       boite(g, m, l, 4, p, C.plan, 0, 88, 0)
       boite(g, m, l - 2, 0.8, 1, '#d8d8d4', 0, 60, p / 2 - 1.5)
       break
@@ -246,7 +254,7 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       break
     }
     default:
-      boite(g, m, l, h, p, '#b9aa98')
+      boite(g, m, l, h, p, k ?? '#b9aa98')
   }
   return g
 }
@@ -274,8 +282,10 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false):
   const H = plan.hauteur ?? HAUTEUR
   const coupe = mursBas ? MURS_BAS : H
 
-  for (const p of liste(plan.pieces)) {
-    const sol = boite(g, m, p.l, 2, p.p, TYPES_PIECE[p.type]?.sol3d ?? '#bbb', p.x + p.l / 2, -1, p.y + p.p / 2)
+  const pieces = liste(plan.pieces)
+  for (const p of pieces) {
+    const teinte = (p.revetement && REVETEMENTS[p.revetement]?.couleur) ?? TYPES_PIECE[p.type]?.sol3d ?? '#bbb'
+    const sol = boite(g, m, p.l, 2, p.p, teinte, p.x + p.l / 2, -1, p.y + p.p / 2)
     sol.castShadow = false
     sol.userData.sol = true
     // Plafond, seulement à hauteur d'yeux (vu de dessus, il cacherait tout).
@@ -298,6 +308,23 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false):
     boite(g, m, l, z2 - z1, p, C.mur, x, (z1 + z2) / 2, z)
     // Tranche sombre en haut des murs coupés, comme sur une maquette.
     if (z2 < w.z2) boite(g, m, l + 0.2, 1, p + 0.2, C.coupe, x, z2 + 0.5, z).castShadow = false
+    // Peinture : une fine couche sur la face intérieure, pour chaque pièce qui longe ce mur.
+    for (const pc of pieces) {
+      if (!pc.mur) continue
+      const [debut, fin, face] =
+        w.o === 'h'
+          ? [pc.x, pc.x + pc.l, Math.abs(pc.y - w.c) < 1 ? 1 : Math.abs(pc.y + pc.p - w.c) < 1 ? -1 : 0]
+          : [pc.y, pc.y + pc.p, Math.abs(pc.x - w.c) < 1 ? 1 : Math.abs(pc.x + pc.l - w.c) < 1 ? -1 : 0]
+      const a = Math.max(w.a, debut)
+      const b = Math.min(w.b, fin)
+      if (!face || b - a < 1) continue
+      const position = w.c + face * (EPAISSEUR / 2 + 0.3)
+      const couche =
+        w.o === 'h'
+          ? boite(g, m, b - a, z2 - z1, 0.6, pc.mur, (a + b) / 2, (z1 + z2) / 2, position)
+          : boite(g, m, 0.6, z2 - z1, b - a, pc.mur, position, (z1 + z2) / 2, (a + b) / 2)
+      couche.castShadow = false
+    }
   }
 
   for (const o of liste(plan.ouvertures)) {

@@ -41,7 +41,9 @@ les données.
   portes et fenêtres, puis les meubles du
   catalogue ou directement ceux de notre liste « Meubler ». Vue de dessus pour
   placer (tout se colle aux murs), vue 3D d'ensemble ou à hauteur d'yeux
-  (Three.js) pour voir ce que ça donne. L'application signale ce qui coince :
+  (Three.js) pour voir ce que ça donne, avec la déco : couleur de chaque
+  meuble, peinture des murs et sol pièce par pièce. Un meuble dessiné
+  s'ajoute d'un geste à la liste « Meubler ». L'application signale ce qui coince :
   passage de moins de 60 cm, porte qui heurte un meuble, fenêtre masquée,
   lit accessible d'un seul côté. Le plan est partagé et modifiable à deux.
 - **Fenêtre d'emménagement** (janvier–février 2027 par défaut) : chaque
