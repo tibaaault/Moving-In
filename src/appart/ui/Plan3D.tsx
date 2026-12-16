@@ -464,7 +464,10 @@ export default function Plan3D({ plan }: { plan: Plan }) {
     soleil.shadow.normalBias = 0.02
     scene.add(soleil, soleil.target)
 
-    const sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: new THREE.Color(fond).offsetHSL(0, 0, -0.04), roughness: 1 }))
+    // Le sol autour du logement : un ton plus sombre que le fond, ou plus clair en mode sombre.
+    const teinteFond = new THREE.Color(fond)
+    const clair = teinteFond.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5
+    const sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: teinteFond.clone().offsetHSL(0, 0, clair ? -0.04 : 0.1), roughness: 1 }))
     sol.rotation.x = -Math.PI / 2
     sol.position.y = -0.021
     sol.receiveShadow = true
