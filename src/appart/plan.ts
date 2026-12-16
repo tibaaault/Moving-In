@@ -519,7 +519,7 @@ const PASSAGE = 60
  * trop étroits, portes qui heurtent un meuble, fenêtres masquées, lit
  * accessible d'un seul côté.
  */
-export function verifier(plan: Plan): Remarque[] {
+export function verifier(plan: Plan, options: { acces?: number | null } = {}): Remarque[] {
   const pieces = liste(plan.pieces)
   const meubles = liste(plan.meubles)
   const r: Remarque[] = []
@@ -613,20 +613,24 @@ export function verifier(plan: Plan): Remarque[] {
       attente: true,
     })
 
-  // Ce qui arrive d'un bloc doit passer la porte d'entrée, même en le basculant.
+  // Ce qui arrive d'un bloc doit passer la porte d'entrée (et l'escalier), même en le basculant.
   const entrees = liste(plan.ouvertures).filter((o) => o.type === 'porte_entree')
-  if (entrees.length) {
-    const porte = entrees.reduce((a, b) => (b.largeur > a.largeur ? b : a))
-    // Le battant et le chambranle prennent environ 7 cm sur la largeur de la baie.
-    const libre = porte.largeur - 7
+  const porte = entrees.length ? entrees.reduce((a, b) => (b.largeur > a.largeur ? b : a)) : null
+  // Le battant et le chambranle prennent environ 7 cm sur la largeur de la baie.
+  const parPorte = porte ? porte.largeur - 7 : Infinity
+  const acces = options.acces && options.acces > 30 ? options.acces : Infinity
+  const libre = Math.min(parPorte, acces)
+  if (libre < Infinity) {
+    const ou = acces < parPorte ? `le passage mesuré en visite (porte, escalier) laisse ${libre} cm` : `la porte d’entrée laisse environ ${libre} cm`
+    const conseil = acces < parPorte ? '' : ', et mesurer l’escalier'
     const hauteur = OUVERTURES.porte_entree.haut - 10
     for (const m of meubles) {
       if (modele(m.type).plat || FIXES.has(m.type)) continue
       const [d1, d2] = [m.l, m.p, m.h].sort((a, b) => a - b)
       if (d1 > libre || d2 > hauteur)
         r.push({
-          texte: `${m.nom} : ${d1} cm au plus fin, la porte d’entrée laisse environ ${libre} cm. Prendre un modèle démontable ou livré en kit, et mesurer l’escalier.`,
-          ids: [m.id, porte.id],
+          texte: `${m.nom} : ${d1} cm au plus fin, ${ou}. Prendre un modèle démontable ou livré en kit${conseil}.`,
+          ids: porte ? [m.id, porte.id] : [m.id],
         })
     }
   }
@@ -646,6 +650,22 @@ function nomPorte(plan: Plan, o: Ouverture, p: Piece): string {
 
 /** Posés par le bailleur ou montés sur place : pas à faire passer par la porte. */
 const FIXES = new Set<string>(['douche', 'baignoire', 'wc', 'lavabo', 'plan_travail'])
+
+/**
+ * La largeur de passage notée en visite (« 0,78 m », « porte 83 cm, escalier
+ * 90 »), en cm : la plus étroite des valeurs, ou null si rien de lisible.
+ */
+export function largeurNotee(texte: string | null | undefined): number | null {
+  if (!texte) return null
+  const valeurs = [...texte.replace(/(\d+)\s*m\s*(\d{2})\b/gi, '$1.$2 m').matchAll(/(\d+(?:[.,]\d+)?)\s*(cm|m)?/gi)]
+    .map(([, n, unite]) => {
+      const v = Number(n.replace(',', '.'))
+      // « 0,80 » ou « 1 m » : des mètres ; « 80 » : des centimètres.
+      return unite?.toLowerCase() === 'm' || (!unite && v < 5) ? v * 100 : v
+    })
+    .filter((v) => v >= 40 && v <= 300)
+  return valeurs.length ? Math.round(Math.min(...valeurs)) : null
+}
 
 // --- Formes sur le plan ----------------------------------------------------------
 

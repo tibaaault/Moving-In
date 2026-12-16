@@ -24,6 +24,7 @@ import {
   etalonner,
   exemple,
   forme,
+  largeurNotee,
   liste,
   ligneOuverture,
   longueurMur,
@@ -156,7 +157,8 @@ function canon(v: unknown): string {
 const CHAMP_SAISIE = new Set(['INPUT', 'SELECT', 'TEXTAREA'])
 
 export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
-  const distant = ctx.donnees.annonces.find((a) => a.id === annonce.id)?.plan ?? annonce.plan ?? {}
+  const vivante = ctx.donnees.annonces.find((a) => a.id === annonce.id) ?? annonce
+  const distant = vivante.plan ?? {}
   const distantJson = canon(distant)
   const [plan, setPlan] = useState<Plan>(distant)
   // Versions précédentes, pour « Annuler » (seulement nos gestes, sur cet appareil).
@@ -246,7 +248,10 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const pieces = liste(plan.pieces)
   const meubles = liste(plan.meubles)
   const ouvertures = liste(plan.ouvertures)
-  const remarques = useMemo(() => verifier(plan), [plan])
+  // La largeur de la porte et de l'escalier notée en visite, si on l'a mesurée.
+  const notee = vivante.checklist?.m_acces
+  const acces = largeurNotee(typeof notee === 'string' ? notee : null)
+  const remarques = useMemo(() => verifier(plan, { acces }), [plan, acces])
   const lesMurs = useMemo(() => murs(plan), [plan])
   const fond = plan.fond
   const urlsFond = useUrls(fond ? [fond.photo] : [])

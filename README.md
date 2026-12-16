@@ -47,7 +47,8 @@ les données.
   d'une annonce se reprennent sur une autre pour voir s'ils y tiennent.
   L'application signale ce qui coince :
   passage de moins de 60 cm, porte qui heurte un meuble, fenêtre masquée,
-  lit accessible d'un seul côté. Le plan est partagé et modifiable à deux.
+  lit accessible d'un seul côté, meuble qui ne passera pas la porte d'entrée
+  ou l'escalier (d'après la largeur notée en visite). Le plan est partagé et modifiable à deux.
 - **Fenêtre d'emménagement** (janvier–février 2027 par défaut) : chaque
   annonce indique si elle se libère trop tôt (loyer payé pour rien), trop
   tard ou pile au bon moment.

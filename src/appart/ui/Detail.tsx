@@ -19,7 +19,7 @@ import {
 } from '../calcul'
 import { invitationVisite, lettre, messageAnnonceur, messageRelance } from '../conseils'
 import { majAnnonce, supprimerAnnonce } from '../db'
-import { liste, surface as surfacePlan, verifier } from '../plan'
+import { largeurNotee, liste, surface as surfacePlan, verifier } from '../plan'
 import { CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
 import type { Annonce, Statut } from '../types'
 import type { Ctx } from './contexte'
@@ -326,7 +326,9 @@ export function Detail({
                 <span className="text-muted">
                   {surfacePlan(a.plan!)} m² · {liste(a.plan?.meubles).length} meubles
                   {(() => {
-                    const n = verifier(a.plan!).filter((r) => !r.attente).length
+                    const notee = a.checklist?.m_acces
+                    const acces = largeurNotee(typeof notee === 'string' ? notee : null)
+                    const n = verifier(a.plan!, { acces }).filter((r) => !r.attente).length
                     return n ? ` · ${n} point${n > 1 ? 's' : ''} à vérifier` : ''
                   })()}
                 </span>

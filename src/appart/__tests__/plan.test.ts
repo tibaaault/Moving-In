@@ -14,6 +14,7 @@ import {
   emprises,
   exemple,
   forme,
+  largeurNotee,
   modeleDepuisNom,
   murs,
   nouveauMeuble,
@@ -131,6 +132,19 @@ describe('plan : vérifications', () => {
     expect(r[0].texte).toContain('83 cm')
     // Un canapé de série passe de biais.
     expect(verifier(exemple()).some((x) => x.texte.includes('porte d’entrée'))).toBe(false)
+  })
+
+  it('tient compte de l’escalier mesuré en visite', () => {
+    expect(largeurNotee('0,78 m')).toBe(78)
+    expect(largeurNotee('porte 83 cm, escalier 75')).toBe(75)
+    expect(largeurNotee('1m20')).toBe(120)
+    expect(largeurNotee('environ 90')).toBe(90)
+    expect(largeurNotee('large')).toBeNull()
+    const r = verifier(exemple(), { acces: 75 }).filter((x) => x.texte.includes('mesuré en visite'))
+    expect(r.map((x) => x.ids[0])).toContain('canape3-260-250')
+    expect(r[0].texte).toContain('laisse 75 cm')
+    // Plus large que la porte : c'est la porte qui compte.
+    expect(verifier(exemple(), { acces: 120 }).some((x) => x.texte.includes('mesuré'))).toBe(false)
   })
 
   it('suit le sens d’ouverture des portes et voit deux portes qui se cognent', () => {
