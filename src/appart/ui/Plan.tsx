@@ -8,6 +8,7 @@ import { Button, Card } from '../../ui/components'
 import { creerAchats, majAchat, majPlan, urlsPhotos } from '../db'
 import { dimensionsValides, texteDimensions } from '../meubler'
 import { ecrirePlanEssai, ID_ESSAI, lirePlanEssai, planEssaiNeuf } from '../essai'
+import { placerTous, trouverPlace } from '../placement'
 import {
   aimanterMeuble,
   aimanterPiece,
@@ -163,6 +164,18 @@ function canon(v: unknown): string {
 }
 
 const CHAMP_SAISIE = new Set(['INPUT', 'SELECT', 'TEXTAREA'])
+
+/** Où chercher une place aux objets de la liste « Meubler », selon la pièce notée. */
+const PIECES_ACHAT: Record<string, TypePiece[]> = {
+  Chambre: ['chambre'],
+  Salon: ['sejour'],
+  Cuisine: ['cuisine', 'sejour'],
+  'Salle de bain': ['sdb'],
+  Entrée: ['entree'],
+  Entretien: ['entree', 'cuisine', 'sdb'],
+  Bureau: ['autre', 'chambre', 'sejour'],
+  Balcon: ['balcon'],
+}
 
 /** `essai` : le T2 d'exemple gardé sur ce téléphone (voir essai.ts), rien n'est envoyé en base. */
 export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce: Annonce; essai?: boolean }) {
@@ -533,28 +546,51 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
   }
 
   // Objets de la liste « Meubler » qu'on sait dessiner et pas encore placés.
-  const PIECES_ACHAT: Record<string, TypePiece> = { Chambre: 'chambre', Salon: 'sejour', Cuisine: 'cuisine', 'Salle de bain': 'sdb', Entrée: 'entree' }
   // Ceux dont on a noté les dimensions se posent aussi, en bloc, même hors du catalogue.
   const aPlacer = ctx.donnees.achats.filter((a) => (modeleDepuisNom(a.nom) || dimensionsValides(a.dimensions)) && !meubles.some((m) => m.achat === a.id))
 
+  /** Chaque objet de la liste à sa place (contre un mur, hors des portes…) ; ce qui ne tient pas attend à côté du plan. */
   function placerListe() {
-    let n = 0
-    const modifs: Modif[] = []
-    for (const a of aPlacer) {
+    const nouveaux = aPlacer.map((a) => {
       const type = modeleDepuisNom(a.nom) ?? 'bloc'
-      const pc = pieces.find((q) => q.type === PIECES_ACHAT[a.piece ?? '']) ?? (a.piece === 'Cuisine' ? pieces.find((q) => q.type === 'sejour') : undefined) ?? pieces[0]
-      const x = pc ? pc.x + pc.l / 2 + ((n % 3) - 1) * 25 : 100 + n * 30
-      const y = pc ? pc.y + pc.p / 2 + Math.floor(n / 3) * 25 : 100
       const d = dimensionsValides(a.dimensions)
-      const m = {
-        ...nouveauMeuble(type, arrondi(x), arrondi(y), a.id),
+      const meuble: Meuble = {
+        ...nouveauMeuble(type, 0, 0, a.id),
         nom: a.nom.length <= 26 ? a.nom : modele(type).nom,
         ...(d ? { l: d.l, p: d.p, ...(d.h ? { h: d.h } : {}) } : {}),
       }
-      modifs.push(poser('meubles', m))
-      n++
-    }
-    if (modifs.length) appliquer((p) => modifs.reduce((acc, f) => f(acc), p))
+      return { meuble, pieces: PIECES_ACHAT[a.piece ?? ''] ?? [] }
+    })
+    // Positions choisies ici, une fois : la modification rejouée en base donne le même plan.
+    const poses = placerTous(plan, nouveaux)
+    if (poses.length) appliquer((p) => poses.reduce((acc, m) => poser('meubles', m)(acc), p))
+  }
+
+  /** Une place libre pour ce meuble, d'abord dans sa pièce (ou celle de la liste). */
+  function placerMeuble(m: Meuble): boolean {
+    const achat = m.achat ? ctx.donnees.achats.find((a) => a.id === m.achat) : undefined
+    const ici = pieceEn(plan, m.x, m.y)
+    const voulues = [...(ici ? [ici.type] : []), ...(PIECES_ACHAT[achat?.piece ?? ''] ?? [])]
+    const p = trouverPlace(plan, m, voulues, ici?.id)
+    if (!p) return false
+    appliquer(changer('meubles', m.id, p))
+    return true
+  }
+
+  /** Les meubles posés à côté du plan, chacun à sa place. */
+  function placerEnAttente(ids: string[]) {
+    const enAttente = ids.map((id) => plan.meubles?.[id]).filter((m): m is Meuble => !!m)
+    const sans = { ...plan, meubles: Object.fromEntries(meubles.filter((m) => !ids.includes(m.id)).map((m) => [m.id, m])) }
+    const poses = placerTous(
+      sans,
+      enAttente.map((meuble) => {
+        const achat = meuble.achat ? ctx.donnees.achats.find((a) => a.id === meuble.achat) : undefined
+        return { meuble, pieces: PIECES_ACHAT[achat?.piece ?? ''] ?? [] }
+      }),
+    )
+    const places = poses.filter((m) => pieceEn(sans, m.x, m.y))
+    if (places.length) appliquer((p) => places.reduce((acc, m) => changer('meubles', m.id, { x: m.x, y: m.y, rot: m.rot })(acc), p))
+    if (places.length < enAttente.length) setErreur(`${enAttente.length - places.length} sans place libre : faites de la place, ou posez-les à la main.`)
   }
 
   // --- Rendu ----------------------------------------------------------------
@@ -1246,6 +1282,15 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
               variant="ghost"
               className="flex-1 !min-h-11"
               onClick={() => {
+                if (!placerMeuble(meuble)) setErreur(`Pas de place libre pour ${meuble.nom.toLowerCase()} : faites de la place, ou posez-le à la main.`)
+              }}
+            >
+              🪄 Lui trouver une place
+            </Button>
+            <Button
+              variant="ghost"
+              className="flex-1 !min-h-11"
+              onClick={() => {
                 const copie: Meuble = { ...meuble, id: nouvelId(), x: meuble.x + 20, y: meuble.y + 20, achat: undefined }
                 delete copie.achat
                 appliquer(poser('meubles', copie))
@@ -1273,9 +1318,9 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
           <Card className="!p-2">
             <ul>
               {remarques.map((r) => (
-                <li key={r.texte}>
+                <li key={r.texte} className="flex items-center gap-1">
                   <button
-                    className="w-full rounded-lg px-2 py-2 text-left text-sm active:bg-line/50"
+                    className="min-w-0 flex-1 rounded-lg px-2 py-2 text-left text-sm active:bg-line/50"
                     onClick={() => {
                       const id = r.ids.find((x) => plan.meubles?.[x]) ?? r.ids[0]
                       setSel({ coll: plan.meubles?.[id] ? 'meubles' : 'ouvertures', id })
@@ -1284,6 +1329,11 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
                   >
                     {r.attente ? '📦' : '⚠️'} {r.texte}
                   </button>
+                  {r.attente && (
+                    <button className="shrink-0 rounded-lg border border-accent px-3 py-1.5 text-sm text-accent" onClick={() => placerEnAttente(r.ids)}>
+                      🪄 Placer
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
