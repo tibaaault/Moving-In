@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { placerTous, trouverPlace } from '../placement'
-import { boite, boitePiece, estFixe, exemple, liste, nouveauMeuble, pieceEn, verifier, type Meuble, type Plan, type TypeMeuble } from '../plan'
+import { boite, boitePiece, estFixe, exemple, liste, meublesDepuisNom, nouveauMeuble, pieceEn, verifier, type Meuble, type Plan, type TypeMeuble, type TypePiece } from '../plan'
+import { LISTE_DE_BASE } from '../meubler'
 
 /** Le T2 d'exemple sans nos meubles. */
 function vide(): Plan {
@@ -40,6 +41,27 @@ describe('placement automatique', () => {
       const b = boite(c)
       return Math.min(b.x2, table.x2) - Math.max(b.x1, table.x1) >= 0 && Math.min(b.y2, table.y2) - Math.max(b.y1, table.y1) >= 0
     })).toBe(true)
+  })
+
+  it('pose toute la liste de base, chaises avec leur table et leur bureau', () => {
+    const PIECES: Record<string, TypePiece[]> = { Chambre: ['chambre'], Salon: ['sejour'], Cuisine: ['cuisine', 'sejour'], 'Salle de bain': ['sdb'], Entrée: ['entree'], Bureau: ['autre', 'chambre', 'sejour'] }
+    const items = LISTE_DE_BASE.flatMap((a, i) => {
+      const types = meublesDepuisNom(a.nom)
+      return types.map((t, j) => ({ meuble: { ...nouveauMeuble(t, 0, 0), id: `${i}-${j}` }, pieces: PIECES[a.piece] ?? [], pres: j ? `${i}-0` : undefined }))
+    })
+    // Un seul lit (matelas et sommier sont le même meuble), deux chevets, la table et ses deux chaises, le bureau et la sienne.
+    expect(items.filter((x) => x.meuble.type === 'lit160')).toHaveLength(1)
+    expect(items.filter((x) => x.meuble.type === 'chevet')).toHaveLength(2)
+    expect(items.filter((x) => x.meuble.type === 'chaise')).toHaveLength(3)
+    expect(items.some((x) => x.meuble.type === 'tapis' && x.pieces.includes('sdb'))).toBe(false)
+    const poses = placerTous(vide(), items)
+    const p = avec(vide(), poses)
+    expect(graves(p).map((r) => r.texte)).toEqual([])
+    expect(verifier(p).map((r) => r.texte)).toEqual([])
+    const bureau = boite(poses.find((m) => m.type === 'bureau')!)
+    const saChaise = poses.find((m) => m.type === 'chaise' && m.id.endsWith('-1') && items.find((x) => x.meuble.id === m.id)?.pres === `${poses.find((q) => q.type === 'bureau')!.id}`)!
+    const c = boite(saChaise)
+    expect(Math.min(c.x2, bureau.x2) - Math.max(c.x1, bureau.x1) >= 0 && Math.min(c.y2, bureau.y2) - Math.max(c.y1, bureau.y1) >= 0).toBe(true)
   })
 
   it('met à côté du plan ce qui ne tient nulle part', () => {

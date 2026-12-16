@@ -22,6 +22,7 @@ import {
   largeurNotee,
   passageEntree,
   passeLaPorte,
+  meublesDepuisNom,
   modeleDepuisNom,
   murs,
   nouveauMeuble,
@@ -317,6 +318,23 @@ describe('plan : modifications et aimantation', () => {
     expect(modeleDepuisNom('Matelas 160×200')).toBe('lit160')
     expect(modeleDepuisNom('Armoire ou penderie')).toBe('armoire')
     expect(modeleDepuisNom('Couette, oreillers')).toBeNull()
+    // Une seule fois le lit, même avec le sommier à part ; le tapis de bain n'est pas un tapis de salon.
+    expect(modeleDepuisNom('Sommier + cadre de lit')).toBeNull()
+    expect(modeleDepuisNom('Serviettes et tapis de bain')).toBeNull()
+    expect(modeleDepuisNom('Meuble ou étagère de salle de bain')).toBeNull()
+    expect(modeleDepuisNom('Lave-linge')).toBe('lave_linge')
+    // Le premier objet nommé l'emporte.
+    expect(modeleDepuisNom('Bureau + chaise')).toBe('bureau')
+    expect(modeleDepuisNom('Tables de chevet + lampes')).toBe('chevet')
+    expect(modeleDepuisNom('Canapé d\'angle')).toBe('canape_angle')
+    expect(meublesDepuisNom('Table + 2 chaises')).toEqual(['table4', 'chaise', 'chaise'])
+    expect(meublesDepuisNom('Table à manger + 4 chaises')).toEqual(['table4', 'chaise', 'chaise', 'chaise', 'chaise'])
+    expect(meublesDepuisNom('Bureau + chaise')).toEqual(['bureau', 'chaise'])
+    expect(meublesDepuisNom('Tables de chevet + lampes')).toEqual(['chevet', 'chevet'])
+    expect(meublesDepuisNom('Chaises x4')).toEqual(['chaise', 'chaise', 'chaise', 'chaise'])
+    expect(meublesDepuisNom('2 chaises de bureau')).toEqual(['chaise', 'chaise'])
+    expect(meublesDepuisNom('Chaise')).toEqual(['chaise'])
+    expect(meublesDepuisNom('Rideaux')).toEqual([])
   })
 })
 

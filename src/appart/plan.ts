@@ -241,7 +241,7 @@ export const CATALOGUE = {
   chaise: { nom: 'Chaise', categorie: 'Salon', l: 45, p: 50, h: 90, mots: ['chaise'] },
   bureau: { nom: 'Bureau', categorie: 'Salon', l: 120, p: 60, h: 75, mots: ['bureau'] },
   tapis: { nom: 'Tapis', categorie: 'Salon', l: 160, p: 230, h: 1, mots: ['tapis'], plat: true },
-  lit160: { nom: 'Lit 160×200', categorie: 'Chambre', l: 165, p: 210, h: 55, mots: ['160', 'matelas', 'sommier'] },
+  lit160: { nom: 'Lit 160×200', categorie: 'Chambre', l: 165, p: 210, h: 55, mots: ['160', 'matelas', 'lit double'] },
   lit140: { nom: 'Lit 140×190', categorie: 'Chambre', l: 145, p: 200, h: 55 },
   chevet: { nom: 'Table de chevet', categorie: 'Chambre', l: 45, p: 35, h: 50, mots: ['chevet'] },
   armoire: { nom: 'Armoire', categorie: 'Chambre', l: 100, p: 60, h: 200, mots: ['armoire', 'penderie'] },
@@ -880,14 +880,38 @@ export function nouveauMeuble(type: TypeMeuble, x: number, y: number, achat?: st
   return { id: nouvelId(), type, nom: m.nom, x, y, l: m.l, p: m.p, h: m.h, rot: 0, ...(achat ? { achat } : {}) }
 }
 
+/** Ce qui n'est pas un meuble à poser, même si un mot y ressemble (« tapis de bain », « housse de canapé »). */
+const PAS_UN_MEUBLE = ['tapis de bain', 'salle de bain', 'housse', 'coussin', 'plaid', 'linge de lit', 'couette', 'rideau', 'luminaire', 'ampoule', 'lampe de chevet']
+
 /** Le modèle du catalogue qui correspond à un objet de la liste « Meubler ». */
 export function modeleDepuisNom(nom: string): TypeMeuble | null {
+  const n = nom.toLowerCase().replace(/[’']/g, '’')
+  if (PAS_UN_MEUBLE.some((x) => n.includes(x)) && !/table de chevet|tables de chevet/.test(n)) return null
+  // Le premier objet nommé (« Bureau + chaise » est un bureau) ; à égalité, le plus précis (« table basse » avant « table »).
+  let choix: { t: TypeMeuble; ou: number; long: number } | null = null
+  for (const [t, m] of Object.entries(CATALOGUE) as [TypeMeuble, ModeleMeuble][])
+    for (const mot of m.mots ?? []) {
+      const ou = n.indexOf(mot.replace(/'/g, '’'))
+      if (ou >= 0 && (!choix || ou < choix.ou || (ou === choix.ou && mot.length > choix.long))) choix = { t, ou, long: mot.length }
+    }
+  return choix?.t ?? null
+}
+
+/**
+ * Les meubles à poser pour un objet de la liste : le principal, et ceux qui
+ * l'accompagnent (« Table + 4 chaises », « Tables de chevet » : deux chevets).
+ */
+export function meublesDepuisNom(nom: string): TypeMeuble[] {
+  const t = modeleDepuisNom(nom)
+  if (!t) return []
   const n = nom.toLowerCase()
-  // Les plus précis d'abord : « table basse » avant « table ».
-  const ordre = (Object.entries(CATALOGUE) as [TypeMeuble, ModeleMeuble][])
-    .flatMap(([t, m]) => (m.mots ?? []).map((mot) => [t, mot] as const))
-    .sort((a, b) => b[1].length - a[1].length)
-  return ordre.find(([, mot]) => n.includes(mot))?.[0] ?? null
+  const r: TypeMeuble[] = [t]
+  if (t === 'chevet' && /chevets|tables de chevet/.test(n)) r.push('chevet')
+  const chiffres = /(\d+)\s*chaises?|chaises?\s*[x×]\s*(\d+)/.exec(n)
+  const combien = chiffres ? Math.min(8, Number(chiffres[1] ?? chiffres[2])) : /\bchaises?\b/.test(n) ? 1 : 0
+  // « 4 chaises » : quatre ; « Table + 2 chaises » : la table et deux chaises.
+  for (let i = t === 'chaise' ? 1 : 0; i < combien; i++) r.push('chaise')
+  return r
 }
 
 // --- Aimantation ----------------------------------------------------------------

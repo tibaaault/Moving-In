@@ -7,6 +7,7 @@ import {
   boite,
   boitePiece,
   bornes,
+  pieceEn,
   emprises,
   liste,
   ligneOuverture,
@@ -94,6 +95,7 @@ interface Contexte {
   portes: Boite[]
   /** Bande devant les fenêtres, à laisser aux meubles bas. */
   fenetres: Boite[]
+  lits: Boite[]
 }
 
 function contexte(plan: Plan, sauf?: string): Contexte {
@@ -116,6 +118,8 @@ function contexte(plan: Plan, sauf?: string): Contexte {
     meubles,
     obstacles: pleins.flatMap((m) => emprises(m).map((b) => ({ m, b }))),
     devants: pleins.filter((m) => !LEGERS.has(m.type)).map((m) => devant(boite(m), m.rot, reserve(m.type))),
+    // De chaque côté d'un lit pour deux, de quoi se lever (seuls les chevets y ont leur place).
+    lits: pleins.filter((m) => m.type === 'lit160' || m.type === 'lit140').flatMap((m) => cotesDuLit(m)),
     portes,
     fenetres,
   }
@@ -131,6 +135,7 @@ function convient(ctx: Contexte, m: Meuble, pb: Boite, permis: (autre: Meuble) =
     if (ctx.portes.some((z) => recouvre(e, z))) return false
     if (m.h > OUVERTURES.fenetre.bas + 10 && ctx.fenetres.some((z) => recouvre(e, z))) return false
     if (!LEGERS.has(m.type) && ctx.devants.some((z) => recouvre(e, z))) return false
+    if (m.type !== 'chevet' && ctx.lits.some((z) => recouvre(e, z))) return false
   }
   const prof = degagement(m.type)
   if (prof > 0) {
@@ -204,14 +209,17 @@ function cotesLibres(ctx: Contexte, b: Boite, pb: Boite, sauf: Set<string>): num
     .length
 }
 
-/** Les côtés longs d'un lit où l'on passe (50 cm). */
-function bordsDeLit(ctx: Contexte, m: Meuble, pb: Boite): number {
+/** Les bandes de 50 cm le long des côtés longs d'un lit. */
+function cotesDuLit(m: Meuble): Boite[] {
   const b = boite(m)
-  const tourne = m.rot === 90 || m.rot === 270
-  const cotes: Boite[] = tourne
+  return m.rot === 90 || m.rot === 270
     ? [{ ...b, y2: b.y1, y1: b.y1 - 50 }, { ...b, y1: b.y2, y2: b.y2 + 50 }]
     : [{ ...b, x2: b.x1, x1: b.x1 - 50 }, { ...b, x1: b.x2, x2: b.x2 + 50 }]
-  return cotes.filter((c) => dedans(c, pb) && !ctx.obstacles.some((o) => o.m.type !== 'chevet' && recouvre(c, o.b))).length
+}
+
+/** Les côtés longs d'un lit où l'on passe (50 cm). */
+function bordsDeLit(ctx: Contexte, m: Meuble, pb: Boite): number {
+  return cotesDuLit(m).filter((c) => dedans(c, pb) && !ctx.obstacles.some((o) => o.m.type !== 'chevet' && recouvre(c, o.b))).length
 }
 
 /** Combien de passages trop étroits (entre 2 et 60 cm) ce meuble créerait avec ses voisins de pièce. */
@@ -263,6 +271,39 @@ function meilleur<T extends Pose>(ctx: Contexte, m: Meuble, pb: Boite, poses: T[
   return choix
 }
 
+/** Une place de chaise autour d'une table (ou d'un bureau) : façade vers la table, à moitié glissée dessous. */
+function autourDeLaTable(ctx: Contexte, m: Meuble, table: Meuble): Pose | null {
+  const pc = pieceEn(ctx.plan, table.x, table.y)
+  if (!pc) return null
+  const pb = boitePiece(pc)
+  const bt = boite(table)
+  const w = bt.x2 - bt.x1
+  const h = bt.y2 - bt.y1
+  const poses: Pose[] = []
+  // Façade de la chaise vers la table ; à moitié glissée dessous.
+  const long = (cote: 'h' | 'v', n: number) => {
+    const lg = cote === 'h' ? w : h
+    return Array.from({ length: n }, (_, i) => (cote === 'h' ? bt.x1 : bt.y1) + (lg * (i + 0.5)) / n)
+  }
+  const nx = Math.max(1, Math.floor(w / 55))
+  const ny = Math.max(1, Math.floor(h / 55))
+  const [grand, petit] = w >= h ? (['h', 'v'] as const) : (['v', 'h'] as const)
+  for (const cote of [grand, petit]) {
+    const n = cote === 'h' ? nx : ny
+    for (const t of long(cote, cote === grand ? n : 1)) {
+      if (cote === 'h') {
+        poses.push({ x: demi(t), y: demi(bt.y1 - m.p / 2 + 20), rot: 0 })
+        poses.push({ x: demi(t), y: demi(bt.y2 + m.p / 2 - 20), rot: 180 })
+      } else {
+        poses.push({ x: demi(bt.x1 - m.p / 2 + 20), y: demi(t), rot: 270 })
+        poses.push({ x: demi(bt.x2 + m.p / 2 - 20), y: demi(t), rot: 90 })
+      }
+    }
+  }
+  const p = poses.find((q) => convient(ctx, { ...m, ...q }, pb, (a) => a.id === table.id))
+  return p ?? null
+}
+
 /** Une place pour ce meuble dans cette pièce, ou null. */
 function dansLaPiece(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
   const pb = boitePiece(pc)
@@ -273,7 +314,6 @@ function dansLaPiece(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
   const de = (types: Set<string>) => ici.filter((x) => types.has(x.type))
   const canape = de(CANAPES)[0]
   const lit = de(LITS)[0]
-  const table = ici.find((x) => TABLES.has(x.type) || x.type === 'bureau')
   const cuisine = de(CUISINE).map(boite)
   const milieuMur = (p: { cote: Cote; t: number }) => Math.abs(p.t - longueurMur(pc, p.cote) / 2) - 0.3 * longueurMur(pc, p.cote)
   const murs = contreLesMurs(pc, m)
@@ -325,34 +365,6 @@ function dansLaPiece(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
     if (p) return p
   }
 
-  if (type === 'chaise' && table) {
-    const bt = boite(table)
-    const w = bt.x2 - bt.x1
-    const h = bt.y2 - bt.y1
-    const poses: Pose[] = []
-    // Façade de la chaise vers la table ; à moitié glissée dessous.
-    const long = (cote: 'h' | 'v', n: number) => {
-      const lg = cote === 'h' ? w : h
-      return Array.from({ length: n }, (_, i) => (cote === 'h' ? bt.x1 : bt.y1) + (lg * (i + 0.5)) / n)
-    }
-    const nx = Math.max(1, Math.floor(w / 55))
-    const ny = Math.max(1, Math.floor(h / 55))
-    const [grand, petit] = w >= h ? (['h', 'v'] as const) : (['v', 'h'] as const)
-    for (const cote of [grand, petit]) {
-      const n = cote === 'h' ? nx : ny
-      for (const t of long(cote, cote === grand ? n : 1)) {
-        if (cote === 'h') {
-          poses.push({ x: demi(t), y: demi(bt.y1 - m.p / 2 + 20), rot: 0 })
-          poses.push({ x: demi(t), y: demi(bt.y2 + m.p / 2 - 20), rot: 180 })
-        } else {
-          poses.push({ x: demi(bt.x1 - m.p / 2 + 20), y: demi(t), rot: 270 })
-          poses.push({ x: demi(bt.x2 + m.p / 2 - 20), y: demi(t), rot: 90 })
-        }
-      }
-    }
-    const p = poses.find((q) => convient(ctx, { ...m, ...q }, pb, (a) => a.id === table.id))
-    if (p) return p
-  }
 
   if (TABLES.has(type)) {
     const ref = cuisine.length ? cuisine : null
@@ -431,11 +443,23 @@ function piecesPour(plan: Plan, m: Meuble, voulues: TypePiece[]): Piece[] {
 }
 
 /** Une place pour ce meuble (déjà dans le plan ou non), ou null si aucune pièce ne convient. */
-export function trouverPlace(plan: Plan, m: Meuble, voulues: TypePiece[] = [], dAbord?: string): Pose | null {
+export function trouverPlace(plan: Plan, m: Meuble, voulues: TypePiece[] = [], dAbord?: string, pres?: string): Pose | null {
   const ctx = contexte(plan, m.id)
   const pieces = piecesPour(plan, m, voulues)
   const premiere = pieces.find((p) => p.id === dAbord)
-  for (const pc of premiere ? [premiere, ...pieces.filter((p) => p !== premiere)] : pieces) {
+  const ordre = premiere ? [premiere, ...pieces.filter((p) => p !== premiere)] : pieces
+  // Une chaise va d'abord autour de sa table (« Bureau + chaise »), sinon de n'importe quelle table.
+  if (m.type === 'chaise') {
+    const sienne = pres ? ctx.meubles.find((x) => x.id === pres) : undefined
+    const tables = ctx.meubles
+      .filter((x) => TABLES.has(x.type) || x.type === 'bureau')
+      .sort((a, b) => Number(b === sienne) - Number(a === sienne) || Number(TABLES.has(b.type)) - Number(TABLES.has(a.type)))
+    for (const t of tables) {
+      const p = autourDeLaTable(ctx, m, t)
+      if (p) return p
+    }
+  }
+  for (const pc of ordre) {
     const p = dansLaPiece(ctx, m, pc)
     if (p) return p
   }
@@ -455,13 +479,13 @@ const rang = (t: string) => (ORDRE.includes(t) ? ORDRE.indexOf(t) : ORDRE.indexO
  * Pose des meubles l'un après l'autre, chacun à sa place. Ceux qui ne
  * trouvent pas de place attendent à droite du plan, à placer à la main.
  */
-export function placerTous(plan: Plan, nouveaux: { meuble: Meuble; pieces?: TypePiece[] }[]): Meuble[] {
+export function placerTous(plan: Plan, nouveaux: { meuble: Meuble; pieces?: TypePiece[]; pres?: string }[]): Meuble[] {
   const tries = nouveaux.map((n, i) => ({ ...n, i })).sort((a, b) => rang(a.meuble.type) - rang(b.meuble.type) || a.i - b.i)
   let courant = plan
   const poses: { m: Meuble; i: number }[] = []
   const sansPlace: { m: Meuble; i: number }[] = []
-  for (const { meuble, pieces, i } of tries) {
-    const p = trouverPlace(courant, meuble, pieces)
+  for (const { meuble, pieces, pres, i } of tries) {
+    const p = trouverPlace(courant, meuble, pieces, undefined, pres)
     if (!p) {
       sansPlace.push({ m: meuble, i })
       continue

@@ -35,6 +35,7 @@ import {
   ligneOuverture,
   longueurMur,
   modele,
+  meublesDepuisNom,
   modeleDepuisNom,
   murs,
   nouveauMeuble,
@@ -532,7 +533,11 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
 
   function ajouterMeuble(type: TypeMeuble) {
     const c = centre()
-    const m = nouveauMeuble(type, arrondi(c.x), arrondi(c.y))
+    const neuf = nouveauMeuble(type, arrondi(c.x), arrondi(c.y))
+    // Une place libre, d'abord dans la pièce choisie (ou celle du meuble choisi), sinon là où il va d'habitude.
+    const ici = piece ?? (meuble ? pieceEn(plan, meuble.x, meuble.y) : undefined)
+    const place = pieces.length ? trouverPlace(plan, neuf, ici ? [ici.type] : [], ici?.id) : null
+    const m = place ? { ...neuf, ...place } : neuf
     appliquer(poser('meubles', m))
     setSel({ coll: 'meubles', id: m.id })
     setCatalogue(false)
@@ -551,15 +556,17 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
 
   /** Chaque objet de la liste à sa place (contre un mur, hors des portes…) ; ce qui ne tient pas attend à côté du plan. */
   function placerListe() {
-    const nouveaux = aPlacer.map((a) => {
-      const type = modeleDepuisNom(a.nom) ?? 'bloc'
+    const nouveaux = aPlacer.flatMap((a) => {
+      // « Table + 2 chaises » : la table (reliée à la liste) et ses deux chaises.
+      const [type, ...avec] = meublesDepuisNom(a.nom).length ? meublesDepuisNom(a.nom) : (['bloc'] as TypeMeuble[])
       const d = dimensionsValides(a.dimensions)
+      const pieces = PIECES_ACHAT[a.piece ?? ''] ?? []
       const meuble: Meuble = {
         ...nouveauMeuble(type, 0, 0, a.id),
-        nom: a.nom.length <= 26 ? a.nom : modele(type).nom,
+        nom: !avec.length && a.nom.length <= 26 ? a.nom : modele(type).nom,
         ...(d ? { l: d.l, p: d.p, ...(d.h ? { h: d.h } : {}) } : {}),
       }
-      return { meuble, pieces: PIECES_ACHAT[a.piece ?? ''] ?? [] }
+      return [{ meuble, pieces }, ...avec.map((t) => ({ meuble: nouveauMeuble(t, 0, 0), pieces, pres: meuble.id }))]
     })
     // Positions choisies ici, une fois : la modification rejouée en base donne le même plan.
     const poses = placerTous(plan, nouveaux)
@@ -704,6 +711,28 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
     </Card>
   )
 
+  const catalogueCarte = (
+    <Card className="!p-3">
+      {(['Salon', 'Chambre', 'Cuisine', 'Salle de bain', 'Divers'] as Categorie[]).map((cat) => (
+        <div key={cat} className="mb-2 last:mb-0">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{cat}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.entries(CATALOGUE) as [TypeMeuble, (typeof CATALOGUE)[TypeMeuble]][])
+              .filter(([, m]) => m.categorie === cat)
+              .map(([t, m]) => (
+                <button key={t} className="rounded-lg border border-line px-2 py-1 text-left text-sm active:opacity-70" onClick={() => ajouterMeuble(t)}>
+                  {m.nom}
+                  <span className="ml-1 text-xs text-muted">
+                    {m.l}×{m.p}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </div>
+      ))}
+    </Card>
+  )
+
   if (vide)
     return (
       <div className="space-y-4">
@@ -758,7 +787,7 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
           </button>
         </Card>
       )}
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
         <div className="flex overflow-hidden rounded-lg border border-line">
           {(['plan', '3d'] as const).map((v) => (
             <button
@@ -771,6 +800,16 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
             </button>
           ))}
         </div>
+        {vue === '3d' && (
+          <button className="rounded-lg border border-line px-3 py-1.5" onClick={() => setCatalogue(!catalogue)} aria-expanded={catalogue}>
+            + Meuble
+          </button>
+        )}
+        {vue === '3d' && aPlacer.length > 0 && (
+          <button className="rounded-lg border border-accent px-3 py-1.5 text-accent" onClick={placerListe}>
+            + Notre liste ({aPlacer.length})
+          </button>
+        )}
         {vue === '3d' && nbAnnuler > 0 && (
           <button className="rounded-lg border border-line px-3 py-1.5" onClick={annuler} aria-label="Annuler le dernier changement">
             ↶
@@ -781,6 +820,7 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
         </span>
       </div>
 
+      {vue === '3d' && catalogue && catalogueCarte}
       {vue === '3d' ? (
         <Suspense fallback={<div className="h-[62dvh] rounded-2xl border border-line" />}>
           <Plan3D
@@ -862,27 +902,7 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
             </Card>
           )}
 
-          {catalogue && (
-            <Card className="!p-3">
-              {(['Salon', 'Chambre', 'Cuisine', 'Salle de bain', 'Divers'] as Categorie[]).map((cat) => (
-                <div key={cat} className="mb-2 last:mb-0">
-                  <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{cat}</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(Object.entries(CATALOGUE) as [TypeMeuble, (typeof CATALOGUE)[TypeMeuble]][])
-                      .filter(([, m]) => m.categorie === cat)
-                      .map(([t, m]) => (
-                        <button key={t} className="rounded-lg border border-line px-2 py-1 text-left text-sm active:opacity-70" onClick={() => ajouterMeuble(t)}>
-                          {m.nom}
-                          <span className="ml-1 text-xs text-muted">
-                            {m.l}×{m.p}
-                          </span>
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              ))}
-            </Card>
-          )}
+          {catalogue && catalogueCarte}
 
           <svg
             ref={svg}
