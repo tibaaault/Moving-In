@@ -179,7 +179,7 @@ export function Annonces({
             <li key={a.id}>
               <button
                 onClick={() => onOuvrir(a)}
-                className={`w-full rounded-2xl border border-line bg-surface p-4 text-left active:opacity-70 ${elimine ? 'opacity-60' : ''}`}
+                className={`w-full rounded-2xl border border-line p-4 text-left active:opacity-70 ${elimine ? 'border-dashed bg-paper' : 'bg-surface'}`}
               >
                 <div className="flex items-start gap-3">
                   <Vignette chemin={a.photos?.[0]} />

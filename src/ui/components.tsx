@@ -76,7 +76,7 @@ export function Screen({
         <h1 className="flex-1 text-lg font-semibold">{title}</h1>
         {right}
       </header>
-      {children}
+      <main className="flex flex-1 flex-col">{children}</main>
     </div>
   )
 }

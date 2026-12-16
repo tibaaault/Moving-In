@@ -94,7 +94,9 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
         <table className="border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
-              <th className="sticky left-0 z-[1] bg-paper" />
+              <th className="sticky left-0 z-[1] bg-paper">
+                <span className="sr-only">Critère</span>
+              </th>
               {candidates.map(({ a, s }) => (
                 <th key={a.id} className="min-w-32 border-b border-line px-2 pb-2 text-left align-bottom font-normal">
                   <button onClick={() => onOuvrir(a)} className="text-left">
