@@ -5,7 +5,7 @@
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card } from '../../ui/components'
-import { majPlan } from '../db'
+import { majPlan, urlsPhotos } from '../db'
 import {
   aimanterMeuble,
   aimanterPiece,
@@ -17,6 +17,7 @@ import {
   COTES,
   deplacerPiece,
   effacerMeubles,
+  etalonner,
   exemple,
   liste,
   ligneOuverture,
@@ -37,6 +38,7 @@ import {
   zonePorte,
   type Categorie,
   type Collection,
+  type Fond,
   type Cote,
   type Meuble,
   type Modif,
@@ -51,6 +53,7 @@ import {
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 import { Titre } from './kit'
+import { useUrls } from './Photos'
 
 const Plan3D = lazy(() => import('./Plan3D'))
 
@@ -137,6 +140,7 @@ type Geste =
   | { type: 'ouverture'; id: string; depart: DOMPoint; pos: number; bouge: boolean }
   | { type: 'vue'; depart: DOMPoint; cadre: Cadre; inverse: DOMMatrix }
   | { type: 'pince'; d0: number; milieu: DOMPoint; cadre: Cadre }
+  | { type: 'calque'; depart: DOMPoint; x: number; y: number; bouge: boolean }
 
 /** JSON aux clés triées : la base renvoie le plan avec ses clés dans un autre ordre. */
 function canon(v: unknown): string {
@@ -167,6 +171,12 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const [catalogue, setCatalogue] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
   const [cadre, setCadre] = useState<Cadre | null>(null)
+  // Calque : réglages ouverts, mode de toucher, points d'étalonnage, transparence.
+  const [calque, setCalque] = useState(false)
+  const [mode, setMode] = useState<'etalon' | 'deplacer' | null>(null)
+  const [points, setPoints] = useState<{ x: number; y: number }[]>([])
+  const [longueur, setLongueur] = useState('')
+  const [opacite, setOpacite] = useState(0.6)
   const envois = useRef(0)
   const file = useRef<Promise<void>>(Promise.resolve())
   const geste = useRef<Geste | null>(null)
@@ -217,7 +227,14 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   const ouvertures = liste(plan.ouvertures)
   const remarques = useMemo(() => verifier(plan), [plan])
   const lesMurs = useMemo(() => murs(plan), [plan])
-  const b = bornes(plan) ?? { x1: 0, y1: 0, x2: 600, y2: 450 }
+  const fond = plan.fond
+  const urlsFond = useUrls(fond ? [fond.photo] : [])
+  const bp = bornes(plan)
+  const bf = fond && { x1: fond.x, y1: fond.y, x2: fond.x + fond.l, y2: fond.y + fond.l * fond.ratio }
+  const b =
+    bp && bf
+      ? { x1: Math.min(bp.x1, bf.x1), y1: Math.min(bp.y1, bf.y1), x2: Math.max(bp.x2, bf.x2), y2: Math.max(bp.y2, bf.y2) }
+      : (bp ?? bf ?? { x1: 0, y1: 0, x2: 600, y2: 450 })
   const auto: Cadre = { x: b.x1 - 50, y: b.y1 - 50, w: b.x2 - b.x1 + 100, h: b.y2 - b.y1 + 100 }
   const vb = cadre ?? auto
   const fs = Math.max(vb.w, vb.h * 0.8) / 30
@@ -296,6 +313,8 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
       const droite = colle(pc.x + g.l + dx, autres.flatMap((q) => [q.x, q.x + q.l]))
       const bas = colle(pc.y + g.p + dy, autres.flatMap((q) => [q.y, q.y + q.p]))
       setPlan(changer('pieces', g.id, { l: Math.max(60, droite - pc.x), p: Math.max(60, bas - pc.y) }))
+    } else if (g.type === 'calque') {
+      setPlan((q) => (q.fond ? { ...q, fond: { ...q.fond, x: arrondi(g.x + dx, 1), y: arrondi(g.y + dy, 1) } } : q))
     } else if (g.type === 'ouverture') {
       const o = plan.ouvertures?.[g.id]
       const pc = o && plan.pieces?.[o.piece]
@@ -335,6 +354,9 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
     } else if (g.type === 'ouverture') {
       const o = plan.ouvertures?.[g.id]
       if (o) envoyer(changer('ouvertures', g.id, { pos: o.pos }))
+    } else if (g.type === 'calque' && plan.fond) {
+      const { x, y } = plan.fond
+      envoyer((q) => (q.fond ? { ...q, fond: { ...q.fond, x, y } } : q))
     }
   }
 
@@ -343,7 +365,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   }
 
   // Molette (ordinateur) : zoom autour du pointeur, sans faire défiler la page.
-  const svgVisible = vue === 'plan' && pieces.length > 0
+  const svgVisible = vue === 'plan' && (pieces.length > 0 || !!plan.fond)
   useEffect(() => {
     const el = svg.current
     if (!el) return
@@ -397,11 +419,42 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   }
 
   function ajouterPiece() {
-    const droite = pieces.length ? Math.max(...pieces.map((q) => q.x + q.l)) : 0
-    const haut = pieces.length ? Math.min(...pieces.map((q) => q.y)) : 0
+    // Sur un calque, la pièce arrive au milieu de ce qu'on regarde, pour l'étirer sur ses murs.
+    const droite = fond ? arrondi(vb.x + vb.w / 2 - 150) : pieces.length ? Math.max(...pieces.map((q) => q.x + q.l)) : 0
+    const haut = fond ? arrondi(vb.y + vb.h / 2 - 150) : pieces.length ? Math.min(...pieces.map((q) => q.y)) : 0
     const p: Piece = { id: nouvelId(), nom: pieces.length ? `Pièce ${pieces.length + 1}` : 'Séjour', type: pieces.length ? 'chambre' : 'sejour', x: droite, y: haut, l: 300, p: 300 }
     appliquer(poser('pieces', p))
     setSel({ coll: 'pieces', id: p.id })
+    if (!fond) setCadre(null)
+  }
+
+  async function choisirFond(photo: string) {
+    const url = (await urlsPhotos([photo]))[photo]
+    // Les proportions de l'image, pour la placer sans la déformer.
+    const ratio = await new Promise<number>((ok) => {
+      const img = new Image()
+      img.onload = () => ok(img.naturalWidth ? img.naturalHeight / img.naturalWidth : 0.75)
+      img.onerror = () => ok(0.75)
+      img.src = url
+    })
+    const depart = bornes(plan)
+    // 10 m de large pour commencer : la mise à l'échelle corrige juste après.
+    const f: Fond = { photo, x: depart?.x1 ?? 0, y: depart?.y1 ?? 0, l: 1000, ratio: Math.round(ratio * 1000) / 1000 }
+    appliquer((q) => ({ ...q, fond: f }))
+    setCadre(null)
+    setPoints([])
+    setMode('etalon')
+    setCalque(true)
+  }
+
+  function validerEtalon() {
+    const n = Number(longueur.replace(',', '.'))
+    const [a, c] = points
+    if (!a || !c || !(n > 0)) return
+    appliquer((q) => (q.fond ? { ...q, fond: etalonner(q.fond, a, c, n) } : q))
+    setPoints([])
+    setLongueur('')
+    setMode(null)
     setCadre(null)
   }
 
@@ -441,7 +494,108 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
 
   // --- Rendu ----------------------------------------------------------------
 
-  const vide = !pieces.length
+  const vide = !pieces.length && !fond
+  const photos = annonce.photos ?? []
+
+  const reglagesCalque = (
+    <Card className="space-y-3 !p-4">
+      <div className="flex items-center gap-2">
+        <h2 className="font-semibold">Calquer le plan de l’annonce</h2>
+        <button
+          className="ml-auto px-2 text-muted"
+          aria-label="Fermer les réglages du calque"
+          onClick={() => {
+            setCalque(false)
+            setMode(null)
+            setPoints([])
+          }}
+        >
+          ✕
+        </button>
+      </div>
+      {!fond ? (
+        <ChoixPhoto photos={photos} onChoix={(c) => void choisirFond(c)} />
+      ) : mode === 'etalon' ? (
+        points.length < 2 ? (
+          <p className="text-sm">
+            <b>Mise à l’échelle.</b> Touchez les deux bouts d’un mur dont vous connaissez la longueur (la cote est souvent écrite
+            sur le plan). Zoomez avec + pour être précis.{points.length === 1 && ' Encore un point.'}
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <label className="block text-sm">
+              <span className="text-muted">Longueur réelle entre les deux points</span>
+              <span className="mt-1 flex items-center rounded-xl border border-line bg-surface pr-3">
+                <input
+                  className="min-h-11 w-full min-w-0 bg-transparent px-3 outline-none"
+                  inputMode="decimal"
+                  autoFocus
+                  value={longueur}
+                  onChange={(e) => setLongueur(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && validerEtalon()}
+                  placeholder="420"
+                />
+                <span className="text-xs text-muted">cm</span>
+              </span>
+            </label>
+            <div className="flex gap-2">
+              <Button className="flex-1 !min-h-11" onClick={validerEtalon} disabled={!(Number(longueur.replace(',', '.')) > 0)}>
+                Mettre à l’échelle
+              </Button>
+              <Button variant="ghost" className="!min-h-11" onClick={() => setPoints([])}>
+                Recommencer
+              </Button>
+            </div>
+          </div>
+        )
+      ) : (
+        <p className="text-sm text-muted">
+          Ajoutez les pièces, puis étirez-les avec le rond vert pour suivre les murs dessinés. Les cotes s’affichent en
+          centimètres.
+        </p>
+      )}
+      {fond && (
+        <>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <button
+              className={`rounded-lg border px-3 py-1.5 ${mode === 'etalon' ? 'border-accent text-accent' : 'border-line'}`}
+              aria-pressed={mode === 'etalon'}
+              onClick={() => {
+                setPoints([])
+                setMode(mode === 'etalon' ? null : 'etalon')
+              }}
+            >
+              📏 Échelle
+            </button>
+            <button
+              className={`rounded-lg border px-3 py-1.5 ${mode === 'deplacer' ? 'border-accent text-accent' : 'border-line'}`}
+              aria-pressed={mode === 'deplacer'}
+              onClick={() => setMode(mode === 'deplacer' ? null : 'deplacer')}
+            >
+              ✋ Déplacer
+            </button>
+            <button
+              className="rounded-lg border border-line px-3 py-1.5 text-wrong"
+              onClick={() => {
+                appliquer((q) => {
+                  const { fond: _retire, ...reste } = q
+                  return reste
+                })
+                setMode(null)
+                setPoints([])
+              }}
+            >
+              Retirer le calque
+            </button>
+          </div>
+          <label className="flex items-center gap-3 text-sm">
+            <span className="text-muted">Visibilité</span>
+            <input type="range" min={0.15} max={1} step={0.05} value={opacite} onChange={(e) => setOpacite(Number(e.target.value))} className="flex-1" />
+          </label>
+        </>
+      )}
+    </Card>
+  )
 
   if (vide)
     return (
@@ -456,6 +610,11 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
           <Button className="w-full" onClick={ajouterPiece}>
             Commencer par une pièce
           </Button>
+          {photos.length > 0 && (
+            <Button variant="ghost" className="w-full" onClick={() => setCalque(true)} aria-expanded={calque}>
+              Calquer sur le plan de l’annonce
+            </Button>
+          )}
           <Button variant="ghost" className="w-full" onClick={() => appliquer(() => exemple())}>
             Essayer avec un exemple (T2 de 45 m²)
           </Button>
@@ -465,6 +624,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
             </button>
           )}
         </Card>
+        {calque && reglagesCalque}
         {erreur && <p className="text-sm text-wrong">{erreur}</p>}
       </div>
     )
@@ -507,6 +667,9 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                 + Notre liste ({aPlacer.length})
               </button>
             )}
+            <button className="rounded-lg border border-line px-3 py-1.5" onClick={() => setCalque(!calque)} aria-expanded={calque}>
+              Calque
+            </button>
             <button className="rounded-lg border border-line px-3 py-1.5 disabled:opacity-40" onClick={annuler} disabled={!nbAnnuler} aria-label="Annuler le dernier changement">
               ↶
             </button>
@@ -522,6 +685,8 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
               </button>
             </div>
           </div>
+
+          {calque && reglagesCalque}
 
           {catalogue && (
             <Card className="!p-3">
@@ -556,6 +721,18 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
             role="img"
             aria-label="Plan du logement vu de dessus"
           >
+            {fond && urlsFond[fond.photo] && (
+              <image
+                href={urlsFond[fond.photo]}
+                x={fond.x}
+                y={fond.y}
+                width={fond.l}
+                height={fond.l * fond.ratio}
+                opacity={opacite}
+                preserveAspectRatio="none"
+                pointerEvents="none"
+              />
+            )}
             {pieces.map((pc) => (
               <g key={pc.id}>
                 <rect
@@ -564,6 +741,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                   width={pc.l}
                   height={pc.p}
                   fill={TYPES_PIECE[pc.type]?.sol ?? '#eee'}
+                  fillOpacity={fond ? 0.35 : 1}
                   stroke={sel?.id === pc.id ? 'var(--color-accent)' : 'none'}
                   strokeWidth={fs / 4}
                   onPointerDown={(e) =>
@@ -732,6 +910,30 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                 />
               </g>
             )}
+            {mode && fond && (
+              <rect
+                x={vb.x}
+                y={vb.y}
+                width={vb.w}
+                height={vb.h}
+                fill="transparent"
+                style={{ cursor: mode === 'etalon' ? 'crosshair' : 'move' }}
+                onPointerDown={(e) => {
+                  const p = point(e)
+                  if (mode === 'deplacer') return commencer(e, { type: 'calque', depart: p, x: fond.x, y: fond.y, bouge: false }, null)
+                  e.stopPropagation()
+                  setPoints((pts) => (pts.length >= 2 ? [{ x: p.x, y: p.y }] : [...pts, { x: p.x, y: p.y }]))
+                }}
+              />
+            )}
+            {mode === 'etalon' && (
+              <g pointerEvents="none" stroke="var(--color-accent)" fill="var(--color-accent)">
+                {points.length === 2 && <line x1={points[0].x} y1={points[0].y} x2={points[1].x} y2={points[1].y} strokeWidth={fs / 6} />}
+                {points.map((q, i) => (
+                  <circle key={i} cx={q.x} cy={q.y} r={fs * 0.3} stroke="#fff" strokeWidth={fs / 10} />
+                ))}
+              </g>
+            )}
           </svg>
           <p className="text-xs text-muted">
             Touchez un élément pour le régler, faites-le glisser pour le déplacer (il se colle aux murs). Le rond vert agrandit
@@ -886,6 +1088,28 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
         >
           Effacer le plan
         </button>
+      </div>
+    </div>
+  )
+}
+
+function ChoixPhoto({ photos, onChoix }: { photos: string[]; onChoix: (chemin: string) => void }) {
+  const urls = useUrls(photos)
+  if (!photos.length)
+    return (
+      <p className="text-sm text-muted">
+        Ajoutez d’abord une capture du plan aux photos de l’annonce (depuis sa fiche), puis revenez ici.
+      </p>
+    )
+  return (
+    <div>
+      <p className="mb-2 text-sm text-muted">Quelle photo montre le plan ?</p>
+      <div className="flex flex-wrap gap-2">
+        {photos.map((c, i) => (
+          <button key={c} onClick={() => onChoix(c)} className="h-20 w-20 overflow-hidden rounded-xl border border-line bg-line/50" aria-label={`Photo ${i + 1}`}>
+            {urls[c] && <img src={urls[c]} alt="" className="h-full w-full object-cover" />}
+          </button>
+        ))}
       </div>
     </div>
   )

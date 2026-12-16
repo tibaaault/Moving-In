@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   aimanterMeuble,
+  etalonner,
   aimanterPiece,
   boite,
   changer,
@@ -157,6 +158,20 @@ describe('plan : modifications et aimantation', () => {
     expect(aimanterPiece(p, p.pieces!.b, 412, 7)).toEqual({ x: 400, y: 0 })
     const m = nouveauMeuble('armoire', 0, 0)
     expect(aimanterMeuble(p, m, 58, 40)).toEqual({ x: 50, y: 30 })
+  })
+
+  it('met le calque à l’échelle à partir d’un mur de longueur connue', () => {
+    const f = { photo: 'p.png', x: 0, y: 0, l: 1000, ratio: 0.75 }
+    // Sur l'image affichée à 10 m de large, un mur mesuré à 200 cm en fait 420 en vrai.
+    const g = etalonner(f, { x: 100, y: 100 }, { x: 300, y: 100 }, 420)
+    expect(g.l).toBe(2100)
+    expect(g.x).toBe(-110)
+    expect(g.y).toBe(-110)
+    // Le point de l'image qui était sous le premier toucher y est toujours.
+    expect(g.x + ((100 - f.x) / f.l) * g.l).toBeCloseTo(100)
+    expect(g.y + ((100 - f.y) / f.l) * g.l).toBeCloseTo(100)
+    expect(etalonner(f, { x: 1, y: 1 }, { x: 1, y: 1 }, 300)).toBe(f)
+    expect(etalonner(f, { x: 0, y: 0 }, { x: 10, y: 0 }, 0)).toBe(f)
   })
 
   it('reconnaît les objets de la liste « Meubler »', () => {

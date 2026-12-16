@@ -35,8 +35,10 @@ les données.
   (bon, usé, abîmé, avec le défaut décrit et des photos), compteurs, clés,
   récapitulatif à comparer au document officiel et lettre de complément
   dans les 10 jours (loi de 1989, article 3-2).
-- **Plan et meubles en 3D** : on dessine le logement pièce par pièce (ou on
-  part d'un T2 d'exemple), on ajoute portes et fenêtres, puis les meubles du
+- **Plan et meubles en 3D** : on dessine le logement pièce par pièce, en
+  calquant le plan de l'annonce (mis à l'échelle en touchant les deux bouts
+  d'un mur dont on connaît la cote) ou à partir d'un T2 d'exemple, on ajoute
+  portes et fenêtres, puis les meubles du
   catalogue ou directement ceux de notre liste « Meubler ». Vue de dessus pour
   placer (tout se colle aux murs), vue 3D d'ensemble ou à hauteur d'yeux
   (Three.js) pour voir ce que ça donne. L'application signale ce qui coince :

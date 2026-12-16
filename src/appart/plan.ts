@@ -77,9 +77,34 @@ export interface Meuble {
   achat?: string
 }
 
+/** Image du plan de l'annonce glissée sous le dessin, pour le calquer. */
+export interface Fond {
+  /** Chemin de la photo dans l'espace de stockage du foyer. */
+  photo: string
+  /** Coin haut gauche et largeur de l'image, en cm. */
+  x: number
+  y: number
+  l: number
+  /** Hauteur divisée par largeur. */
+  ratio: number
+}
+
+/**
+ * Met le calque à l'échelle : la distance entre a et b (deux points touchés
+ * sur l'image) devient `longueur` cm, et le point a ne bouge pas.
+ */
+export function etalonner(f: Fond, a: { x: number; y: number }, b: { x: number; y: number }, longueur: number): Fond {
+  const d = Math.hypot(b.x - a.x, b.y - a.y)
+  if (d < 1 || !(longueur > 0)) return f
+  const k = longueur / d
+  const r = (v: number) => Math.round(v * 10) / 10
+  return { ...f, l: r(f.l * k), x: r(a.x - (a.x - f.x) * k), y: r(a.y - (a.y - f.y) * k) }
+}
+
 export interface Plan {
   /** Hauteur sous plafond. */
   hauteur?: number
+  fond?: Fond
   pieces?: Record<string, Piece>
   ouvertures?: Record<string, Ouverture>
   meubles?: Record<string, Meuble>
