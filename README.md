@@ -63,7 +63,7 @@ les données.
   lit accessible d'un seul côté, meuble qui ne passera pas la porte d'entrée
   ou l'escalier (d'après la largeur notée en visite). Le plan est partagé et modifiable à deux.
   **📐 Essayer nos meubles** (onglet Préparer › Meubler) : sans attendre
-  d'annonce, un T2 d'exemple gardé sur le téléphone où poser la liste, en
+  d'annonce, un T2 d'exemple partagé entre nous deux où poser la liste, en
   plan et en 3D ; une fois le logement trouvé, ces meubles se reprennent
   dans son plan (douche, WC et cuisine restent dans l'exemple).
 - **Fenêtre d'emménagement** (janvier–février 2027 par défaut) : chaque

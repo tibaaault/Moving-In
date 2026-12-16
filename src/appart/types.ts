@@ -78,6 +78,8 @@ export interface Foyer {
   nom: string
   code: string
   reglages: Reglages
+  /** Le plan d'essai (T2 d'exemple où poser nos meubles), voir essai.ts. */
+  essai?: Plan | null
 }
 
 export type Parking = 'aucun' | 'exterieur' | 'souterrain' | 'box'

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { annonceEssai, ecrirePlanEssai, ID_ESSAI, lirePlanEssai, oublierPlanEssai, planEssaiNeuf } from '../essai'
+import { annonceEssai, ecrirePlanEssai, ID_ESSAI, lirePlanEssai, oublierPlanEssai, planEssai, planEssaiNeuf } from '../essai'
 import { estFixe, liste, poser, nouveauMeuble } from '../plan'
 
 // Un localStorage minimal : les tests tournent sous Node.
@@ -28,15 +28,27 @@ describe('plan d’essai', () => {
 
   it('se garde sur le téléphone et s’oublie à la déconnexion', () => {
     expect(lirePlanEssai()).toBeNull()
-    expect(liste(annonceEssai('f').plan?.meubles).every((x) => estFixe(x.type))).toBe(true)
+    expect(liste(annonceEssai({ id: 'f' }).plan?.meubles).every((x) => estFixe(x.type))).toBe(true)
     const p = poser('meubles', { ...nouveauMeuble('lit160', 100, 100), id: 'lit' })(planEssaiNeuf())
     ecrirePlanEssai(p)
     expect(lirePlanEssai()).toEqual(p)
-    const a = annonceEssai('f')
+    const a = annonceEssai({ id: 'f', essai: null })
     expect(a.id).toBe(ID_ESSAI)
     expect(a.plan?.meubles?.lit?.type).toBe('lit160')
     oublierPlanEssai()
     expect(lirePlanEssai()).toBeNull()
+  })
+
+  it('prend l’essai du foyer en premier, partagé entre les deux', () => {
+    const local = poser('meubles', { ...nouveauMeuble('lit160', 100, 100), id: 'local' })(planEssaiNeuf())
+    ecrirePlanEssai(local)
+    const foyer = poser('meubles', { ...nouveauMeuble('canape3', 100, 100), id: 'foyer' })(planEssaiNeuf())
+    expect(planEssai({ essai: foyer })).toEqual(foyer)
+    // Pas encore en base (ou vide) : celui commencé sur ce téléphone.
+    expect(planEssai({ essai: null })).toEqual(local)
+    expect(planEssai({ essai: {} })).toEqual(local)
+    oublierPlanEssai()
+    expect(planEssai({})).toEqual(planEssaiNeuf())
   })
 
   it('ignore un contenu illisible', () => {

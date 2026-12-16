@@ -112,7 +112,7 @@ export async function rejoindre(code: string, prenom: string): Promise<string> {
 
 export async function charger(foyerId: string): Promise<Donnees> {
   const [f, m, a, v, h] = await Promise.all([
-    db().from('appart_foyers').select('id, nom, code, reglages').eq('id', foyerId).single(),
+    db().from('appart_foyers').select('id, nom, code, reglages, essai').eq('id', foyerId).single(),
     db().from('appart_membres').select('*').eq('foyer_id', foyerId).order('created_at'),
     db().from('appart_annonces').select('*').eq('foyer_id', foyerId).order('created_at', { ascending: false }),
     db().from('appart_avis').select('*').eq('foyer_id', foyerId),
@@ -299,6 +299,13 @@ export async function majPlan(annonceId: string, modifier: (p: Plan) => Plan) {
   const r = await db().from('appart_annonces').select('plan').eq('id', annonceId).single()
   const actuel = ((verifie(r) as { plan: Plan | null }).plan ?? {}) as Plan
   verifie(await db().from('appart_annonces').update({ plan: modifier(actuel) }).eq('id', annonceId))
+}
+
+/** Le plan d'essai du foyer, relu juste avant d'y appliquer la modification. */
+export async function majEssai(foyerId: string, modifier: (p: Plan) => Plan) {
+  const r = await db().from('appart_foyers').select('essai').eq('id', foyerId).single()
+  const actuel = ((verifie(r) as { essai: Plan | null }).essai ?? {}) as Plan
+  verifie(await db().from('appart_foyers').update({ essai: modifier(actuel) }).eq('id', foyerId))
 }
 
 export async function majEdl(annonceId: string, modifier: (e: Edl) => Edl) {

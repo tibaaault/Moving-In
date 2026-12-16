@@ -1,8 +1,10 @@
-// Le plan d'essai : un T2 d'exemple gardé sur ce téléphone, pour placer nos meubles
-// (ceux de la liste « Meubler ») avant d'avoir une annonce. Rien n'est envoyé en base.
+// Le plan d'essai : un T2 d'exemple pour placer nos meubles (ceux de la liste
+// « Meubler ») avant d'avoir une annonce. Gardé avec le foyer, partagé à deux
+// (appart_foyers.essai) ; les premières versions le gardaient sur le téléphone :
+// cette copie locale sert une fois, pour reprendre l'essai déjà commencé.
 
-import { estFixe, exemple, type Plan } from './plan'
-import type { Annonce } from './types'
+import { estFixe, exemple, liste, type Plan } from './plan'
+import type { Annonce, Foyer } from './types'
 
 const CLE = 'moving-in.plan-essai'
 export const ID_ESSAI = 'essai'
@@ -13,7 +15,7 @@ export function planEssaiNeuf(): Plan {
   return { ...p, meubles: Object.fromEntries(Object.entries(p.meubles ?? {}).filter(([, m]) => estFixe(m.type))) }
 }
 
-/** Le plan d'essai gardé ici, ou null si on n'en a pas encore commencé. */
+/** Le plan d'essai gardé sur ce téléphone par une version précédente, ou null. */
 export function lirePlanEssai(): Plan | null {
   try {
     const brut = globalThis.localStorage?.getItem(CLE)
@@ -41,12 +43,18 @@ export function oublierPlanEssai() {
   }
 }
 
+/** L'essai du foyer, sinon celui commencé sur ce téléphone, sinon le T2 vide. */
+export function planEssai(foyer: Pick<Foyer, 'essai'>): Plan {
+  if (foyer.essai && liste(foyer.essai.pieces).length) return foyer.essai
+  return lirePlanEssai() ?? planEssaiNeuf()
+}
+
 /** Une fausse annonce pour ouvrir l'éditeur de plan sur l'essai. */
-export function annonceEssai(foyerId: string): Annonce {
+export function annonceEssai(foyer: Pick<Foyer, 'id' | 'essai'>): Annonce {
   const maintenant = new Date().toISOString()
   return {
     id: ID_ESSAI,
-    foyer_id: foyerId,
+    foyer_id: foyer.id,
     titre: 'T2 d’exemple',
     url: null,
     adresse: null,
@@ -79,7 +87,7 @@ export function annonceEssai(foyerId: string): Annonce {
     ascenseur: null,
     statut_le: maintenant,
     edl: {},
-    plan: lirePlanEssai() ?? planEssaiNeuf(),
+    plan: planEssai(foyer),
     created_by: null,
     created_at: maintenant,
     updated_at: maintenant,

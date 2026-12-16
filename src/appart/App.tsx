@@ -435,7 +435,7 @@ export default function App() {
           {onglet === 'comparer' && <Comparer ctx={ctx} onOuvrir={ouvrir} />}
           {onglet === 'budget' && <Budget ctx={ctx} />}
           {onglet === 'preparer' && (
-            <Preparer ctx={ctx} section={section} onSection={setSection} onEssai={() => setVue({ type: 'essai', annonce: annonceEssai(ctx.donnees.foyer.id) })} />
+            <Preparer ctx={ctx} section={section} onSection={setSection} onEssai={() => setVue({ type: 'essai', annonce: annonceEssai(ctx.donnees.foyer) })} />
           )}
           {onglet === 'foyer' && <Nous ctx={ctx} />}
         </div>

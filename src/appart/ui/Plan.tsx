@@ -5,9 +5,9 @@
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card } from '../../ui/components'
-import { creerAchats, majAchat, majPlan, urlsPhotos } from '../db'
+import { creerAchats, majAchat, majEssai, majPlan, urlsPhotos } from '../db'
 import { dimensionsValides, texteDimensions } from '../meubler'
-import { ecrirePlanEssai, ID_ESSAI, lirePlanEssai, planEssaiNeuf } from '../essai'
+import { ID_ESSAI, oublierPlanEssai, planEssaiNeuf } from '../essai'
 import { placerTous, trouverPlace } from '../placement'
 import {
   aimanterMeuble,
@@ -178,10 +178,12 @@ const PIECES_ACHAT: Record<string, TypePiece[]> = {
   Balcon: ['balcon'],
 }
 
-/** `essai` : le T2 d'exemple gardé sur ce téléphone (voir essai.ts), rien n'est envoyé en base. */
+/** `essai` : le T2 d'exemple du foyer (voir essai.ts), enregistré avec le foyer plutôt qu'une annonce. */
 export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce: Annonce; essai?: boolean }) {
   const vivante = ctx.donnees.annonces.find((a) => a.id === annonce.id) ?? annonce
-  const distant = vivante.plan ?? {}
+  const essaiEnBase = ctx.donnees.foyer.essai
+  // Tant que l'essai n'est pas en base, celui d'ici (T2 vide ou essai du téléphone) fait foi.
+  const distant = essai ? (essaiEnBase && liste(essaiEnBase.pieces).length ? essaiEnBase : (annonce.plan ?? {})) : (vivante.plan ?? {})
   const distantJson = canon(distant)
   const [plan, setPlan] = useState<Plan>(distant)
   // Versions précédentes, pour « Annuler » (seulement nos gestes, sur cet appareil).
@@ -218,30 +220,37 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
   const [tour, setTour] = useState(0)
 
   useEffect(() => {
-    if (essai || envois.current !== 0 || geste.current || aRenvoyer.current) return
+    if (envois.current !== 0 || geste.current || aRenvoyer.current) return
     if (canon(planActuel.current) === distantJson) return
     // L'autre a modifié le plan : annuler nos gestes d'avant effacerait les siens.
     historique.current = []
     setNbAnnuler(0)
     setPlan(JSON.parse(distantJson) as Plan)
-  }, [distantJson, tour, essai])
+  }, [distantJson, tour])
 
-  // L'essai se garde sur le téléphone à chaque changement.
+  // Premier essai : on l'enregistre avec le foyer (par la même file que les gestes, pour garder l'ordre).
+  const essaiAEnvoyer = essai && !(essaiEnBase && liste(essaiEnBase.pieces).length)
   useEffect(() => {
-    if (essai) ecrirePlanEssai(plan)
-  }, [essai, plan])
+    if (!essaiAEnvoyer) return
+    const depart = planActuel.current
+    envoyer((p) => (liste(p.pieces).length ? p : depart))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [essaiAEnvoyer])
+  // Une fois en base, la copie des versions précédentes sur le téléphone ne sert plus.
+  useEffect(() => {
+    if (essaiEnBase && liste(essaiEnBase.pieces).length) oublierPlanEssai()
+  }, [essaiEnBase])
   // Le plan d'essai, pour en reprendre les meubles dans le plan d'une vraie annonce.
-  const [essaiGarde] = useState(() => (essai ? null : lirePlanEssai()))
+  const essaiGarde = essai ? null : essaiEnBase
 
   /** Enregistre une modification déjà visible à l'écran. */
   function envoyer(modif: Modif) {
-    if (essai) return
     // Après un échec, on envoie tout le plan tel qu'il est ici, modification comprise.
     const envoi: Modif = aRenvoyer.current ? ((base) => () => modif(base))(planActuel.current) : modif
     envois.current++
     setErreur(null)
     file.current = file.current
-      .then(() => majPlan(annonce.id, envoi))
+      .then(() => (essai ? majEssai(ctx.donnees.foyer.id, envoi) : majPlan(annonce.id, envoi)))
       .then(() => {
         if (envoi !== modif) aRenvoyer.current = false
       })
@@ -771,7 +780,7 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
         <Card className="space-y-2 !p-4">
           <p className="text-sm">
             <b>Un T2 de 45 m² pour essayer.</b> Posez les meubles de la liste avec « + Notre liste », déplacez-les, regardez en 3D
-            ce qui tient. Cet essai reste sur ce téléphone ; une fois une annonce trouvée, reprenez ces meubles dans son plan
+            ce qui tient. Cet essai est partagé entre vous deux ; une fois une annonce trouvée, reprenez ces meubles dans son plan
             (« Nos meubles d’ailleurs »).
           </p>
           <button

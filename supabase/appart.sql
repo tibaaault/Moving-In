@@ -30,6 +30,8 @@ create table if not exists public.appart_foyers (
   -- Réglages communs : budget, poids du score, tâches du déménagement…
   -- Format décrit côté application (src/appart/types.ts).
   reglages   jsonb not null default '{}'::jsonb,
+  -- Plan d'essai du couple (T2 d'exemple où poser nos meubles avant d'avoir trouvé).
+  essai      jsonb,  -- contrainte appart_foyers_essai_objet plus bas
   created_by uuid references auth.users on delete set null,
   created_at timestamptz not null default now()
 );
@@ -477,3 +479,10 @@ select cron.schedule('appart-rappels-visites', '5 * * * *', $cron$
     timeout_milliseconds := 15000
   );
 $cron$);
+
+-- ---------------------------------------------------------------------------
+-- Plan d'essai partagé (ajouté après coup aux bases déjà créées).
+alter table public.appart_foyers add column if not exists essai jsonb;
+alter table public.appart_foyers drop constraint if exists appart_foyers_essai_objet;
+alter table public.appart_foyers add constraint appart_foyers_essai_objet
+  check (essai is null or jsonb_typeof(essai) = 'object');
