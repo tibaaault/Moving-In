@@ -45,6 +45,8 @@ const C = {
   pot: '#b4693a',
   tapis: '#cdb99b',
   verre: '#bcd8e6',
+  plinthe: '#fbfaf7',
+  cadre: '#f7f6f2',
 }
 
 type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean; sol?: Motif }) => THREE.Material
@@ -477,6 +479,11 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
     if (soleil && w.z2 - z3 >= 1) ecran(g, m, l, w.z2 - z3, p, x, (z3 + w.z2) / 2, z)
     if (z2 - z1 < 1) continue
     boite(g, m, l, z2 - z1, p, C.mur, x, (z1 + z2) / 2, z)
+    // Plinthe au pied du mur, qui dépasse d'un centimètre et demi de chaque côté.
+    if (z1 === 0 && z2 > 10) {
+      const plinthe = boite(g, m, l + 3, 8, p + 3, C.plinthe, x, 4, z)
+      plinthe.castShadow = false
+    }
     // Tranche sombre en haut des murs coupés, comme sur une maquette.
     if (z2 < w.z2) boite(g, m, l + 0.2, 1, p + 0.2, C.coupe, x, z2 + 0.5, z).castShadow = false
     // Peinture : une fine couche sur la face intérieure, pour chaque pièce qui longe ce mur.
@@ -511,6 +518,15 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
       const milieu = (l.a + l.b) / 2
       const [lx, lz, x, z] = l.o === 'h' ? [o.largeur, 2, milieu, l.c] : [2, o.largeur, l.c, milieu]
       boite(g, m, lx, haut - t.bas, lz, C.verre, x, (t.bas + haut) / 2, z, { verre: true })
+      // Le cadre et le montant entre les deux vantaux : ils font leur ombre au soleil.
+      const ep = 5
+      const barre = (long: number, h: number, le: number, y: number) =>
+        l.o === 'h' ? boite(g, m, long, h, 7, C.cadre, le, y, l.c) : boite(g, m, 7, h, long, C.cadre, l.c, y, le)
+      barre(ep, haut - t.bas, l.a + ep / 2, (t.bas + haut) / 2)
+      barre(ep, haut - t.bas, l.b - ep / 2, (t.bas + haut) / 2)
+      barre(o.largeur, ep, milieu, t.bas + ep / 2)
+      if (t.haut <= coupe) barre(o.largeur, ep, milieu, t.haut - ep / 2)
+      if (o.largeur >= 80) barre(4, haut - t.bas, milieu, (t.bas + haut) / 2)
     }
   }
 
