@@ -126,6 +126,10 @@ export interface Ouverture {
   /** Distance depuis le coin gauche (murs du haut et du bas) ou du haut (murs de gauche et de droite). */
   pos: number
   largeur: number
+  /** Portes : charnière au bout le plus loin du coin (sinon au plus près). */
+  charniereFin?: boolean
+  /** Portes : s'ouvre vers l'extérieur de la pièce (sinon vers l'intérieur). */
+  exterieur?: boolean
 }
 
 export type Rotation = 0 | 90 | 180 | 270
@@ -427,11 +431,33 @@ function dansLesPieces(b: Boite, pieces: Piece[]): boolean {
 
 /** Zone balayée par une porte, du côté de la pièce à laquelle elle est rattachée. */
 export function zonePorte(o: Ouverture, p: Piece): Boite | null {
+  const b = battant(o, p)
+  if (!b) return null
+  const xs = [b.charniere.x, b.fermee.x, b.ouverte.x]
+  const ys = [b.charniere.y, b.fermee.y, b.ouverte.y]
+  return { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) }
+}
+
+const VERS_L_INTERIEUR: Record<Cote, { x: number; y: number }> = { n: { x: 0, y: 1 }, s: { x: 0, y: -1 }, o: { x: 1, y: 0 }, e: { x: -1, y: 0 } }
+
+/**
+ * Le battant d'une porte : la charnière, le bout de la porte fermée et le
+ * bout de la porte grande ouverte (à 90°, du côté où elle s'ouvre).
+ */
+export function battant(o: Ouverture, p: Piece): { charniere: Point; fermee: Point; ouverte: Point; sens: Point } | null {
   if (o.type !== 'porte' && o.type !== 'porte_entree') return null
   const l = ligneOuverture(o, p)
-  const w = o.largeur
-  if (l.o === 'h') return o.cote === 'n' ? { x1: l.a, y1: l.c, x2: l.b, y2: l.c + w } : { x1: l.a, y1: l.c - w, x2: l.b, y2: l.c }
-  return o.cote === 'o' ? { x1: l.c, y1: l.a, x2: l.c + w, y2: l.b } : { x1: l.c - w, y1: l.a, x2: l.c, y2: l.b }
+  const debut = l.o === 'h' ? { x: l.a, y: l.c } : { x: l.c, y: l.a }
+  const fin = l.o === 'h' ? { x: l.b, y: l.c } : { x: l.c, y: l.b }
+  const [charniere, fermee] = o.charniereFin ? [fin, debut] : [debut, fin]
+  const d = VERS_L_INTERIEUR[o.cote]
+  const sens = o.exterieur ? { x: -d.x, y: -d.y } : d
+  return { charniere, fermee, sens, ouverte: { x: charniere.x + sens.x * o.largeur, y: charniere.y + sens.y * o.largeur } }
+}
+
+export interface Point {
+  x: number
+  y: number
 }
 
 /** Écart libre entre deux boîtes qui se font face (null si elles ne se font pas face). */
@@ -492,7 +518,7 @@ export function verifier(plan: Plan): Remarque[] {
     const z = zonePorte(o, p)
     if (z) {
       const gene = pleins.find((m) => recouvre(boite(m), z))
-      if (gene) r.push({ texte: `La porte ${p.type === 'entree' ? 'de l’entrée' : `de « ${p.nom} »`} heurte ${article(gene.nom)}.`, ids: [o.id, gene.id] })
+      if (gene) r.push({ texte: `La porte ${nomPorte(plan, o, p)} heurte ${article(gene.nom)}.`, ids: [o.id, gene.id] })
     }
     if (o.type === 'fenetre') {
       const l = ligneOuverture(o, p)
@@ -502,6 +528,19 @@ export function verifier(plan: Plan): Remarque[] {
       if (cache) r.push({ texte: `${cache.nom} masque une fenêtre.`, ids: [o.id, cache.id] })
     }
   }
+
+  // Deux portes qui balaient la même zone se cognent.
+  const portes = liste(plan.ouvertures)
+    .map((o) => ({ o, p: plan.pieces?.[o.piece] }))
+    .map(({ o, p }) => ({ o, p, z: p ? zonePorte(o, p) : null }))
+    .filter((x): x is { o: Ouverture; p: Piece; z: Boite } => !!x.z && !!x.p)
+  for (let i = 0; i < portes.length; i++)
+    for (let j = i + 1; j < portes.length; j++)
+      if (recouvre(portes[i].z, portes[j].z))
+        r.push({
+          texte: `La porte ${nomPorte(plan, portes[i].o, portes[i].p)} et celle ${nomPorte(plan, portes[j].o, portes[j].p)} se cognent : changez le sens d’ouverture de l’une.`,
+          ids: [portes[i].o.id, portes[j].o.id],
+        })
 
   // Un lit pour deux : il faut pouvoir en sortir des deux côtés.
   for (const lit of meubles.filter((m) => m.type === 'lit160' || m.type === 'lit140')) {
@@ -548,6 +587,17 @@ export function verifier(plan: Plan): Remarque[] {
     }
   }
   return r
+}
+
+/** « d’entrée », « entre « Couloir » et « Séjour » », « de « Chambre » ». */
+function nomPorte(plan: Plan, o: Ouverture, p: Piece): string {
+  if (o.type === 'porte_entree') return 'd’entrée'
+  const l = ligneOuverture(o, p)
+  const d = VERS_L_INTERIEUR[o.cote]
+  const m = (l.a + l.b) / 2
+  const [x, y] = l.o === 'h' ? [m, l.c - d.y * 10] : [l.c - d.x * 10, m]
+  const voisine = liste(plan.pieces).find((q) => q.id !== p.id && x >= q.x && x <= q.x + q.l && y >= q.y && y <= q.y + q.p)
+  return voisine ? `entre « ${p.nom} » et « ${voisine.nom} »` : `de « ${p.nom} »`
 }
 
 /** Posés par le bailleur ou montés sur place : pas à faire passer par la porte. */

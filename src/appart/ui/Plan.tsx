@@ -9,6 +9,7 @@ import { creerAchats, majPlan, urlsPhotos } from '../db'
 import {
   aimanterMeuble,
   aimanterPiece,
+  battant,
   arrondi,
   boite,
   bornes,
@@ -41,7 +42,6 @@ import {
   toutEffacer,
   TYPES_PIECE,
   verifier,
-  zonePorte,
   type Categorie,
   type Collection,
   type Fond,
@@ -845,19 +845,20 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
               const pc = plan.pieces?.[o.piece]
               if (!pc) return null
               const l = ligneOuverture(o, pc)
-              const z = zonePorte(o, pc)
               const [x1, y1, x2, y2] = l.o === 'h' ? [l.a, l.c, l.b, l.c] : [l.c, l.a, l.c, l.b]
               const choisi = sel?.id === o.id
-              // Arc de la porte : de la charnière (début) vers l'intérieur de la pièce.
+              // Arc de la porte : de la porte grande ouverte jusqu'à sa position fermée, autour de la charnière.
               let arc = null
-              if (z) {
+              const bt = battant(o, pc)
+              if (bt) {
                 const r = o.largeur
-                const [ex, ey] = l.o === 'h' ? [x1, o.cote === 'n' ? y1 + r : y1 - r] : [o.cote === 'o' ? x1 + r : x1 - r, y1]
-                const balayage = o.cote === 'n' || o.cote === 'e' ? 1 : 0
+                const u = { x: bt.ouverte.x - bt.charniere.x, y: bt.ouverte.y - bt.charniere.y }
+                const v = { x: bt.fermee.x - bt.charniere.x, y: bt.fermee.y - bt.charniere.y }
+                const balayage = u.x * v.y - u.y * v.x > 0 ? 1 : 0
                 arc = (
                   <g pointerEvents="none" stroke="#6d675e" fill="none" strokeWidth={2}>
-                    <line x1={x1} y1={y1} x2={ex} y2={ey} />
-                    <path d={`M ${ex} ${ey} A ${r} ${r} 0 0 ${balayage} ${x2} ${y2}`} strokeDasharray="6 5" />
+                    <line x1={bt.charniere.x} y1={bt.charniere.y} x2={bt.ouverte.x} y2={bt.ouverte.y} />
+                    <path d={`M ${bt.ouverte.x} ${bt.ouverte.y} A ${r} ${r} 0 0 ${balayage} ${bt.fermee.x} ${bt.fermee.y}`} strokeDasharray="6 5" />
                   </g>
                 )
               }
@@ -1058,7 +1059,29 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
             <ChampCm label="Depuis le coin" valeur={ouverture.pos} min={0} onValide={(pos) => appliquer(changer('ouvertures', ouverture.id, { pos }))} />
             <ChampCm label="Largeur" valeur={ouverture.largeur} min={30} onValide={(largeur) => appliquer(changer('ouvertures', ouverture.id, { largeur }))} />
           </div>
-          <p className="text-xs text-muted">Glissez-la le long du mur pour la déplacer. Une porte s’ouvre vers l’intérieur de cette pièce.</p>
+          {(ouverture.type === 'porte' || ouverture.type === 'porte_entree') && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                className="flex-1 !min-h-11 text-sm"
+                onClick={() => appliquer(changer('ouvertures', ouverture.id, { charniereFin: !ouverture.charniereFin }))}
+              >
+                ⇄ Charnière de l’autre côté
+              </Button>
+              <Button
+                variant="ghost"
+                className="flex-1 !min-h-11 text-sm"
+                onClick={() => appliquer(changer('ouvertures', ouverture.id, { exterieur: !ouverture.exterieur }))}
+              >
+                ⇅ S’ouvre {ouverture.exterieur ? 'dans la pièce' : 'vers l’extérieur'}
+              </Button>
+            </div>
+          )}
+          <p className="text-xs text-muted">
+            Glissez-la le long du mur pour la déplacer.
+            {(ouverture.type === 'porte' || ouverture.type === 'porte_entree') &&
+              ` Elle s’ouvre ${ouverture.exterieur ? 'hors de' : 'dans'} « ${plan.pieces![ouverture.piece].nom} ».`}
+          </p>
           <button
             className="text-sm text-wrong"
             onClick={() => {

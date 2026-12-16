@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
+  battant,
   boite as boiteMeuble,
   bornes,
   HAUTEUR,
@@ -262,13 +263,14 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
 
 /** Feuille de porte entrouverte, côté de la pièce à laquelle la porte est rattachée. */
 function feuille(o: Ouverture, p: Piece, m: Matieres, hMax: number): THREE.Mesh | null {
-  if (o.type !== 'porte' && o.type !== 'porte_entree') return null
-  const l = ligneOuverture(o, p)
-  const debut = l.o === 'h' ? new THREE.Vector2(l.a, l.c) : new THREE.Vector2(l.c, l.a)
-  const long = l.o === 'h' ? new THREE.Vector2(1, 0) : new THREE.Vector2(0, 1)
-  const dedans = { n: new THREE.Vector2(0, 1), s: new THREE.Vector2(0, -1), o: new THREE.Vector2(1, 0), e: new THREE.Vector2(-1, 0) }[o.cote]
+  const b = battant(o, p)
+  if (!b) return null
+  const debut = new THREE.Vector2(b.charniere.x, b.charniere.y)
+  const long = new THREE.Vector2(b.fermee.x - b.charniere.x, b.fermee.y - b.charniere.y).normalize()
+  const sens = new THREE.Vector2(b.sens.x, b.sens.y)
+  // Entrouverte à 70°, du côté où elle s'ouvre.
   const angle = (70 * Math.PI) / 180
-  const dir = long.clone().multiplyScalar(Math.cos(angle)).add(dedans.clone().multiplyScalar(Math.sin(angle)))
+  const dir = long.clone().multiplyScalar(Math.cos(angle)).add(sens.multiplyScalar(Math.sin(angle)))
   const h = Math.min(OUVERTURES[o.type].haut - 2, hMax)
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(o.largeur - 4, h, 4), m(o.type === 'porte_entree' ? C.bois : C.blanc))
   const centre = debut.clone().add(dir.clone().multiplyScalar((o.largeur - 4) / 2))

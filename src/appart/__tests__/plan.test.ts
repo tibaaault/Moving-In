@@ -4,6 +4,7 @@ import {
   etalonner,
   reprendreMeubles,
   aimanterPiece,
+  battant,
   boite,
   bornes,
   liste,
@@ -17,6 +18,7 @@ import {
   retirer,
   surface,
   verifier,
+  zonePorte,
   type Plan,
 } from '../plan'
 
@@ -112,7 +114,7 @@ describe('plan : vérifications', () => {
       b: { ...nouveauMeuble('bibliotheque', 110, 15), id: 'b' },
     }
     const textes = verifier(p).map((r) => r.texte)
-    expect(textes).toContain('La porte de « Chambre » heurte armoire.')
+    expect(textes).toContain('La porte entre « Chambre » et « Séjour » heurte armoire.')
     expect(textes).toContain('Bibliothèque masque une fenêtre.')
   })
 
@@ -126,6 +128,22 @@ describe('plan : vérifications', () => {
     expect(r[0].texte).toContain('83 cm')
     // Un canapé de série passe de biais.
     expect(verifier(exemple()).some((x) => x.texte.includes('porte d’entrée'))).toBe(false)
+  })
+
+  it('suit le sens d’ouverture des portes et voit deux portes qui se cognent', () => {
+    const p = exemple()
+    expect(verifier(p).some((r) => r.texte.includes('se cognent'))).toBe(false)
+    // La porte de la chambre, ouverte vers le couloir, rencontre celle du séjour.
+    const q = changer('ouvertures', 'o3', { exterieur: true, charniereFin: true })(p)
+    const z = zonePorte(q.ouvertures!.o3, q.pieces!.chambre)!
+    expect(z.x1).toBe(330)
+    expect(z.x2).toBe(413)
+    const b = battant(q.ouvertures!.o3, q.pieces!.chambre)!
+    expect(b.charniere).toEqual({ x: 330, y: 523 })
+    expect(b.ouverte).toEqual({ x: 413, y: 523 })
+    const r = verifier(q).filter((x) => x.texte.includes('se cognent'))
+    expect(r).toHaveLength(1)
+    expect(r[0].ids.sort()).toEqual(['o2', 'o3'])
   })
 
   it('remarque un lit accessible d’un seul côté', () => {
