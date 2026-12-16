@@ -338,10 +338,12 @@ export interface CoutEntree {
   agence: number
   premierLoyer: number
   demenagement: number
+  /** Frigo, plaques, four quand la cuisine est nue (voir cuisineAEquiper). */
+  cuisine: number
   total: number
 }
 
-export function coutEntree(a: Annonce, demenagement = 300): CoutEntree {
+export function coutEntree(a: Annonce, demenagement = 300, cuisine = 0): CoutEntree {
   const depot = a.depot ?? a.loyer_hc ?? 0
   const agence = a.frais_agence ?? 0
   const premierLoyer = loyerCC(a) ?? 0
@@ -350,7 +352,8 @@ export function coutEntree(a: Annonce, demenagement = 300): CoutEntree {
     agence,
     premierLoyer,
     demenagement,
-    total: depot + agence + premierLoyer + demenagement,
+    cuisine,
+    total: depot + agence + premierLoyer + demenagement + cuisine,
   }
 }
 

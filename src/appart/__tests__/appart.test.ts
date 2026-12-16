@@ -156,8 +156,9 @@ describe('calculs', () => {
 
   it('calcule le coût d’entrée', () => {
     expect(coutEntree(annonce({ frais_agence: 500 }), 300)).toEqual({
-      depot: 750, agence: 500, premierLoyer: 800, demenagement: 300, total: 2350,
+      depot: 750, agence: 500, premierLoyer: 800, demenagement: 300, cuisine: 0, total: 2350,
     })
+    expect(coutEntree(annonce({}), 300, 900).total).toBe(750 + 800 + 300 + 900)
   })
 })
 

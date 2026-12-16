@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Card } from '../../ui/components'
 import { coutEntree, coutMensuel, coutTrajets, estElimine, loyerCC, loyerMaxRevenus } from '../calcul'
 import { majMembre, majReglages } from '../db'
-import { bilanAchats } from '../meubler'
+import { bilanAchats, cuisineAEquiper, resteHorsCuisine } from '../meubler'
 import { BUDGET_IDEAL, BUDGET_MAX, STATUTS_ACTIFS } from '../regles'
 import type { Reglages } from '../types'
 import type { Ctx } from './contexte'
@@ -143,7 +143,9 @@ export function Budget({ ctx }: { ctx: Ctx }) {
           <div className="space-y-3">
             {actives.map((a) => {
               const mensuel = coutMensuel(a)!
-              const entree = coutEntree(a, r.demenagement ?? 300)
+              const entree = coutEntree(a, r.demenagement ?? 300, cuisineAEquiper(a, achats))
+              // Le reste de la liste, sans les appareils de cuisine déjà comptés (ou inutiles) ici.
+              const resteMeubles = resteHorsCuisine(achats)
               const carburant = coutTrajets(a, membres)
               return (
                 <Card key={a.id} className="!p-4">
@@ -159,13 +161,13 @@ export function Budget({ ctx }: { ctx: Ctx }) {
                     </div>
                   )}
                   <div className="mt-1 flex justify-between text-sm">
-                    <span className="text-muted">À l’entrée</span>
+                    <span className="text-muted">À l’entrée{entree.cuisine > 0 ? ', cuisine à équiper comprise' : ''}</span>
                     <span className="font-semibold tabular-nums">{euros(entree.total)}</span>
                   </div>
-                  {meubles.reste > 0 && (
+                  {resteMeubles > 0 && (
                     <div className="mt-1 flex justify-between text-sm">
                       <span className="text-muted">Entrée + meubles restants</span>
-                      <span className="tabular-nums">{euros(entree.total + meubles.reste)}</span>
+                      <span className="tabular-nums">{euros(entree.total + resteMeubles)}</span>
                     </div>
                   )}
                 </Card>
@@ -174,7 +176,9 @@ export function Budget({ ctx }: { ctx: Ctx }) {
           </div>
           <p className="mt-2 text-xs text-muted">
             Par mois : loyer, charges, énergie estimée selon le DPE et assurance habitation. Le carburant compte
-            l’aller-retour de chacun jusqu’au travail, 19 jours par mois.
+            l’aller-retour de chacun jusqu’au travail, 19 jours par mois. À l’entrée : dépôt, honoraires, premier loyer,
+            déménagement, et frigo, plaques et four quand la cuisine est nue (sauf ce que la liste « Meubler » marque comme
+            déjà là ou acheté).
           </p>
         </>
       )}

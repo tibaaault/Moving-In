@@ -2,7 +2,7 @@
 // Prix indicatifs (neuf, milieu de gamme, 2026) : de quoi se faire une idée
 // du budget, l'occasion divise souvent la note par deux ou trois.
 
-import type { Achat, Priorite, StatutAchat } from './types'
+import type { Achat, Annonce, Priorite, StatutAchat } from './types'
 
 export const PIECES = ['Chambre', 'Salon', 'Cuisine', 'Salle de bain', 'Entretien', 'Entrée', 'Bureau', 'Balcon'] as const
 
@@ -113,4 +113,42 @@ export function bilanAchats(achats: Achat[]): Bilan {
 export function manquants(achats: Pick<Achat, 'nom'>[]): Modele[] {
   const noms = new Set(achats.map((a) => a.nom.trim().toLowerCase()))
   return LISTE_DE_BASE.filter((m) => !noms.has(m.nom.toLowerCase()))
+}
+
+// --- Cuisine à équiper ---------------------------------------------------------------
+
+/** Les appareils qu'une cuisine nue oblige à acheter, reconnus aussi sous d'autres noms. */
+const APPAREILS: { modele: Modele; nom: RegExp }[] = [
+  { nom: /frigo|r[ée]frig[ée]rateur/i, modele: LISTE_DE_BASE.find((m) => m.nom === 'Réfrigérateur')! },
+  { nom: /plaque|cuisson|induction|gazini[èe]re/i, modele: LISTE_DE_BASE.find((m) => m.nom === 'Plaques de cuisson')! },
+  { nom: /\bfours?\b|micro-?ondes?/i, modele: LISTE_DE_BASE.find((m) => m.nom.startsWith('Four'))! },
+]
+
+type AchatPrix = Pick<Achat, 'nom' | 'statut' | 'prix_estime' | 'prix_reel'>
+
+const prix = (a: AchatPrix) => a.prix_reel ?? a.prix_estime ?? 0
+
+/**
+ * Ce que coûtera l'équipement d'une cuisine nue : frigo, plaques et four,
+ * sauf ce que l'on a déjà ou que l'on a acheté (liste « Meubler »).
+ */
+export function cuisineAEquiper(a: Pick<Annonce, 'cuisine'>, achats: AchatPrix[]): number {
+  if (a.cuisine !== 'nue') return 0
+  let total = 0
+  for (const { nom, modele } of APPAREILS) {
+    const achat = achats.find((x) => nom.test(x.nom))
+    if (achat && estFait(achat)) continue
+    total += achat ? prix(achat) || modele.prix : modele.prix
+  }
+  return total
+}
+
+/**
+ * Le reste à acheter sans les appareils de cuisine : eux dépendent du
+ * logement et sont comptés annonce par annonce (cuisineAEquiper).
+ */
+export function resteHorsCuisine(achats: AchatPrix[]): number {
+  return achats
+    .filter((x) => !estFait(x) && !APPAREILS.some(({ nom }) => nom.test(x.nom)))
+    .reduce((s, x) => s + prix(x), 0)
 }

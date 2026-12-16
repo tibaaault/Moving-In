@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { alertes, aRelancer, disponibilite, joursDepuis, numeroEtage, scoreAtouts } from '../calcul'
 import { messageRelance, texteEntree, texteFenetre } from '../conseils'
 import { lireAnnonce } from '../parse'
-import { bilanAchats, LISTE_DE_BASE, manquants } from '../meubler'
+import { bilanAchats, cuisineAEquiper, LISTE_DE_BASE, manquants, resteHorsCuisine } from '../meubler'
 import { avancementEdl, defauts, lettreComplement, limiteComplement, photosEdl, PIECES_EDL, recapitulatif } from '../edl'
 import { envoiAuPlusTard, finPreavis, lettreConge, moisPreavis } from '../bail'
 import { lienBienici, lienLeboncoin, SECTEURS, slugBienici } from '../guide'
@@ -102,6 +102,22 @@ describe('meubler', () => {
     expect(manquants([])).toHaveLength(LISTE_DE_BASE.length)
     expect(manquants([{ nom: 'canapé' }, { nom: ' Aspirateur ' }]).map((m) => m.nom)).not.toContain('Canapé')
     expect(manquants([{ nom: 'Aspirateur' }])).toHaveLength(LISTE_DE_BASE.length - 1)
+  })
+
+  it('compte la cuisine à équiper selon le logement et ce qu’on a déjà', () => {
+    // Frigo 450 + plaques 250 + four 200, d'après la liste de base.
+    expect(cuisineAEquiper({ cuisine: 'nue' }, [])).toBe(900)
+    expect(cuisineAEquiper({ cuisine: 'equipee' }, [])).toBe(0)
+    expect(cuisineAEquiper({ cuisine: null }, [])).toBe(0)
+    const achats = [
+      achat({ nom: 'Frigo de Lou', statut: 'deja' }),
+      achat({ nom: 'Plaque induction', prix_estime: 180 }),
+      achat({ nom: 'Fourchettes et couteaux', prix_estime: 40 }),
+      achat({ nom: 'Canapé', prix_estime: 600 }),
+    ]
+    // Le frigo est là, les plaques au prix noté, le four au prix de base ; les fourchettes ne sont pas un four.
+    expect(cuisineAEquiper({ cuisine: 'nue' }, achats)).toBe(380)
+    expect(resteHorsCuisine(achats)).toBe(640)
   })
 })
 

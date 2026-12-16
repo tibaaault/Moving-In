@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { coutEntree, coutMensuel, coutTrajets, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
+import { cuisineAEquiper } from '../meubler'
 import { CRITERES, CUISINES, PARKINGS, STATUTS, STATUTS_ACTIFS } from '../regles'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
@@ -27,6 +28,8 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
     .sort((x, y) => (y.s.total ?? -1) - (x.s.total ?? -1))
 
   const scores = new Map(candidates.map(({ a, s }) => [a.id, s]))
+  // Avec l'équipement de la cuisine quand elle est nue.
+  const entree = (a: Annonce) => coutEntree(a, foyer.reglages.demenagement ?? 300, cuisineAEquiper(a, ctx.donnees.achats)).total
 
   function moyenneAvis(a: Annonce, userId: string): number | null {
     const v = avis.find((x) => x.annonce_id === a.id && x.user_id === userId)
@@ -84,8 +87,8 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
     })),
     {
       label: 'Pour entrer',
-      valeur: (a) => euros(coutEntree(a, foyer.reglages.demenagement ?? 300).total),
-      nombre: (a) => coutEntree(a, foyer.reglages.demenagement ?? 300).total,
+      valeur: (a) => euros(entree(a)),
+      nombre: entree,
       meilleur: 'min',
     },
     { label: 'Statut', valeur: (a) => STATUTS.find((s) => s.id === a.statut)?.label ?? '' },

@@ -19,6 +19,7 @@ import {
 } from '../calcul'
 import { invitationVisite, lettre, messageAnnonceur, messageRelance } from '../conseils'
 import { majAnnonce, supprimerAnnonce } from '../db'
+import { cuisineAEquiper } from '../meubler'
 import { largeurNotee, liste, surface as surfacePlan, verifier } from '../plan'
 import { CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
 import type { Annonce, Statut } from '../types'
@@ -70,7 +71,7 @@ export function Detail({
   const s = score(a, avis, membres, foyer.reglages)
   const trajets = trajetsMembres(a, membres)
   const repere = reperePrix(a, ctx.donnees.annonces)
-  const entree = coutEntree(a, foyer.reglages.demenagement ?? 300)
+  const entree = coutEntree(a, foyer.reglages.demenagement ?? 300, cuisineAEquiper(a, ctx.donnees.achats))
   const cc = loyerCC(a)
   const energie = energieMensuelle(a)
   const carburant = coutTrajets(a, membres)
@@ -236,6 +237,7 @@ export function Detail({
         <Ligne label="Frais d’agence" valeur={euros(entree.agence)} />
         <Ligne label="Premier loyer" valeur={euros(entree.premierLoyer)} />
         <Ligne label="Déménagement (estimé)" valeur={euros(entree.demenagement)} />
+        {entree.cuisine > 0 && <Ligne label="Cuisine à équiper (frigo, plaques, four)" valeur={euros(entree.cuisine)} />}
         <Ligne label="Total à prévoir" valeur={euros(entree.total)} fort />
       </Card>
 
