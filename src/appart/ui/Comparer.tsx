@@ -5,6 +5,8 @@ import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 import { euros, PastilleScore } from './kit'
 import { Vignette } from './Photos'
+import { ApercuPlan } from './ApercuPlan'
+import { liste, surface as surfacePlan } from '../plan'
 
 interface LigneTableau {
   label: string
@@ -141,6 +143,25 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
                 </tr>
               )
             })}
+            {candidates.some(({ a }) => liste(a.plan?.pieces).length > 0) && (
+              <tr>
+                <th className="sticky left-0 z-[1] border-b border-line bg-paper py-2 pr-3 text-left align-top font-normal text-muted">Notre plan</th>
+                {candidates.map(({ a }) => (
+                  <td key={a.id} className="border-b border-line px-2 py-2 align-top">
+                    {liste(a.plan?.pieces).length ? (
+                      <button onClick={() => onOuvrir(a)} className="block w-full" aria-label={`Plan : ${a.titre || 'sans titre'}`}>
+                        <ApercuPlan plan={a.plan!} className="h-24" />
+                        <span className="mt-1 block text-xs text-muted">
+                          {surfacePlan(a.plan!)} m² · {liste(a.plan?.meubles).length} meubles
+                        </span>
+                      </button>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            )}
             <tr>
               <th className="sticky left-0 bg-paper py-2 pr-3 text-left font-normal text-muted">Score détaillé</th>
               {candidates.map(({ a }) => {
