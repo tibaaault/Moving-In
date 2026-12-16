@@ -3,7 +3,7 @@ import { Button, Card, ProgressBar } from '../../ui/components'
 import { trajet } from '../calcul'
 import { aides, lettre, piecesDossier } from '../conseils'
 import { majMembre, majReglages } from '../db'
-import { ARNAQUES, CONSEILS, FILTRES, lienBienici, lienLeboncoin, SECTEURS, SITES, type Secteur } from '../guide'
+import { AGENCES, ARNAQUES, CONSEILS, FILTRES, lienBienici, lienLeboncoin, RECHERCHES, SECTEURS, SITES, type Secteur, type Site } from '../guide'
 import { BUDGET_MAX, INTERDITS, TACHES } from '../regles'
 import type { Membre } from '../types'
 import type { Ctx } from './contexte'
@@ -260,20 +260,17 @@ function Chercher({ ctx }: { ctx: Ctx }) {
       </Card>
 
       <Titre>Où chercher</Titre>
-      <div className="space-y-2">
-        {SITES.map((s) => (
-          <a
-            key={s.nom}
-            href={s.url}
-            target="_blank"
-            rel="noreferrer"
-            className="block rounded-2xl border border-line bg-surface p-4 active:opacity-70"
-          >
-            <div className="font-semibold">{s.nom} ↗</div>
-            <div className="mt-0.5 text-sm text-muted">{s.note}</div>
-          </a>
-        ))}
-      </div>
+      <ListeSites sites={SITES} />
+
+      <Titre>Agences du Vieux-Lille</Titre>
+      <p className="-mt-1 mb-2 text-sm text-muted">
+        Les T2 avec parking partent souvent avant d’arriver sur les grands sites : appelez pour laisser vos critères
+        (non meublé, place de parking, entrée en janvier ou février, {max} € charges comprises maximum).
+      </p>
+      <ListeSites sites={AGENCES} />
+
+      <Titre>Recherches déjà ciblées</Titre>
+      <ListeSites sites={RECHERCHES} />
 
       <Titre>Pour décrocher l’appart</Titre>
       <Card className="!p-4">
@@ -420,6 +417,25 @@ function Demenagement({ ctx }: { ctx: Ctx }) {
             ))}
           </Card>
         </div>
+      ))}
+    </div>
+  )
+}
+
+function ListeSites({ sites }: { sites: Site[] }) {
+  return (
+    <div className="space-y-2">
+      {sites.map((s) => (
+        <a
+          key={s.nom}
+          href={s.url}
+          target="_blank"
+          rel="noreferrer"
+          className="block rounded-2xl border border-line bg-surface p-4 active:opacity-70"
+        >
+          <div className="font-semibold">{s.nom} ↗</div>
+          <div className="mt-0.5 text-sm text-muted">{s.note}</div>
+        </a>
       ))}
     </div>
   )

@@ -78,7 +78,9 @@ les données.
   Avance Loca-Pass, APL, AL'in), **recherche Leboncoin déjà filtrée** (non
   meublé, budget, 2 pièces, vos communes) à enregistrer en alerte, et liens
   Bien’ici par commune, où et
-  comment chercher, arnaques, guide des
+  comment chercher (dont les agences du Vieux-Lille qui louent des T2 avec
+  parking, à appeler avant que leurs biens n'arrivent sur les grands
+  sites), arnaques, guide des
   secteurs avec les trajets, **bail** (ce qu'il doit contenir, clauses sans
   effet, lettre de congé avec le préavis calculé : 1 mois en zone tendue),
   rétroplanning du déménagement avec les dates, et **liste pour

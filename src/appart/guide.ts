@@ -141,6 +141,26 @@ export const SITES: Site[] = [
 ]
 
 /**
+ * Agences qui ont publié des T2 non meublés avec parking dans le
+ * Vieux-Lille (repérées dans les résultats de recherche, décembre 2026).
+ * Beaucoup de biens avec place de parking y partent avant d'arriver sur
+ * les grands sites : un appel pour laisser ses critères vaut le coup.
+ */
+export const AGENCES: Site[] = [
+  { nom: 'Le Lion Immobilier', url: 'https://www.le-lion-immobilier.fr/', note: 'Plusieurs T2 non meublés avec parking dans le Vieux-Lille.' },
+  { nom: 'Requin Immobilier', url: 'https://requin-immobilier.com/', note: 'Locations dans le Vieux-Lille.' },
+  { nom: 'GLV Immobilier', url: 'https://www.glv-immobilier.fr/', note: 'Petites surfaces et T2 du Vieux-Lille.' },
+  { nom: 'Lille Immo', url: 'https://www.lille-immo.fr/', note: 'Locations à Lille, dont des T2.' },
+]
+
+/** Recherches complémentaires déjà ciblées (ouvertes telles quelles, sans filtre de loyer). */
+export const RECHERCHES: Site[] = [
+  { nom: 'SeLoger · T2 à Lille', url: 'https://www.seloger.com/recherche/location/appartement/piece-2/hauts-de-france/lille-59000/ad08fr23619', note: 'Ajoutez les filtres parking et non meublé.' },
+  { nom: 'Logic-immo · Cysoing', url: 'https://www.logic-immo.com/recherche-immo/location/immobilier/hauts-de-france/cysoing-59830/ad08fr23440', note: 'Peu d’annonces dans la Pévèle : regardez aussi les maisons.' },
+  { nom: 'Trovit · T2 Vieux-Lille', url: 'https://immo.trovit.fr/location-t2-vieux-lille', note: 'Agrégateur : retrouve des annonces d’agences absentes ailleurs.' },
+]
+
+/**
  * Recherche Leboncoin déjà filtrée : location, appartement ou maison, non
  * meublé, loyer maximum, nombre de pièces minimum, communes choisies.
  */
