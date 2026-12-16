@@ -65,6 +65,7 @@ import type { Ctx } from './contexte'
 import { Titre } from './kit'
 import { useUrls } from './Photos'
 import { Contour } from './ApercuPlan'
+import { expositionAnnoncee } from '../soleil'
 
 const Plan3D = lazy(() => import('./Plan3D'))
 
@@ -693,7 +694,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
 
       {vue === '3d' ? (
         <Suspense fallback={<div className="h-[62dvh] rounded-2xl border border-line" />}>
-          <Plan3D plan={plan} onNord={(nord) => appliquer((p) => ({ ...p, nord }))} />
+          <Plan3D plan={plan} onNord={(nord) => appliquer((p) => ({ ...p, nord }))} exposition={expositionAnnoncee(vivante.texte_source)} />
         </Suspense>
       ) : (
         <>

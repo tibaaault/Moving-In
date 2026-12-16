@@ -128,6 +128,20 @@ export function capDeFenetre(cote: Cote, nord: number): number {
   return norm(VERS_L_EXTERIEUR[cote] - nord)
 }
 
+/**
+ * L'exposition que donne l'annonce (« exposé sud-ouest », « plein sud »,
+ * « orientation est »), en degrés depuis le nord ; null si elle n'en dit rien.
+ */
+export function expositionAnnoncee(texte: string | null | undefined): number | null {
+  if (!texte) return null
+  const m = texte.match(
+    /\b(?:expo(?:s[ée]e?s?|sition)?|orient[ée]e?s?|orientation|plein)\s*(?::\s*)?(?:(?:au|vers\s+l[ae]|vers\s+l['’]|à\s+l['’]|à)\s*)?(?:plein\s+)?(sud[\s-]*ouest|sud[\s-]*est|nord[\s-]*ouest|nord[\s-]*est|sud|nord|est|ouest)\b/i,
+  )
+  if (!m) return null
+  const mot = m[1].toLowerCase().replace(/[\s-]+/g, '-')
+  return CAP.find((c) => c.label === mot)?.deg ?? null
+}
+
 /** Le point cardinal le plus proche d'un cap. */
 export function nomCap(deg: number): (typeof CAP)[number] {
   return CAP[Math.round(norm(deg) / 45) % 8]

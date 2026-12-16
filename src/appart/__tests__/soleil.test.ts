@@ -3,6 +3,7 @@ import { exemple } from '../plan'
 import {
   capDeFenetre,
   decalageParis,
+  expositionAnnoncee,
   fenetreReference,
   instantParis,
   leverCoucher,
@@ -55,6 +56,13 @@ describe('soleil à Lille', () => {
     expect(nomCap(215).label).toBe('sud-ouest')
     expect(nomCap(200).label).toBe('sud')
     expect(nomCap(350).label).toBe('nord')
+    expect(expositionAnnoncee('Beau T2 lumineux, exposé Sud-Ouest, au 2e étage')).toBe(225)
+    expect(expositionAnnoncee('séjour plein sud avec balcon')).toBe(180)
+    expect(expositionAnnoncee('Orientation : est')).toBe(90)
+    expect(expositionAnnoncee('exposition nord est')).toBe(45)
+    // « est » tout seul, c'est le verbe.
+    expect(expositionAnnoncee('Le séjour est lumineux, il est au calme')).toBeNull()
+    expect(expositionAnnoncee(null)).toBeNull()
     const ref = fenetreReference(exemple())!
     expect(ref.piece).toBe('Séjour et cuisine')
   })
