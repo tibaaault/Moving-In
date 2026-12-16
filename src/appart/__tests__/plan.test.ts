@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest'
+import {
+  aimanterMeuble,
+  aimanterPiece,
+  boite,
+  changer,
+  deplacerPiece,
+  exemple,
+  modeleDepuisNom,
+  murs,
+  nouveauMeuble,
+  poser,
+  retirer,
+  surface,
+  verifier,
+  type Plan,
+} from '../plan'
+
+const deuxPieces = (): Plan => ({
+  pieces: {
+    a: { id: 'a', nom: 'Séjour', type: 'sejour', x: 0, y: 0, l: 400, p: 300 },
+    b: { id: 'b', nom: 'Chambre', type: 'chambre', x: 400, y: 0, l: 300, p: 300 },
+  },
+})
+
+describe('plan : géométrie', () => {
+  it('fait tourner l’emprise d’un meuble par quarts de tour', () => {
+    const m = { x: 100, y: 100, l: 200, p: 90, rot: 0 as const }
+    expect(boite(m)).toEqual({ x1: 0, y1: 55, x2: 200, y2: 145 })
+    expect(boite({ ...m, rot: 90 })).toEqual({ x1: 55, y1: 0, x2: 145, y2: 200 })
+  })
+
+  it('ne monte qu’un mur là où deux pièces se touchent', () => {
+    const m = murs(deuxPieces())
+    const communs = m.filter((x) => x.o === 'v' && x.c === 400)
+    expect(communs).toHaveLength(1)
+    expect(communs[0]).toMatchObject({ a: 0, b: 300, z1: 0, z2: 250 })
+    // Haut et bas : un seul mur continu de 0 à 700.
+    expect(m.filter((x) => x.o === 'h' && x.c === 0)).toEqual([{ o: 'h', c: 0, a: 0, b: 700, z1: 0, z2: 250 }])
+  })
+
+  it('découpe le mur pour une porte (linteau) et une fenêtre (allège + linteau)', () => {
+    const p = deuxPieces()
+    p.ouvertures = {
+      d: { id: 'd', type: 'porte', piece: 'a', cote: 'e', pos: 100, largeur: 80 },
+      f: { id: 'f', type: 'fenetre', piece: 'a', cote: 'n', pos: 50, largeur: 120 },
+    }
+    const m = murs(p)
+    const commun = m.filter((x) => x.o === 'v' && x.c === 400).sort((u, v) => u.a - v.a || u.z1 - v.z1)
+    expect(commun).toEqual([
+      { o: 'v', c: 400, a: 0, b: 100, z1: 0, z2: 250 },
+      { o: 'v', c: 400, a: 100, b: 180, z1: 204, z2: 250 },
+      { o: 'v', c: 400, a: 180, b: 300, z1: 0, z2: 250 },
+    ])
+    const haut = m.filter((x) => x.o === 'h' && x.c === 0 && x.a < 200)
+    expect(haut).toContainEqual({ o: 'h', c: 0, a: 50, b: 170, z1: 0, z2: 95 })
+    expect(haut).toContainEqual({ o: 'h', c: 0, a: 50, b: 170, z1: 215, z2: 250 })
+  })
+
+  it('ouvre complètement le mur pour un passage sans porte', () => {
+    const p = deuxPieces()
+    p.ouvertures = { o: { id: 'o', type: 'passage', piece: 'b', cote: 'o', pos: 0, largeur: 300 } }
+    expect(murs(p).filter((x) => x.o === 'v' && x.c === 400)).toEqual([])
+  })
+
+  it('compte la surface sans le balcon', () => {
+    const p = deuxPieces()
+    p.pieces!.c = { id: 'c', nom: 'Balcon', type: 'balcon', x: 0, y: 300, l: 400, p: 100 }
+    expect(surface(p)).toBe(21)
+  })
+})
+
+describe('plan : vérifications', () => {
+  it('ne trouve rien à redire à l’exemple', () => {
+    expect(verifier(exemple())).toEqual([])
+  })
+
+  it('signale un passage trop étroit, un chevauchement et un meuble hors des murs', () => {
+    const p = deuxPieces()
+    const lit = { ...nouveauMeuble('armoire', 100, 50), id: 'x' }
+    const commode = { ...nouveauMeuble('commode', 100, 130), id: 'y' }
+    const canape = { ...nouveauMeuble('canape3', 200, 50), id: 'z' }
+    const dehors = { ...nouveauMeuble('bloc', 690, 150), id: 'w' }
+    p.meubles = { x: lit, y: commode, z: canape, w: dehors }
+    const textes = verifier(p).map((r) => r.texte)
+    expect(textes).toContain('Passage de 28 cm entre armoire et commode (60 cm conseillés).')
+    expect(textes).toContain('Armoire et canapé 3 places se chevauchent.')
+    expect(textes).toContain('Autre meuble dépasse des murs.')
+  })
+
+  it('accepte les chaises glissées sous la table', () => {
+    const p = deuxPieces()
+    p.meubles = {
+      t: { ...nouveauMeuble('table4', 200, 150), id: 't' },
+      c: { ...nouveauMeuble('chaise', 200, 200), id: 'c' },
+    }
+    expect(verifier(p)).toEqual([])
+  })
+
+  it('voit une porte qui heurte un meuble et une fenêtre masquée', () => {
+    const p = deuxPieces()
+    p.ouvertures = {
+      d: { id: 'd', type: 'porte', piece: 'b', cote: 'o', pos: 20, largeur: 80 },
+      f: { id: 'f', type: 'fenetre', piece: 'a', cote: 'n', pos: 50, largeur: 120 },
+    }
+    p.meubles = {
+      a: { ...nouveauMeuble('armoire', 450, 60), id: 'a' },
+      b: { ...nouveauMeuble('bibliotheque', 110, 15), id: 'b' },
+    }
+    const textes = verifier(p).map((r) => r.texte)
+    expect(textes).toContain('La porte de « Chambre » heurte armoire.')
+    expect(textes).toContain('Bibliothèque masque une fenêtre.')
+  })
+
+  it('remarque un lit accessible d’un seul côté', () => {
+    const p = deuxPieces()
+    p.meubles = { l: { ...nouveauMeuble('lit160', 400 + 83, 150), id: 'l' } }
+    expect(verifier(p).map((r) => r.texte)[0]).toMatch(/un seul côté accessible/)
+  })
+})
+
+describe('plan : modifications et aimantation', () => {
+  it('pose, change et retire des objets ; une pièce emporte ses ouvertures', () => {
+    let p = deuxPieces()
+    p = poser('ouvertures', { id: 'o', type: 'porte', piece: 'a', cote: 'e', pos: 10, largeur: 80 })(p)
+    p = changer('pieces', 'a', { nom: 'Salon' })(p)
+    expect(p.pieces!.a.nom).toBe('Salon')
+    p = retirer('pieces', 'a')(p)
+    expect(p.pieces!.a).toBeUndefined()
+    expect(p.ouvertures).toEqual({})
+    // Changer un objet supprimé entre-temps par l'autre ne le recrée pas.
+    expect(changer('pieces', 'a', { nom: 'X' })(p).pieces!.a).toBeUndefined()
+  })
+
+  it('déplace une pièce avec ses meubles', () => {
+    let p = deuxPieces()
+    p.meubles = { m: { ...nouveauMeuble('lit160', 550, 150), id: 'm' } }
+    p = deplacerPiece('b', 50, 0, ['m'])(p)
+    expect(p.pieces!.b.x).toBe(450)
+    expect(p.meubles!.m.x).toBe(600)
+  })
+
+  it('colle une pièce au bord d’une autre et un meuble contre le mur', () => {
+    const p = deuxPieces()
+    expect(aimanterPiece(p, p.pieces!.b, 412, 7)).toEqual({ x: 400, y: 0 })
+    const m = nouveauMeuble('armoire', 0, 0)
+    expect(aimanterMeuble(p, m, 58, 40)).toEqual({ x: 50, y: 30 })
+  })
+
+  it('reconnaît les objets de la liste « Meubler »', () => {
+    expect(modeleDepuisNom('Canapé')).toBe('canape3')
+    expect(modeleDepuisNom('Table basse')).toBe('table_basse')
+    expect(modeleDepuisNom('Table + 2 chaises')).toBe('table4')
+    expect(modeleDepuisNom('Matelas 160×200')).toBe('lit160')
+    expect(modeleDepuisNom('Armoire ou penderie')).toBe('armoire')
+    expect(modeleDepuisNom('Couette, oreillers')).toBeNull()
+  })
+})

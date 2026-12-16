@@ -386,6 +386,15 @@ alter table public.appart_annonces
   add column if not exists edl jsonb not null default '{}'::jsonb;
 
 -- ============================================================================
+--  Plan du logement et meubles posés dessus (pièces, portes, fenêtres).
+--  Format décrit côté application (src/appart/plan.ts, type Plan).
+-- ============================================================================
+alter table public.appart_annonces
+  add column if not exists plan jsonb not null default '{}'::jsonb;
+comment on column public.appart_annonces.plan is
+  'Plan dessiné par le couple : pièces, ouvertures et meubles en centimètres (voir src/appart/plan.ts).';
+
+-- ============================================================================
 --  Notifications : appareils abonnés, clés VAPID (lues par la fonction
 --  serveur supabase/functions/appart-notifier uniquement).
 -- ============================================================================

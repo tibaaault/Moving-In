@@ -1,0 +1,840 @@
+// Éditeur du plan : pièces, portes et fenêtres, meubles, vus de dessus.
+// Chaque geste est appliqué tout de suite à l'écran, puis enregistré comme
+// une modification rejouée sur la dernière version en base (majPlan) : si
+// l'autre aménage en même temps, ses changements sont gardés.
+
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Button, Card } from '../../ui/components'
+import { majPlan } from '../db'
+import {
+  aimanterMeuble,
+  aimanterPiece,
+  arrondi,
+  boite,
+  bornes,
+  CATALOGUE,
+  changer,
+  COTES,
+  deplacerPiece,
+  effacerMeubles,
+  exemple,
+  liste,
+  ligneOuverture,
+  longueurMur,
+  modele,
+  modeleDepuisNom,
+  murs,
+  nouveauMeuble,
+  nouvelId,
+  OUVERTURES,
+  pieceEn,
+  poser,
+  retirer,
+  surface,
+  toutEffacer,
+  TYPES_PIECE,
+  verifier,
+  zonePorte,
+  type Categorie,
+  type Collection,
+  type Cote,
+  type Meuble,
+  type Modif,
+  type Ouverture,
+  type Piece,
+  type Plan,
+  type Rotation,
+  type TypeMeuble,
+  type TypeOuverture,
+  type TypePiece,
+} from '../plan'
+import type { Annonce } from '../types'
+import type { Ctx } from './contexte'
+import { Titre } from './kit'
+
+const Plan3D = lazy(() => import('./Plan3D'))
+
+type Selection = { coll: Collection; id: string } | null
+type Cadre = { x: number; y: number; w: number; h: number }
+
+const COULEURS: Record<Categorie, string> = {
+  Salon: '#c7d5e4',
+  Chambre: '#e5d2bf',
+  Cuisine: '#d9dadb',
+  'Salle de bain': '#cbe3ec',
+  Divers: '#ddd7c9',
+}
+
+/** Champ numérique en centimètres, enregistré quand on le quitte. */
+function ChampCm({ label, valeur, onValide, min = 1 }: { label: string; valeur: number; onValide: (v: number) => void; min?: number }) {
+  // null quand on ne tape pas : le champ montre alors la valeur à jour.
+  const [texte, setTexte] = useState<string | null>(null)
+  const valider = () => {
+    const v = Number((texte ?? '').replace(',', '.'))
+    if (texte !== null && Number.isFinite(v) && v >= min && Math.round(v) !== Math.round(valeur)) onValide(Math.round(v))
+    setTexte(null)
+  }
+  return (
+    <label className="block text-sm">
+      <span className="text-muted">{label}</span>
+      <span className="mt-1 flex items-center rounded-xl border border-line bg-surface pr-3">
+        <input
+          className="min-h-11 w-full min-w-0 bg-transparent px-3 outline-none"
+          inputMode="numeric"
+          value={texte ?? String(Math.round(valeur))}
+          onChange={(e) => setTexte(e.target.value)}
+          onBlur={valider}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+        <span className="text-xs text-muted">cm</span>
+      </span>
+    </label>
+  )
+}
+
+function ChampTexte({ label, valeur, onValide }: { label: string; valeur: string; onValide: (v: string) => void }) {
+  const [texte, setTexte] = useState<string | null>(null)
+  return (
+    <label className="block text-sm">
+      <span className="text-muted">{label}</span>
+      <input
+        className="mt-1 block min-h-11 w-full rounded-xl border border-line bg-surface px-3"
+        value={texte ?? valeur}
+        onChange={(e) => setTexte(e.target.value)}
+        onBlur={() => {
+          if (texte?.trim() && texte.trim() !== valeur) onValide(texte.trim())
+          setTexte(null)
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+    </label>
+  )
+}
+
+function Liste<T extends string>({ label, valeur, options, onChange }: { label: string; valeur: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <label className="block text-sm">
+      <span className="text-muted">{label}</span>
+      <select
+        className="mt-1 block min-h-11 w-full rounded-xl border border-line bg-surface px-3"
+        value={valeur}
+        onChange={(e) => onChange(e.target.value as T)}
+      >
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+type Geste =
+  | { type: 'meuble'; id: string; depart: DOMPoint; x: number; y: number; bouge: boolean }
+  | { type: 'piece'; id: string; depart: DOMPoint; x: number; y: number; meubles: string[]; bouge: boolean }
+  | { type: 'taille'; id: string; depart: DOMPoint; l: number; p: number; bouge: boolean }
+  | { type: 'ouverture'; id: string; depart: DOMPoint; pos: number; bouge: boolean }
+  | { type: 'vue'; depart: DOMPoint; cadre: Cadre; inverse: DOMMatrix }
+  | { type: 'pince'; d0: number; milieu: DOMPoint; cadre: Cadre }
+
+export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
+  const distant = ctx.donnees.annonces.find((a) => a.id === annonce.id)?.plan ?? annonce.plan ?? {}
+  const distantJson = JSON.stringify(distant)
+  const [plan, setPlan] = useState<Plan>(distant)
+  const [sel, setSel] = useState<Selection>(null)
+  const [vue, setVue] = useState<'plan' | '3d'>('plan')
+  const [catalogue, setCatalogue] = useState(false)
+  const [erreur, setErreur] = useState<string | null>(null)
+  const [cadre, setCadre] = useState<Cadre | null>(null)
+  const envois = useRef(0)
+  const file = useRef<Promise<void>>(Promise.resolve())
+  const geste = useRef<Geste | null>(null)
+  const doigts = useRef(new Map<number, { x: number; y: number }>())
+  const svg = useRef<SVGSVGElement>(null)
+
+  // Ce que l'autre a changé arrive par la relecture : on le prend quand rien n'est en cours ici.
+  useEffect(() => {
+    if (envois.current === 0 && !geste.current) setPlan(JSON.parse(distantJson) as Plan)
+  }, [distantJson])
+
+  /** Enregistre une modification déjà visible à l'écran. */
+  function envoyer(modif: Modif) {
+    envois.current++
+    setErreur(null)
+    file.current = file.current
+      .then(() => majPlan(annonce.id, modif))
+      .catch((e: Error) => setErreur(`Pas enregistré : ${e.message}`))
+      .finally(() => {
+        envois.current--
+        if (envois.current === 0) void ctx.recharger()
+      })
+  }
+  function appliquer(modif: Modif) {
+    setPlan((p) => modif(p))
+    envoyer(modif)
+  }
+
+  const pieces = liste(plan.pieces)
+  const meubles = liste(plan.meubles)
+  const ouvertures = liste(plan.ouvertures)
+  const remarques = useMemo(() => verifier(plan), [plan])
+  const lesMurs = useMemo(() => murs(plan), [plan])
+  const b = bornes(plan) ?? { x1: 0, y1: 0, x2: 600, y2: 450 }
+  const auto: Cadre = { x: b.x1 - 50, y: b.y1 - 50, w: b.x2 - b.x1 + 100, h: b.y2 - b.y1 + 100 }
+  const vb = cadre ?? auto
+  const fs = Math.max(vb.w, vb.h * 0.8) / 30
+
+  const choisie = sel ? (plan[sel.coll]?.[sel.id] as Piece | Ouverture | Meuble | undefined) : undefined
+  const piece = sel?.coll === 'pieces' ? (choisie as Piece | undefined) : undefined
+  const ouverture = sel?.coll === 'ouvertures' ? (choisie as Ouverture | undefined) : undefined
+  const meuble = sel?.coll === 'meubles' ? (choisie as Meuble | undefined) : undefined
+
+  // --- Gestes ---------------------------------------------------------------
+
+  function point(e: { clientX: number; clientY: number }, inverse?: DOMMatrix): DOMPoint {
+    const s = svg.current!
+    const m = inverse ?? s.getScreenCTM()!.inverse()
+    return new DOMPoint(e.clientX, e.clientY).matrixTransform(m)
+  }
+
+  function commencer(e: React.PointerEvent, g: Geste, s: Selection) {
+    e.stopPropagation()
+    svg.current?.setPointerCapture(e.pointerId)
+    doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    geste.current = g
+    if (s) setSel(s)
+  }
+
+  function surFond(e: React.PointerEvent) {
+    svg.current?.setPointerCapture(e.pointerId)
+    doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (doigts.current.size === 2) {
+      const [a, c] = [...doigts.current.values()]
+      const inverse = svg.current!.getScreenCTM()!.inverse()
+      geste.current = { type: 'pince', d0: Math.hypot(a.x - c.x, a.y - c.y), milieu: point({ clientX: (a.x + c.x) / 2, clientY: (a.y + c.y) / 2 }, inverse), cadre: vb }
+      return
+    }
+    const inverse = svg.current!.getScreenCTM()!.inverse()
+    geste.current = { type: 'vue', depart: point(e, inverse), cadre: vb, inverse }
+  }
+
+  function bouger(e: React.PointerEvent) {
+    if (doigts.current.has(e.pointerId)) doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const g = geste.current
+    if (!g) return
+    if (g.type === 'pince') {
+      const [a, c] = [...doigts.current.values()]
+      if (!a || !c) return
+      const k = Math.min(4, Math.max(0.25, g.d0 / Math.max(10, Math.hypot(a.x - c.x, a.y - c.y))))
+      setCadre({ x: g.milieu.x - (g.milieu.x - g.cadre.x) * k, y: g.milieu.y - (g.milieu.y - g.cadre.y) * k, w: g.cadre.w * k, h: g.cadre.h * k })
+      return
+    }
+    if (g.type === 'vue') {
+      const p = point(e, g.inverse)
+      setCadre({ ...g.cadre, x: g.cadre.x - (p.x - g.depart.x), y: g.cadre.y - (p.y - g.depart.y) })
+      return
+    }
+    const p = point(e)
+    const dx = p.x - g.depart.x
+    const dy = p.y - g.depart.y
+    if (!g.bouge && Math.hypot(dx, dy) < 4) return
+    g.bouge = true
+    if (g.type === 'meuble') {
+      const m = plan.meubles?.[g.id]
+      if (!m) return
+      const pos = aimanterMeuble(plan, m, g.x + dx, g.y + dy)
+      setPlan(changer('meubles', g.id, pos))
+    } else if (g.type === 'piece') {
+      const pc = plan.pieces?.[g.id]
+      if (!pc) return
+      const pos = aimanterPiece(plan, pc, g.x + dx, g.y + dy)
+      setPlan(deplacerPiece(g.id, pos.x - pc.x, pos.y - pc.y, g.meubles))
+    } else if (g.type === 'taille') {
+      const pc = plan.pieces?.[g.id]
+      if (!pc) return
+      const autres = pieces.filter((q) => q.id !== g.id)
+      const colle = (v: number, cibles: number[]) => cibles.find((c) => Math.abs(c - v) <= 15) ?? arrondi(v)
+      const droite = colle(pc.x + g.l + dx, autres.flatMap((q) => [q.x, q.x + q.l]))
+      const bas = colle(pc.y + g.p + dy, autres.flatMap((q) => [q.y, q.y + q.p]))
+      setPlan(changer('pieces', g.id, { l: Math.max(60, droite - pc.x), p: Math.max(60, bas - pc.y) }))
+    } else if (g.type === 'ouverture') {
+      const o = plan.ouvertures?.[g.id]
+      const pc = o && plan.pieces?.[o.piece]
+      if (!o || !pc) return
+      const d = o.cote === 'n' || o.cote === 's' ? dx : dy
+      const pos = Math.max(0, Math.min(longueurMur(pc, o.cote) - o.largeur, arrondi(g.pos + d)))
+      setPlan(changer('ouvertures', g.id, { pos }))
+    }
+  }
+
+  function finir(e: React.PointerEvent) {
+    doigts.current.delete(e.pointerId)
+    const g = geste.current
+    if (!g) return
+    if (g.type === 'pince') {
+      if (doigts.current.size < 2) geste.current = null
+      return
+    }
+    geste.current = null
+    if (g.type === 'vue') {
+      // Un simple toucher sur le fond désélectionne.
+      const p = point(e, g.inverse)
+      if (Math.hypot(p.x - g.depart.x, p.y - g.depart.y) < 4) setSel(null)
+      return
+    }
+    if (!g.bouge) return
+    if (g.type === 'meuble') {
+      const m = plan.meubles?.[g.id]
+      if (m) envoyer(changer('meubles', g.id, { x: m.x, y: m.y }))
+    } else if (g.type === 'piece') {
+      const pc = plan.pieces?.[g.id]
+      if (pc) envoyer(deplacerPiece(g.id, pc.x - g.x, pc.y - g.y, g.meubles))
+    } else if (g.type === 'taille') {
+      const pc = plan.pieces?.[g.id]
+      if (pc) envoyer(changer('pieces', g.id, { l: pc.l, p: pc.p }))
+    } else if (g.type === 'ouverture') {
+      const o = plan.ouvertures?.[g.id]
+      if (o) envoyer(changer('ouvertures', g.id, { pos: o.pos }))
+    }
+  }
+
+  function zoomer(k: number) {
+    setCadre({ x: vb.x + (vb.w * (1 - k)) / 2, y: vb.y + (vb.h * (1 - k)) / 2, w: vb.w * k, h: vb.h * k })
+  }
+
+  // Molette (ordinateur) : zoom autour du pointeur, sans faire défiler la page.
+  const svgVisible = vue === 'plan' && pieces.length > 0
+  useEffect(() => {
+    const el = svg.current
+    if (!el) return
+    const f = (e: WheelEvent) => {
+      e.preventDefault()
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(el.getScreenCTM()!.inverse())
+      const k = e.deltaY > 0 ? 1.12 : 1 / 1.12
+      setCadre({ x: p.x - (p.x - vb.x) * k, y: p.y - (p.y - vb.y) * k, w: vb.w * k, h: vb.h * k })
+    }
+    el.addEventListener('wheel', f, { passive: false })
+    return () => el.removeEventListener('wheel', f)
+  }, [svgVisible, vb.x, vb.y, vb.w, vb.h])
+
+  // --- Ajouts ---------------------------------------------------------------
+
+  /** Où poser un nouvel objet : dans la pièce choisie, sinon au centre de la vue. */
+  function centre(): { x: number; y: number; piece?: Piece } {
+    const pc = piece ?? (meuble ? pieceEn(plan, meuble.x, meuble.y) : undefined) ?? pieces[0]
+    if (pc) return { x: pc.x + pc.l / 2, y: pc.y + pc.p / 2, piece: pc }
+    return { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 }
+  }
+
+  function ajouterPiece() {
+    const droite = pieces.length ? Math.max(...pieces.map((q) => q.x + q.l)) : 0
+    const haut = pieces.length ? Math.min(...pieces.map((q) => q.y)) : 0
+    const p: Piece = { id: nouvelId(), nom: pieces.length ? `Pièce ${pieces.length + 1}` : 'Séjour', type: pieces.length ? 'chambre' : 'sejour', x: droite, y: haut, l: 300, p: 300 }
+    appliquer(poser('pieces', p))
+    setSel({ coll: 'pieces', id: p.id })
+    setCadre(null)
+  }
+
+  function ajouterMeuble(type: TypeMeuble) {
+    const c = centre()
+    const m = nouveauMeuble(type, arrondi(c.x), arrondi(c.y))
+    appliquer(poser('meubles', m))
+    setSel({ coll: 'meubles', id: m.id })
+    setCatalogue(false)
+  }
+
+  function ajouterOuverture(pc: Piece, type: TypeOuverture, cote: Cote) {
+    const largeur = OUVERTURES[type].largeur
+    const o: Ouverture = { id: nouvelId(), type, piece: pc.id, cote, largeur, pos: arrondi(Math.max(0, (longueurMur(pc, cote) - largeur) / 2)) }
+    appliquer(poser('ouvertures', o))
+    setSel({ coll: 'ouvertures', id: o.id })
+  }
+
+  // Objets de la liste « Meubler » qu'on sait dessiner et pas encore placés.
+  const PIECES_ACHAT: Record<string, TypePiece> = { Chambre: 'chambre', Salon: 'sejour', Cuisine: 'cuisine', 'Salle de bain': 'sdb', Entrée: 'entree' }
+  const aPlacer = ctx.donnees.achats.filter((a) => modeleDepuisNom(a.nom) && !meubles.some((m) => m.achat === a.id))
+
+  function placerListe() {
+    let n = 0
+    const modifs: Modif[] = []
+    for (const a of aPlacer) {
+      const type = modeleDepuisNom(a.nom)!
+      const pc = pieces.find((q) => q.type === PIECES_ACHAT[a.piece ?? '']) ?? (a.piece === 'Cuisine' ? pieces.find((q) => q.type === 'sejour') : undefined) ?? pieces[0]
+      const x = pc ? pc.x + pc.l / 2 + ((n % 3) - 1) * 25 : 100 + n * 30
+      const y = pc ? pc.y + pc.p / 2 + Math.floor(n / 3) * 25 : 100
+      const m = { ...nouveauMeuble(type, arrondi(x), arrondi(y), a.id), nom: a.nom.length <= 26 ? a.nom : modele(type).nom }
+      modifs.push(poser('meubles', m))
+      n++
+    }
+    if (modifs.length) appliquer((p) => modifs.reduce((acc, f) => f(acc), p))
+  }
+
+  // --- Rendu ----------------------------------------------------------------
+
+  const vide = !pieces.length
+
+  if (vide)
+    return (
+      <div className="space-y-4">
+        <Card className="space-y-3 !p-4">
+          <h2 className="font-semibold">Aménager avant d’emménager</h2>
+          <p className="text-sm text-muted">
+            Dessinez le logement pièce par pièce avec ses dimensions (le plan de l’annonce ou les mesures prises en visite),
+            ajoutez portes et fenêtres, puis vos meubles. La vue 3D montre ce que ça donne, et l’application signale ce qui
+            coince : passages trop étroits, porte qui heurte un meuble, fenêtre masquée.
+          </p>
+          <Button className="w-full" onClick={ajouterPiece}>
+            Commencer par une pièce
+          </Button>
+          <Button variant="ghost" className="w-full" onClick={() => appliquer(() => exemple())}>
+            Essayer avec un exemple (T2 de 45 m²)
+          </Button>
+        </Card>
+        {erreur && <p className="text-sm text-wrong">{erreur}</p>}
+      </div>
+    )
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 text-sm">
+        <div className="flex overflow-hidden rounded-lg border border-line">
+          {(['plan', '3d'] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => setVue(v)}
+              className={`px-4 py-1.5 ${vue === v ? 'bg-accent-soft font-medium text-accent' : 'text-muted'}`}
+              aria-pressed={vue === v}
+            >
+              {v === 'plan' ? 'Plan' : '3D'}
+            </button>
+          ))}
+        </div>
+        <span className="ml-auto text-xs text-muted">
+          {surface(plan)} m² tracés{annonce.surface ? ` · annonce : ${annonce.surface} m²` : ''}
+        </span>
+      </div>
+
+      {vue === '3d' ? (
+        <Suspense fallback={<div className="h-[62dvh] rounded-2xl border border-line" />}>
+          <Plan3D plan={plan} />
+        </Suspense>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <button className="rounded-lg border border-line px-3 py-1.5" onClick={ajouterPiece}>
+              + Pièce
+            </button>
+            <button className="rounded-lg border border-line px-3 py-1.5" onClick={() => setCatalogue(!catalogue)} aria-expanded={catalogue}>
+              + Meuble
+            </button>
+            {aPlacer.length > 0 && (
+              <button className="rounded-lg border border-accent px-3 py-1.5 text-accent" onClick={placerListe}>
+                + Notre liste ({aPlacer.length})
+              </button>
+            )}
+            <div className="ml-auto flex overflow-hidden rounded-lg border border-line">
+              <button className="px-3 py-1.5" onClick={() => zoomer(1 / 1.3)} aria-label="Zoomer">
+                +
+              </button>
+              <button className="border-x border-line px-3 py-1.5" onClick={() => zoomer(1.3)} aria-label="Dézoomer">
+                −
+              </button>
+              <button className="px-3 py-1.5" onClick={() => setCadre(null)} aria-label="Tout voir">
+                ⤢
+              </button>
+            </div>
+          </div>
+
+          {catalogue && (
+            <Card className="!p-3">
+              {(['Salon', 'Chambre', 'Cuisine', 'Salle de bain', 'Divers'] as Categorie[]).map((cat) => (
+                <div key={cat} className="mb-2 last:mb-0">
+                  <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{cat}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(Object.entries(CATALOGUE) as [TypeMeuble, (typeof CATALOGUE)[TypeMeuble]][])
+                      .filter(([, m]) => m.categorie === cat)
+                      .map(([t, m]) => (
+                        <button key={t} className="rounded-lg border border-line px-2 py-1 text-left text-sm active:opacity-70" onClick={() => ajouterMeuble(t)}>
+                          {m.nom}
+                          <span className="ml-1 text-xs text-muted">
+                            {m.l}×{m.p}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
+
+          <svg
+            ref={svg}
+            viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
+            className="h-[58dvh] min-h-72 w-full touch-none select-none rounded-2xl border border-line bg-[#fbfaf8]"
+            onPointerDown={surFond}
+            onPointerMove={bouger}
+            onPointerUp={finir}
+            onPointerCancel={finir}
+            role="img"
+            aria-label="Plan du logement vu de dessus"
+          >
+            {pieces.map((pc) => (
+              <g key={pc.id}>
+                <rect
+                  x={pc.x}
+                  y={pc.y}
+                  width={pc.l}
+                  height={pc.p}
+                  fill={TYPES_PIECE[pc.type]?.sol ?? '#eee'}
+                  stroke={sel?.id === pc.id ? 'var(--color-accent)' : 'none'}
+                  strokeWidth={fs / 4}
+                  onPointerDown={(e) =>
+                    commencer(
+                      e,
+                      {
+                        type: 'piece',
+                        id: pc.id,
+                        depart: point(e),
+                        x: pc.x,
+                        y: pc.y,
+                        // Les meubles posés dans la pièce la suivent.
+                        meubles: meubles.filter((m) => m.x >= pc.x && m.x <= pc.x + pc.l && m.y >= pc.y && m.y <= pc.y + pc.p).map((m) => m.id),
+                        bouge: false,
+                      },
+                      { coll: 'pieces', id: pc.id },
+                    )
+                  }
+                />
+              </g>
+            ))}
+
+            {lesMurs
+              .filter((w) => w.z1 === 0)
+              .map((w, i) => {
+                const fenetre = w.z2 < 150
+                const [x1, y1, x2, y2] = w.o === 'h' ? [w.a, w.c, w.b, w.c] : [w.c, w.a, w.c, w.b]
+                return fenetre ? (
+                  <g key={i} pointerEvents="none">
+                    <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#7fb3cc" strokeWidth={10} />
+                    <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#fbfaf8" strokeWidth={4} />
+                  </g>
+                ) : (
+                  <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#3f3b36" strokeWidth={10} strokeLinecap="square" pointerEvents="none" />
+                )
+              })}
+
+            {ouvertures.map((o) => {
+              const pc = plan.pieces?.[o.piece]
+              if (!pc) return null
+              const l = ligneOuverture(o, pc)
+              const z = zonePorte(o, pc)
+              const [x1, y1, x2, y2] = l.o === 'h' ? [l.a, l.c, l.b, l.c] : [l.c, l.a, l.c, l.b]
+              const choisi = sel?.id === o.id
+              // Arc de la porte : de la charnière (début) vers l'intérieur de la pièce.
+              let arc = null
+              if (z) {
+                const r = o.largeur
+                const [ex, ey] = l.o === 'h' ? [x1, o.cote === 'n' ? y1 + r : y1 - r] : [o.cote === 'o' ? x1 + r : x1 - r, y1]
+                const balayage = o.cote === 'n' || o.cote === 'e' ? 1 : 0
+                arc = (
+                  <g pointerEvents="none" stroke="#6d675e" fill="none" strokeWidth={2}>
+                    <line x1={x1} y1={y1} x2={ex} y2={ey} />
+                    <path d={`M ${ex} ${ey} A ${r} ${r} 0 0 ${balayage} ${x2} ${y2}`} strokeDasharray="6 5" />
+                  </g>
+                )
+              }
+              return (
+                <g key={o.id}>
+                  {arc}
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke={choisi ? 'var(--color-accent)' : 'transparent'}
+                    strokeWidth={choisi ? 12 : 30}
+                    onPointerDown={(e) => commencer(e, { type: 'ouverture', id: o.id, depart: point(e), pos: o.pos, bouge: false }, { coll: 'ouvertures', id: o.id })}
+                  />
+                </g>
+              )
+            })}
+
+            {meubles
+              .slice()
+              .sort((a, c) => Number(!modele(a.type).plat) - Number(!modele(c.type).plat))
+              .map((m) => {
+                const bx = boite(m)
+                const plat = modele(m.type).plat
+                const choisi = sel?.id === m.id
+                const gene = remarques.some((r) => r.ids.includes(m.id))
+                const lw = bx.x2 - bx.x1
+                const lh = bx.y2 - bx.y1
+                // Trait épais côté dos (tête de lit, dossier) pour voir l'orientation.
+                const dos =
+                  m.rot === 0
+                    ? [bx.x1, bx.y1, bx.x2, bx.y1]
+                    : m.rot === 90
+                      ? [bx.x2, bx.y1, bx.x2, bx.y2]
+                      : m.rot === 180
+                        ? [bx.x1, bx.y2, bx.x2, bx.y2]
+                        : [bx.x1, bx.y1, bx.x1, bx.y2]
+                const taille = Math.min(fs * 0.62, (Math.max(lw, lh) / Math.max(4, m.nom.length)) * 1.6)
+                return (
+                  <g
+                    key={m.id}
+                    onPointerDown={(e) => commencer(e, { type: 'meuble', id: m.id, depart: point(e), x: m.x, y: m.y, bouge: false }, { coll: 'meubles', id: m.id })}
+                  >
+                    <rect
+                      x={bx.x1}
+                      y={bx.y1}
+                      width={lw}
+                      height={lh}
+                      rx={2}
+                      fill={COULEURS[modele(m.type).categorie]}
+                      fillOpacity={plat ? 0.45 : 0.95}
+                      stroke={choisi ? 'var(--color-accent)' : gene ? 'var(--color-wrong)' : '#6b665e'}
+                      strokeWidth={choisi ? fs / 4 : gene ? fs / 6 : 1.5}
+                      strokeDasharray={plat ? '6 4' : undefined}
+                    />
+                    {!plat && <line x1={dos[0]} y1={dos[1]} x2={dos[2]} y2={dos[3]} stroke="#4a463f" strokeWidth={4} pointerEvents="none" />}
+                    {taille > fs * 0.3 && (
+                      <text
+                        x={m.x}
+                        y={m.y + taille * 0.35}
+                        textAnchor="middle"
+                        fontSize={taille}
+                        fill="#3b3833"
+                        pointerEvents="none"
+                        transform={lh > lw * 1.4 ? `rotate(-90 ${m.x} ${m.y})` : undefined}
+                      >
+                        {m.nom}
+                      </text>
+                    )}
+                  </g>
+                )
+              })}
+
+            {pieces.map((pc) => (
+              <g key={pc.id} pointerEvents="none" paintOrder="stroke" stroke="#fbfaf8" strokeWidth={fs / 5} strokeLinejoin="round">
+                <text x={pc.x + 12} y={pc.y + 12 + fs * 0.8} fontSize={fs * 0.8} fill="#4b4740" fontWeight={600}>
+                  {pc.nom}
+                </text>
+                {pc.type !== 'balcon' && (
+                  <text x={pc.x + 12} y={pc.y + 12 + fs * 1.6} fontSize={fs * 0.62} fill="#7b766c">
+                    {(Math.round((pc.l * pc.p) / 1000) / 10).toString().replace('.', ',')} m²
+                  </text>
+                )}
+              </g>
+            ))}
+
+            {piece && (
+              <g>
+                <text x={piece.x + piece.l / 2} y={piece.y - fs * 0.5} textAnchor="middle" fontSize={fs * 0.7} fill="var(--color-accent)" pointerEvents="none">
+                  {piece.l} cm
+                </text>
+                <text
+                  x={piece.x - fs * 0.5}
+                  y={piece.y + piece.p / 2}
+                  textAnchor="middle"
+                  fontSize={fs * 0.7}
+                  fill="var(--color-accent)"
+                  pointerEvents="none"
+                  transform={`rotate(-90 ${piece.x - fs * 0.5} ${piece.y + piece.p / 2})`}
+                >
+                  {piece.p} cm
+                </text>
+                <circle
+                  cx={piece.x + piece.l}
+                  cy={piece.y + piece.p}
+                  r={fs * 0.7}
+                  fill="var(--color-accent)"
+                  stroke="#fff"
+                  strokeWidth={3}
+                  onPointerDown={(e) => commencer(e, { type: 'taille', id: piece.id, depart: point(e), l: piece.l, p: piece.p, bouge: false }, null)}
+                />
+              </g>
+            )}
+          </svg>
+          <p className="text-xs text-muted">
+            Touchez un élément pour le régler, faites-le glisser pour le déplacer (il se colle aux murs). Le rond vert agrandit
+            la pièce. Deux doigts pour zoomer.
+          </p>
+        </>
+      )}
+
+      {erreur && <p className="text-sm text-wrong">{erreur}</p>}
+
+      {vue === 'plan' && piece && (
+        <Card key={piece.id} className="space-y-3 !p-4">
+          <div className="grid grid-cols-2 gap-3">
+            <ChampTexte label="Nom" valeur={piece.nom} onValide={(nom) => appliquer(changer('pieces', piece.id, { nom }))} />
+            <Liste
+              label="Type"
+              valeur={piece.type}
+              options={(Object.keys(TYPES_PIECE) as TypePiece[]).map((t) => [t, TYPES_PIECE[t].label])}
+              onChange={(type) => appliquer(changer('pieces', piece.id, { type }))}
+            />
+            <ChampCm label="Largeur" valeur={piece.l} min={50} onValide={(l) => appliquer(changer('pieces', piece.id, { l }))} />
+            <ChampCm label="Longueur" valeur={piece.p} min={50} onValide={(p) => appliquer(changer('pieces', piece.id, { p }))} />
+          </div>
+          <AjoutOuverture onAjout={(type, cote) => ajouterOuverture(piece, type, cote)} />
+          <button
+            className="text-sm text-wrong"
+            onClick={() => {
+              if (!window.confirm(`Supprimer « ${piece.nom} » et ses portes et fenêtres ?`)) return
+              appliquer(retirer('pieces', piece.id))
+              setSel(null)
+            }}
+          >
+            Supprimer la pièce
+          </button>
+        </Card>
+      )}
+
+      {vue === 'plan' && ouverture && plan.pieces?.[ouverture.piece] && (
+        <Card key={ouverture.id} className="space-y-3 !p-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Liste
+              label="Type"
+              valeur={ouverture.type}
+              options={(Object.keys(OUVERTURES) as TypeOuverture[]).map((t) => [t, OUVERTURES[t].label])}
+              onChange={(type) => appliquer(changer('ouvertures', ouverture.id, { type }))}
+            />
+            <Liste
+              label="Mur"
+              valeur={ouverture.cote}
+              options={(Object.keys(COTES) as Cote[]).map((c) => [c, `${plan.pieces![ouverture.piece].nom}, ${COTES[c]}`])}
+              onChange={(cote) => appliquer(changer('ouvertures', ouverture.id, { cote }))}
+            />
+            <ChampCm label="Depuis le coin" valeur={ouverture.pos} min={0} onValide={(pos) => appliquer(changer('ouvertures', ouverture.id, { pos }))} />
+            <ChampCm label="Largeur" valeur={ouverture.largeur} min={30} onValide={(largeur) => appliquer(changer('ouvertures', ouverture.id, { largeur }))} />
+          </div>
+          <p className="text-xs text-muted">Glissez-la le long du mur pour la déplacer. Une porte s’ouvre vers l’intérieur de cette pièce.</p>
+          <button
+            className="text-sm text-wrong"
+            onClick={() => {
+              appliquer(retirer('ouvertures', ouverture.id))
+              setSel(null)
+            }}
+          >
+            Supprimer
+          </button>
+        </Card>
+      )}
+
+      {vue === 'plan' && meuble && (
+        <Card key={meuble.id} className="space-y-3 !p-4">
+          <ChampTexte label="Nom" valeur={meuble.nom} onValide={(nom) => appliquer(changer('meubles', meuble.id, { nom }))} />
+          <div className="grid grid-cols-3 gap-2">
+            <ChampCm label="Largeur" valeur={meuble.l} onValide={(l) => appliquer(changer('meubles', meuble.id, { l }))} />
+            <ChampCm label="Profondeur" valeur={meuble.p} onValide={(p) => appliquer(changer('meubles', meuble.id, { p }))} />
+            <ChampCm label="Hauteur" valeur={meuble.h} onValide={(h) => appliquer(changer('meubles', meuble.id, { h }))} />
+          </div>
+          {meuble.achat && (
+            <p className="text-xs text-muted">
+              De notre liste « Meubler » : {ctx.donnees.achats.find((a) => a.id === meuble.achat)?.nom ?? 'objet retiré de la liste'}.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" className="flex-1 !min-h-11" onClick={() => appliquer(changer('meubles', meuble.id, { rot: (((meuble.rot + 90) % 360) as Rotation) }))}>
+              ↻ Tourner
+            </Button>
+            <Button
+              variant="ghost"
+              className="flex-1 !min-h-11"
+              onClick={() => {
+                const copie: Meuble = { ...meuble, id: nouvelId(), x: meuble.x + 20, y: meuble.y + 20, achat: undefined }
+                delete copie.achat
+                appliquer(poser('meubles', copie))
+                setSel({ coll: 'meubles', id: copie.id })
+              }}
+            >
+              Dupliquer
+            </Button>
+          </div>
+          <button
+            className="text-sm text-wrong"
+            onClick={() => {
+              appliquer(retirer('meubles', meuble.id))
+              setSel(null)
+            }}
+          >
+            Supprimer
+          </button>
+        </Card>
+      )}
+
+      {remarques.length > 0 && (
+        <>
+          <Titre>À vérifier</Titre>
+          <Card className="!p-2">
+            <ul>
+              {remarques.map((r) => (
+                <li key={r.texte}>
+                  <button
+                    className="w-full rounded-lg px-2 py-2 text-left text-sm active:bg-line/50"
+                    onClick={() => {
+                      const id = r.ids.find((x) => plan.meubles?.[x]) ?? r.ids[0]
+                      setSel({ coll: plan.meubles?.[id] ? 'meubles' : 'ouvertures', id })
+                      setVue('plan')
+                    }}
+                  >
+                    ⚠️ {r.texte}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </>
+      )}
+
+      <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm">
+        {meubles.length > 0 && (
+          <button
+            className="text-muted underline underline-offset-2"
+            onClick={() => window.confirm('Retirer tous les meubles du plan ?') && appliquer(effacerMeubles)}
+          >
+            Retirer tous les meubles
+          </button>
+        )}
+        <button
+          className="text-wrong underline underline-offset-2"
+          onClick={() => {
+            if (!window.confirm('Effacer tout le plan (pièces, portes, fenêtres et meubles) ?')) return
+            appliquer(toutEffacer)
+            setSel(null)
+            setCadre(null)
+          }}
+        >
+          Effacer le plan
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function AjoutOuverture({ onAjout }: { onAjout: (type: TypeOuverture, cote: Cote) => void }) {
+  const [cote, setCote] = useState<Cote>('n')
+  return (
+    <div className="rounded-xl border border-line p-3">
+      <div className="mb-2 flex items-center gap-2 text-sm">
+        <span className="text-muted">Ajouter sur le mur</span>
+        <select className="rounded-lg border border-line bg-surface px-2 py-1" value={cote} onChange={(e) => setCote(e.target.value as Cote)}>
+          {(Object.keys(COTES) as Cote[]).map((c) => (
+            <option key={c} value={c}>
+              {COTES[c]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {(['porte', 'fenetre', 'porte_fenetre', 'passage', 'porte_entree'] as TypeOuverture[]).map((t) => (
+          <button key={t} className="rounded-lg border border-line px-2 py-1 text-sm active:opacity-70" onClick={() => onAjout(t, cote)}>
+            + {OUVERTURES[t].label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

@@ -11,6 +11,7 @@ import { Champ, ChampNombre, Choix, euros, Titre, Zone } from './kit'
 
 const NON_MODIFIABLES = new Set([
   'id', 'foyer_id', 'created_by', 'created_at', 'updated_at', 'statut_le', 'photos', 'checklist', 'statut', 'visite_le',
+  'edl', 'plan',
 ])
 
 /**

@@ -24,6 +24,7 @@ import { Navigation, type Onglet } from './ui/kit'
 import { Nous } from './ui/Nous'
 import { Visite } from './ui/Visite'
 import { EtatDesLieux } from './ui/EtatDesLieux'
+import { PlanAppart } from './ui/Plan'
 
 type Vue =
   | { type: 'onglet' }
@@ -31,6 +32,7 @@ type Vue =
   | { type: 'fiche'; annonce?: Annonce; partage?: string }
   | { type: 'visite'; annonce: Annonce }
   | { type: 'edl'; annonce: Annonce }
+  | { type: 'plan'; annonce: Annonce }
 
 const TITRES: Record<Onglet, string> = {
   annonces: 'Annonces',
@@ -361,6 +363,7 @@ export default function App() {
           onRetour={() => setVue({ type: 'onglet' })}
           onVisite={() => setVue({ type: 'visite', annonce: vue.annonce })}
           onEdl={() => setVue({ type: 'edl', annonce: vue.annonce })}
+          onPlan={() => setVue({ type: 'plan', annonce: vue.annonce })}
         />
       </Screen>
     )
@@ -370,6 +373,14 @@ export default function App() {
       <Screen title="État des lieux d’entrée" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
         <BandeauHorsLigne horsLigne={horsLigne} enAttente={enAttente} />
         <EtatDesLieux ctx={ctx} annonce={vue.annonce} />
+      </Screen>
+    )
+
+  if (vue.type === 'plan')
+    return (
+      <Screen title="Plan et meubles" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
+        <BandeauHorsLigne horsLigne={horsLigne} enAttente={enAttente} />
+        <PlanAppart ctx={ctx} annonce={frais(vue.annonce)} />
       </Screen>
     )
 

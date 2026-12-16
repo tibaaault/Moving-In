@@ -51,6 +51,7 @@ export function Detail({
   onRetour,
   onVisite,
   onEdl,
+  onPlan,
 }: {
   ctx: Ctx
   annonce: Annonce
@@ -58,6 +59,7 @@ export function Detail({
   onRetour: () => void
   onVisite: () => void
   onEdl: () => void
+  onPlan: () => void
 }) {
   const { membres, foyer, avis: tousAvis } = ctx.donnees
   // L'annonce à jour depuis les données rechargées, sinon celle reçue.
@@ -169,6 +171,9 @@ export function Detail({
             🔎 Mode visite
           </button>
         )}
+        <button className="text-sm font-medium text-accent" onClick={onPlan}>
+          📐 {a.plan?.pieces && Object.keys(a.plan.pieces).length ? 'Notre plan en 3D' : 'Plan et meubles en 3D'}
+        </button>
         {a.visite_le && <BoutonAgenda annonce={a} />}
         <BoutonPartager annonce={a} />
       </div>

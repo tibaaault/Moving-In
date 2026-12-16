@@ -6,6 +6,7 @@
 
 import { createClient, type User } from '@supabase/supabase-js'
 import { heureLocale, instant } from './heures'
+import type { Plan } from './plan'
 import { photosEdl } from './edl'
 import { oublierFiles, type Operation } from './attente'
 import { oublierPhoto, oublierToutesPhotos, photoGardee } from './photosAttente'
@@ -123,6 +124,7 @@ export async function charger(foyerId: string): Promise<Donnees> {
       ...x,
       photos: Array.isArray(x.photos) ? x.photos : [],
       edl: x.edl ?? {},
+      plan: x.plan ?? {},
       visite_le: heureLocale(x.visite_le),
     })),
     avis: verifie(v) as Avis[],
@@ -290,6 +292,13 @@ export async function photosActuelles(annonceId: string): Promise<string[]> {
  * Modifie l'état des lieux à partir de sa version en base, relue juste
  * avant : on peut le remplir à deux, chacun sa pièce, sans s'écraser.
  */
+/** Applique une modification au plan relu juste avant : celles de l'autre ne sont pas écrasées. */
+export async function majPlan(annonceId: string, modifier: (p: Plan) => Plan) {
+  const r = await db().from('appart_annonces').select('plan').eq('id', annonceId).single()
+  const actuel = ((verifie(r) as { plan: Plan | null }).plan ?? {}) as Plan
+  verifie(await db().from('appart_annonces').update({ plan: modifier(actuel) }).eq('id', annonceId))
+}
+
 export async function majEdl(annonceId: string, modifier: (e: Edl) => Edl) {
   const r = await db().from('appart_annonces').select('edl').eq('id', annonceId).single()
   const actuel = ((verifie(r) as { edl: Edl | null }).edl ?? {}) as Edl

@@ -35,6 +35,13 @@ les données.
   (bon, usé, abîmé, avec le défaut décrit et des photos), compteurs, clés,
   récapitulatif à comparer au document officiel et lettre de complément
   dans les 10 jours (loi de 1989, article 3-2).
+- **Plan et meubles en 3D** : on dessine le logement pièce par pièce (ou on
+  part d'un T2 d'exemple), on ajoute portes et fenêtres, puis les meubles du
+  catalogue ou directement ceux de notre liste « Meubler ». Vue de dessus pour
+  placer (tout se colle aux murs), vue 3D d'ensemble ou à hauteur d'yeux
+  (Three.js) pour voir ce que ça donne. L'application signale ce qui coince :
+  passage de moins de 60 cm, porte qui heurte un meuble, fenêtre masquée,
+  lit accessible d'un seul côté. Le plan est partagé et modifiable à deux.
 - **Fenêtre d'emménagement** (janvier–février 2027 par défaut) : chaque
   annonce indique si elle se libère trop tôt (loyer payé pour rien), trop
   tard ou pile au bon moment.

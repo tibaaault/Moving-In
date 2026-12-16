@@ -1,0 +1,588 @@
+// Le plan en 3D (Three.js), chargé seulement quand on ouvre cette vue.
+// Tout est construit en centimètres dans un groupe mis à l'échelle 1/100 :
+// la caméra, les lumières et les ombres travaillent en mètres.
+
+import { useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import {
+  bornes,
+  HAUTEUR,
+  liste,
+  ligneOuverture,
+  murs,
+  OUVERTURES,
+  TYPES_PIECE,
+  type Meuble,
+  type Ouverture,
+  type Piece,
+  type Plan,
+} from '../plan'
+
+const MURS_BAS = 110
+const EPAISSEUR = 10
+
+const C = {
+  mur: '#f3f0ea',
+  coupe: '#5b5650',
+  boisClair: '#caa57c',
+  bois: '#8e6b4e',
+  blanc: '#f4f4f1',
+  tissu: '#7b8ea4',
+  tissuClair: '#9aabbf',
+  drap: '#f1ede6',
+  couette: '#a9bccf',
+  noir: '#2a2a2c',
+  metal: '#a3a8ad',
+  plan: '#6f655b',
+  vert: '#5d8c58',
+  pot: '#b4693a',
+  tapis: '#cdb99b',
+  verre: '#bcd8e6',
+}
+
+type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean }) => THREE.Material
+
+function boite(g: THREE.Group, m: Matieres, l: number, h: number, p: number, couleur: string, x = 0, y = h / 2, z = 0, options?: { verre?: boolean }) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)), m(couleur, options))
+  mesh.position.set(x, y, z)
+  mesh.castShadow = !options?.verre
+  mesh.receiveShadow = true
+  g.add(mesh)
+  return mesh
+}
+
+function cylindre(g: THREE.Group, m: Matieres, r: number, h: number, couleur: string, x: number, y: number, z: number, r2 = r) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, h, 24), m(couleur))
+  mesh.position.set(x, y, z)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  g.add(mesh)
+  return mesh
+}
+
+function pieds(g: THREE.Group, m: Matieres, l: number, p: number, h: number, couleur: string, cote = 4, retrait = 4) {
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) boite(g, m, cote, h, cote, couleur, sx * (l / 2 - retrait), h / 2, sz * (p / 2 - retrait))
+}
+
+/**
+ * Un meuble simple, posé sur le sol, centré sur l'origine, façade vers +z
+ * (le bas du plan) : quelques volumes suffisent à juger la place qu'il prend.
+ */
+function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
+  const g = new THREE.Group()
+  const { l, p, h } = meuble
+  const arriere = -p / 2
+  switch (meuble.type) {
+    case 'canape3':
+    case 'canape2':
+    case 'fauteuil': {
+      const assise = 42
+      boite(g, m, l, assise - 12, p, C.tissu, 0, (assise - 12) / 2, 0)
+      boite(g, m, l, h - 18, 22, C.tissu, 0, 18 + (h - 18) / 2, arriere + 11)
+      for (const s of [-1, 1]) boite(g, m, 18, 62, p, C.tissu, s * (l / 2 - 9), 31, 0)
+      const n = meuble.type === 'fauteuil' ? 1 : l > 180 ? 3 : 2
+      const largeur = (l - 36) / n
+      for (let i = 0; i < n; i++)
+        boite(g, m, largeur - 2, 14, p - 26, C.tissuClair, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, 11)
+      break
+    }
+    case 'table_basse':
+    case 'table4':
+    case 'table6':
+    case 'bureau': {
+      const bois = meuble.type === 'table_basse' ? C.bois : C.boisClair
+      boite(g, m, l, 4, p, bois, 0, h - 2, 0)
+      pieds(g, m, l, p, h - 4, C.bois, 5, 6)
+      break
+    }
+    case 'chaise': {
+      boite(g, m, l, 4, p - 6, C.boisClair, 0, 45, 3)
+      pieds(g, m, l, p - 6, 43, C.bois, 3, 4)
+      boite(g, m, l, h - 47, 3, C.boisClair, 0, 47 + (h - 47) / 2, arriere + 2)
+      break
+    }
+    case 'meuble_tv': {
+      boite(g, m, l, h, p, C.blanc)
+      const ecran = Math.min(l * 0.8, 125)
+      boite(g, m, ecran * 0.25, 3, 18, C.noir, 0, h + 1.5, 0)
+      boite(g, m, 5, 8, 5, C.noir, 0, h + 7, 0)
+      boite(g, m, ecran, ecran * 0.57, 4, C.noir, 0, h + 10 + (ecran * 0.57) / 2, 0)
+      break
+    }
+    case 'bibliotheque': {
+      for (const s of [-1, 1]) boite(g, m, 2, h, p, C.boisClair, s * (l / 2 - 1), h / 2, 0)
+      boite(g, m, l, h, 1, C.boisClair, 0, h / 2, arriere + 0.5)
+      const etageres = Math.max(2, Math.round(h / 36))
+      const couleurs = ['#b5523b', '#3d6a8a', '#d9b44a', '#5e7d4f', '#7a4f7d', '#c9c3b6']
+      for (let i = 0; i <= etageres; i++) {
+        const y = (h - 2) * (i / etageres) + 1
+        boite(g, m, l - 4, 2, p - 1, C.boisClair, 0, y, 0.5)
+        if (i < etageres)
+          for (let k = 0; k < 6; k++) {
+            const hl = 18 + ((k * 7 + i * 3) % 9)
+            boite(g, m, 4, hl, p - 8, couleurs[(k + i) % couleurs.length], -l / 2 + 8 + k * ((l - 16) / 6), y + 1 + hl / 2, 1)
+          }
+      }
+      break
+    }
+    case 'tapis':
+      boite(g, m, l, 1, p, C.tapis, 0, 0.5, 0)
+      break
+    case 'lit160':
+    case 'lit140': {
+      boite(g, m, l, 26, p, C.bois, 0, 13, 0)
+      boite(g, m, l - 6, 22, p - 14, C.drap, 0, 26 + 11, 4)
+      boite(g, m, l, 100, 8, C.bois, 0, 50, arriere + 4)
+      boite(g, m, l - 2, 5, (p - 14) * 0.62, C.couette, 0, 48 + 2.5, p * 0.16)
+      for (const s of [-1, 1]) boite(g, m, l / 2 - 14, 11, 36, C.blanc, s * (l / 4 - 2), 48 + 5, arriere + 32)
+      break
+    }
+    case 'chevet': {
+      boite(g, m, l, h, p, C.bois)
+      cylindre(g, m, 6, 3, C.noir, 0, h + 1.5, 0)
+      cylindre(g, m, 1, 22, C.noir, 0, h + 13, 0)
+      cylindre(g, m, 12, 16, '#efe6d2', 0, h + 30, 0, 8)
+      break
+    }
+    case 'armoire':
+    case 'commode': {
+      boite(g, m, l, h, p, C.boisClair)
+      if (meuble.type === 'armoire') {
+        boite(g, m, 0.8, h - 8, 1, C.bois, 0, h / 2, p / 2 + 0.3)
+        for (const s of [-1, 1]) boite(g, m, 2, 20, 2, C.metal, s * 5, h / 2, p / 2 + 1)
+      } else {
+        for (let i = 1; i < 3; i++) boite(g, m, l - 4, 0.8, 1, C.bois, 0, (h / 3) * i, p / 2 + 0.3)
+        for (let i = 0; i < 3; i++) boite(g, m, 14, 2, 2, C.metal, 0, (h / 3) * (i + 0.5), p / 2 + 1)
+      }
+      break
+    }
+    case 'dressing': {
+      for (const s of [-1, 1]) boite(g, m, 3, h, p, C.blanc, s * (l / 2 - 1.5), h / 2, 0)
+      boite(g, m, l, 3, p, C.blanc, 0, h - 1.5, 0)
+      boite(g, m, l, 3, p, C.blanc, 0, 30, 0)
+      cylindre(g, m, 1.2, l - 6, C.metal, 0, h - 20, 0).rotation.set(0, 0, Math.PI / 2)
+      const vetements = ['#3d5a80', '#ee6c4d', '#e0fbfc', '#293241', '#98c1d9', '#c9ada7']
+      for (let k = 0; k < 7; k++) boite(g, m, 3, 75 + (k % 3) * 15, p - 12, vetements[k % 6], -l / 2 + 15 + k * ((l - 30) / 6), h - 22 - (75 + (k % 3) * 15) / 2, 0)
+      break
+    }
+    case 'plan_travail': {
+      boite(g, m, l, 86, p - 2, C.blanc, 0, 43, -1)
+      boite(g, m, l, 4, p, C.plan, 0, 88, 0)
+      boite(g, m, l - 2, 0.8, 1, '#d8d8d4', 0, 60, p / 2 - 1.5)
+      break
+    }
+    case 'frigo': {
+      boite(g, m, l, h, p, '#e6e7e8')
+      boite(g, m, l - 2, 0.8, 1, '#b9bcc0', 0, h * 0.62, p / 2 + 0.2)
+      boite(g, m, 2, 30, 3, C.metal, l / 2 - 6, h * 0.8, p / 2 + 1.5)
+      break
+    }
+    case 'lave_linge':
+    case 'lave_vaisselle': {
+      boite(g, m, l, h, p, C.blanc)
+      if (meuble.type === 'lave_linge') {
+        const hublot = cylindre(g, m, 17, 3, '#4a5560', 0, h * 0.48, p / 2 + 1)
+        hublot.rotation.x = Math.PI / 2
+      } else boite(g, m, l - 6, 2, 2, C.metal, 0, h - 8, p / 2 + 1)
+      break
+    }
+    case 'douche': {
+      boite(g, m, l, 6, p, C.blanc, 0, 3, 0)
+      boite(g, m, l, h - 6, 1, C.verre, 0, 6 + (h - 6) / 2, p / 2, { verre: true })
+      boite(g, m, 1, h - 6, p, C.verre, l / 2, 6 + (h - 6) / 2, 0, { verre: true })
+      cylindre(g, m, 1, h - 20, C.metal, -l / 2 + 8, (h - 20) / 2 + 10, arriere + 4)
+      cylindre(g, m, 9, 2, C.metal, -l / 2 + 8, h - 10, arriere + 12)
+      break
+    }
+    case 'baignoire': {
+      boite(g, m, l, h, p, C.blanc)
+      boite(g, m, l - 12, 2, p - 12, '#cfe3ea', 0, h - 8, 0)
+      break
+    }
+    case 'lavabo': {
+      boite(g, m, l, h - 6, p, C.boisClair, 0, (h - 6) / 2, 0)
+      boite(g, m, l, 6, p, C.blanc, 0, h - 3, 0)
+      boite(g, m, l * 0.8, 60, 2, '#c9dbe3', 0, h + 55, arriere + 1)
+      cylindre(g, m, 1.5, 15, C.metal, 0, h + 7, arriere + 8)
+      break
+    }
+    case 'wc': {
+      cylindre(g, m, l / 2 - 2, 40, C.blanc, 0, 20, 6, l / 2)
+      boite(g, m, l, 38, 18, C.blanc, 0, 40 + 19, arriere + 9)
+      boite(g, m, l - 2, 3, p - 22, C.blanc, 0, 41.5, 8)
+      break
+    }
+    case 'velo': {
+      for (const s of [-1, 1]) {
+        const roue = new THREE.Mesh(new THREE.TorusGeometry(31, 2.4, 10, 36), m(C.noir))
+        roue.position.set(s * 54, 33, 0)
+        roue.castShadow = true
+        g.add(roue)
+      }
+      const cadre = (x1: number, y1: number, x2: number, y2: number) => {
+        const longueur = Math.hypot(x2 - x1, y2 - y1)
+        const b = boite(g, m, longueur, 3, 3, '#2f6f8f', (x1 + x2) / 2, (y1 + y2) / 2, 0)
+        b.rotation.z = Math.atan2(y2 - y1, x2 - x1)
+      }
+      cadre(-54, 33, -5, 33)
+      cadre(-5, 33, 30, 80)
+      cadre(-54, 33, -20, 80)
+      cadre(-20, 80, 30, 80)
+      cadre(30, 80, 54, 33)
+      cadre(-5, 33, -20, 80)
+      boite(g, m, 22, 4, 10, C.noir, -22, 88, 0)
+      boite(g, m, 4, 4, 48, C.noir, 34, 98, 0)
+      break
+    }
+    case 'plante': {
+      cylindre(g, m, 14, 30, C.pot, 0, 15, 0, 17)
+      const feuillage = new THREE.Mesh(new THREE.IcosahedronGeometry(Math.min(l, p) * 0.55, 1), m(C.vert))
+      feuillage.position.set(0, 30 + (h - 30) * 0.55, 0)
+      feuillage.scale.set(1, (h - 30) / (Math.min(l, p) * 1.1), 1)
+      feuillage.castShadow = true
+      g.add(feuillage)
+      break
+    }
+    default:
+      boite(g, m, l, h, p, '#b9aa98')
+  }
+  return g
+}
+
+/** Feuille de porte entrouverte, côté de la pièce à laquelle la porte est rattachée. */
+function feuille(o: Ouverture, p: Piece, m: Matieres, hMax: number): THREE.Mesh | null {
+  if (o.type !== 'porte' && o.type !== 'porte_entree') return null
+  const l = ligneOuverture(o, p)
+  const debut = l.o === 'h' ? new THREE.Vector2(l.a, l.c) : new THREE.Vector2(l.c, l.a)
+  const long = l.o === 'h' ? new THREE.Vector2(1, 0) : new THREE.Vector2(0, 1)
+  const dedans = { n: new THREE.Vector2(0, 1), s: new THREE.Vector2(0, -1), o: new THREE.Vector2(1, 0), e: new THREE.Vector2(-1, 0) }[o.cote]
+  const angle = (70 * Math.PI) / 180
+  const dir = long.clone().multiplyScalar(Math.cos(angle)).add(dedans.clone().multiplyScalar(Math.sin(angle)))
+  const h = Math.min(OUVERTURES[o.type].haut - 2, hMax)
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(o.largeur - 4, h, 4), m(o.type === 'porte_entree' ? C.bois : C.blanc))
+  const centre = debut.clone().add(dir.clone().multiplyScalar((o.largeur - 4) / 2))
+  mesh.position.set(centre.x, h / 2, centre.y)
+  mesh.rotation.y = Math.atan2(-dir.y, dir.x)
+  mesh.castShadow = true
+  return mesh
+}
+
+function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false): THREE.Group {
+  const g = new THREE.Group()
+  const H = plan.hauteur ?? HAUTEUR
+  const coupe = mursBas ? MURS_BAS : H
+
+  for (const p of liste(plan.pieces)) {
+    const sol = boite(g, m, p.l, 2, p.p, TYPES_PIECE[p.type]?.sol3d ?? '#bbb', p.x + p.l / 2, -1, p.y + p.p / 2)
+    sol.castShadow = false
+    sol.userData.sol = true
+    // Plafond, seulement à hauteur d'yeux (vu de dessus, il cacherait tout).
+    if (plafond && p.type !== 'balcon') {
+      const haut = boite(g, m, p.l + EPAISSEUR, 2, p.p + EPAISSEUR, '#e9e6df', p.x + p.l / 2, H + 1, p.y + p.p / 2)
+      // Éclairé à plat : par en dessous, la lumière du ciel le rendrait brun.
+      haut.material = m('#e9e6df', { mat: true })
+      haut.castShadow = false
+      haut.receiveShadow = false
+    }
+  }
+
+  for (const w of murs(plan)) {
+    const z1 = w.z1
+    const z2 = Math.min(w.z2, coupe)
+    if (z2 - z1 < 1) continue
+    const longueur = w.b - w.a + (w.z1 === 0 ? EPAISSEUR : 0)
+    const milieu = (w.a + w.b) / 2
+    const [l, p, x, z] = w.o === 'h' ? [longueur, EPAISSEUR, milieu, w.c] : [EPAISSEUR, longueur, w.c, milieu]
+    boite(g, m, l, z2 - z1, p, C.mur, x, (z1 + z2) / 2, z)
+    // Tranche sombre en haut des murs coupés, comme sur une maquette.
+    if (z2 < w.z2) boite(g, m, l + 0.2, 1, p + 0.2, C.coupe, x, z2 + 0.5, z).castShadow = false
+  }
+
+  for (const o of liste(plan.ouvertures)) {
+    const p = plan.pieces?.[o.piece]
+    if (!p) continue
+    const porte = feuille(o, p, m, coupe)
+    if (porte) g.add(porte)
+    if (o.type === 'fenetre' || o.type === 'porte_fenetre') {
+      const t = OUVERTURES[o.type]
+      const haut = Math.min(t.haut, coupe)
+      if (haut - t.bas < 2) continue
+      const l = ligneOuverture(o, p)
+      const milieu = (l.a + l.b) / 2
+      const [lx, lz, x, z] = l.o === 'h' ? [o.largeur, 2, milieu, l.c] : [2, o.largeur, l.c, milieu]
+      boite(g, m, lx, haut - t.bas, lz, C.verre, x, (t.bas + haut) / 2, z, { verre: true })
+    }
+  }
+
+  for (const meuble of liste(plan.meubles)) {
+    const modele = modele3d(meuble, m)
+    modele.position.set(meuble.x, 0, meuble.y)
+    modele.rotation.y = (-meuble.rot * Math.PI) / 180
+    g.add(modele)
+  }
+  return g
+}
+
+function liberer(o: THREE.Object3D) {
+  o.traverse((x) => {
+    if (x instanceof THREE.Mesh) x.geometry.dispose()
+  })
+}
+
+function webgl(): boolean {
+  try {
+    const c = document.createElement('canvas')
+    return !!(c.getContext('webgl2') ?? c.getContext('webgl'))
+  } catch {
+    return false
+  }
+}
+
+export default function Plan3D({ plan }: { plan: Plan }) {
+  const hote = useRef<HTMLDivElement>(null)
+  const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
+  const [mursBas, setMursBas] = useState(true)
+  const moteur = useRef<{
+    renderer: THREE.WebGLRenderer
+    scene: THREE.Scene
+    camera: THREE.PerspectiveCamera
+    controls: OrbitControls
+    soleil: THREE.DirectionalLight
+    racine: THREE.Group
+    matieres: Map<string, THREE.Material>
+    rendre: () => void
+  } | null>(null)
+  const [erreur] = useState(() => (webgl() ? null : 'Ce téléphone ne sait pas afficher la 3D (WebGL indisponible).'))
+  // Le plan le plus récent, pour la caméra qui ne se recentre pas à chaque meuble déplacé.
+  const dernierPlan = useRef(plan)
+  useEffect(() => {
+    dernierPlan.current = plan
+  })
+  const clePieces = liste(plan.pieces)
+    .map((p) => `${p.x},${p.y},${p.l},${p.p}`)
+    .join(';')
+
+  // Moteur : créé une fois.
+  useEffect(() => {
+    const el = hote.current
+    if (!el) return
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true })
+    } catch {
+      return
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    el.appendChild(renderer.domElement)
+    renderer.domElement.style.touchAction = 'none'
+
+    const fond = getComputedStyle(document.documentElement).getPropertyValue('--color-paper').trim() || '#faf9f7'
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color(fond)
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200)
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = false
+    controls.maxPolarAngle = Math.PI / 2 - 0.08
+
+    scene.add(new THREE.HemisphereLight('#ffffff', '#a89f92', 1.6))
+    const soleil = new THREE.DirectionalLight('#fff6e8', 2.2)
+    soleil.castShadow = true
+    soleil.shadow.mapSize.set(2048, 2048)
+    soleil.shadow.bias = -0.0005
+    soleil.shadow.normalBias = 0.02
+    scene.add(soleil, soleil.target)
+
+    const sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: new THREE.Color(fond).offsetHSL(0, 0, -0.04), roughness: 1 }))
+    sol.rotation.x = -Math.PI / 2
+    sol.position.y = -0.021
+    sol.receiveShadow = true
+    scene.add(sol)
+
+    const racine = new THREE.Group()
+    racine.scale.setScalar(0.01)
+    scene.add(racine)
+
+    const matieres = new Map<string, THREE.Material>()
+    const rendre = () => renderer.render(scene, camera)
+    controls.addEventListener('change', rendre)
+
+    const taille = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      renderer.setSize(w, h)
+      camera.aspect = w / Math.max(h, 1)
+      camera.updateProjectionMatrix()
+      rendre()
+    }
+    const obs = new ResizeObserver(taille)
+    obs.observe(el)
+    moteur.current = { renderer, scene, camera, controls, soleil, racine, matieres, rendre }
+    taille()
+
+    return () => {
+      obs.disconnect()
+      controls.dispose()
+      liberer(scene)
+      for (const mat of matieres.values()) mat.dispose()
+      renderer.dispose()
+      renderer.domElement.remove()
+      moteur.current = null
+    }
+  }, [])
+
+  // Contenu : reconstruit à chaque changement du plan.
+  useEffect(() => {
+    const e = moteur.current
+    if (!e) return
+    const m: Matieres = (couleur, options) => {
+      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}`
+      let mat = e.matieres.get(k)
+      if (!mat) {
+        mat = options?.mat
+          ? new THREE.MeshBasicMaterial({ color: couleur })
+          : options?.verre
+          ? new THREE.MeshPhysicalMaterial({ color: couleur, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false })
+          : new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.8 })
+        e.matieres.set(k, mat)
+      }
+      return mat
+    }
+    for (const enfant of [...e.racine.children]) {
+      liberer(enfant)
+      e.racine.remove(enfant)
+    }
+    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, m, vue === 'yeux'))
+    e.rendre()
+  }, [plan, mursBas, vue])
+
+  // Caméra : vue d'ensemble ou à hauteur d'yeux.
+  useEffect(() => {
+    const e = moteur.current
+    if (!e) return
+    const plan = dernierPlan.current
+    const b = bornes(plan) ?? { x1: 0, y1: 0, x2: 500, y2: 400 }
+    const cx = (b.x1 + b.x2) / 200
+    const cz = (b.y1 + b.y2) / 200
+    const taille = Math.max(b.x2 - b.x1, b.y2 - b.y1) / 100
+    const { camera, controls, soleil } = e
+    soleil.position.set(cx - taille * 0.6, taille * 1.4, cz + taille * 0.9)
+    soleil.target.position.set(cx, 0, cz)
+    const ombre = soleil.shadow.camera
+    ombre.left = ombre.bottom = -taille * 0.9
+    ombre.right = ombre.top = taille * 0.9
+    ombre.near = 0.5
+    ombre.far = taille * 4
+    ombre.updateProjectionMatrix()
+    // Champ de vision plus large à hauteur d'yeux, comme quand on entre dans une pièce.
+    camera.fov = vue === 'yeux' ? 72 : 45
+    camera.updateProjectionMatrix()
+
+    if (vue === 'ensemble') {
+      controls.minPolarAngle = 0
+      controls.maxPolarAngle = Math.PI / 2 - 0.08
+      controls.enableZoom = true
+      controls.enablePan = true
+      controls.minDistance = 1.5
+      controls.maxDistance = 40
+      controls.rotateSpeed = 1
+      controls.target.set(cx, 0, cz)
+      // Recul calculé pour que tout le logement tienne, même sur un écran en hauteur.
+      const demi = THREE.MathUtils.degToRad(camera.fov / 2)
+      const largeur = (b.x2 - b.x1) / 100
+      const profondeur = (b.y2 - b.y1) / 100
+      const recul = 1.15 * Math.max((largeur / 2) / (Math.tan(demi) * camera.aspect), (profondeur * 0.85 + 1.5) / 2 / Math.tan(demi))
+      camera.position.copy(new THREE.Vector3(0.12, 1.15, 0.85).normalize().multiplyScalar(recul).add(new THREE.Vector3(cx, 0, cz)))
+    } else {
+      // Dans la plus grande pièce, dos à un mur, regard dans sa longueur.
+      const grande = liste(plan.pieces).sort((a, c) => c.l * c.p - a.l * a.p)[0]
+      const [px, pz, vx, vz] = !grande
+        ? [cx, cz + 2, 0, -1]
+        : grande.l >= grande.p
+          ? [(grande.x + Math.min(70, grande.l / 4)) / 100, (grande.y + grande.p / 2) / 100, 1, 0]
+          : [(grande.x + grande.l / 2) / 100, (grande.y + grande.p - Math.min(70, grande.p / 4)) / 100, 0, -1]
+      controls.minPolarAngle = 0.35
+      controls.maxPolarAngle = Math.PI - 0.35
+      controls.enableZoom = false
+      controls.enablePan = false
+      controls.minDistance = 0.01
+      controls.maxDistance = 0.01
+      controls.rotateSpeed = -0.5
+      camera.position.set(px, 1.6, pz)
+      controls.target.set(px + vx * 0.01, 1.6, pz + vz * 0.01)
+    }
+    controls.update()
+    e.rendre()
+    // Recentrer seulement quand on change de vue ou de pièces, pas à chaque meuble déplacé.
+  }, [vue, clePieces])
+
+  // À hauteur d'yeux : toucher le sol pour s'y rendre.
+  useEffect(() => {
+    const e = moteur.current
+    if (!e || vue !== 'yeux') return
+    const canvas = e.renderer.domElement
+    let depart: { x: number; y: number } | null = null
+    const bas = (ev: PointerEvent) => {
+      depart = { x: ev.clientX, y: ev.clientY }
+    }
+    const haut = (ev: PointerEvent) => {
+      if (!depart || Math.hypot(ev.clientX - depart.x, ev.clientY - depart.y) > 8) return
+      const r = canvas.getBoundingClientRect()
+      const souris = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1)
+      const rayon = new THREE.Raycaster()
+      rayon.setFromCamera(souris, e.camera)
+      const sols: THREE.Object3D[] = []
+      e.racine.traverse((o) => o.userData.sol && sols.push(o))
+      const touche = rayon.intersectObjects(sols, false)[0]
+      if (!touche) return
+      const d = new THREE.Vector3(touche.point.x - e.camera.position.x, 0, touche.point.z - e.camera.position.z)
+      e.camera.position.add(d)
+      e.controls.target.add(d)
+      e.controls.update()
+      e.rendre()
+    }
+    canvas.addEventListener('pointerdown', bas)
+    canvas.addEventListener('pointerup', haut)
+    return () => {
+      canvas.removeEventListener('pointerdown', bas)
+      canvas.removeEventListener('pointerup', haut)
+    }
+  }, [vue])
+
+  if (erreur) return <p className="rounded-2xl border border-line p-4 text-sm text-muted">{erreur}</p>
+
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+        <div className="flex overflow-hidden rounded-lg border border-line">
+          {(['ensemble', 'yeux'] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => setVue(v)}
+              className={`px-3 py-1.5 ${vue === v ? 'bg-accent-soft font-medium text-accent' : 'text-muted'}`}
+              aria-pressed={vue === v}
+            >
+              {v === 'ensemble' ? 'Vue d’ensemble' : 'À hauteur d’yeux'}
+            </button>
+          ))}
+        </div>
+        {vue === 'ensemble' && (
+          <button className="rounded-lg border border-line px-3 py-1.5 text-muted" onClick={() => setMursBas(!mursBas)}>
+            {mursBas ? 'Monter les murs' : 'Couper les murs à 1 m'}
+          </button>
+        )}
+      </div>
+      <div ref={hote} className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line" />
+      <p className="mt-2 text-xs text-muted">
+        {vue === 'ensemble'
+          ? 'Un doigt pour tourner, deux pour zoomer ou déplacer.'
+          : 'Glissez pour regarder autour de vous, touchez le sol pour y aller.'}
+      </p>
+    </div>
+  )
+}

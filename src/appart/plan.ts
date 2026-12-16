@@ -1,0 +1,584 @@
+// Plan de l'appartement, pour placer les meubles avant d'emménager.
+//
+// Tout est en centimètres, vu de dessus : x vers la droite, y vers le bas.
+// Les pièces sont des rectangles (une pièce en L = deux rectangles reliés par
+// un passage). Les portes et fenêtres sont rattachées au mur d'une pièce. Les
+// meubles sont repérés par leur centre et tournent par quarts de tour.
+//
+// Chaque collection est un dictionnaire par identifiant : deux personnes qui
+// modifient le plan en même temps touchent des objets différents, et les
+// modifications se réunissent sans s'écraser (voir majPlan dans db.ts).
+
+export type TypePiece = 'sejour' | 'chambre' | 'cuisine' | 'sdb' | 'wc' | 'entree' | 'balcon' | 'autre'
+
+export const TYPES_PIECE: Record<TypePiece, { label: string; sol: string; sol3d: string }> = {
+  sejour: { label: 'Séjour', sol: '#ead9bf', sol3d: '#c9a77c' },
+  chambre: { label: 'Chambre', sol: '#e6d3b8', sol3d: '#b98f62' },
+  cuisine: { label: 'Cuisine', sol: '#dfe1e3', sol3d: '#b9bdc1' },
+  sdb: { label: 'Salle de bain', sol: '#d5e3ea', sol3d: '#a9c0cc' },
+  wc: { label: 'WC', sol: '#d5e3ea', sol3d: '#a9c0cc' },
+  entree: { label: 'Entrée, couloir', sol: '#e4dccf', sol3d: '#bfae96' },
+  balcon: { label: 'Balcon', sol: '#d9dbd5', sol3d: '#9fa39a' },
+  autre: { label: 'Autre', sol: '#e5e2dc', sol3d: '#bdb7ab' },
+}
+
+/** Côté d'une pièce, vu sur le plan : haut, bas, gauche, droite. */
+export type Cote = 'n' | 's' | 'o' | 'e'
+export const COTES: Record<Cote, string> = { n: 'en haut', s: 'en bas', o: 'à gauche', e: 'à droite' }
+
+export type TypeOuverture = 'porte' | 'porte_entree' | 'fenetre' | 'porte_fenetre' | 'passage'
+
+/** Largeur par défaut, et hauteurs du bas et du haut de l'ouverture (cm). */
+export const OUVERTURES: Record<TypeOuverture, { label: string; largeur: number; bas: number; haut: number }> = {
+  porte: { label: 'Porte', largeur: 83, bas: 0, haut: 204 },
+  porte_entree: { label: 'Porte d’entrée', largeur: 90, bas: 0, haut: 215 },
+  fenetre: { label: 'Fenêtre', largeur: 120, bas: 95, haut: 215 },
+  porte_fenetre: { label: 'Porte-fenêtre', largeur: 140, bas: 0, haut: 215 },
+  passage: { label: 'Ouverture sans porte', largeur: 120, bas: 0, haut: 1000 },
+}
+
+export interface Piece {
+  id: string
+  nom: string
+  type: TypePiece
+  x: number
+  y: number
+  /** Largeur (le long de x) et longueur (le long de y). */
+  l: number
+  p: number
+}
+
+export interface Ouverture {
+  id: string
+  type: TypeOuverture
+  piece: string
+  cote: Cote
+  /** Distance depuis le coin gauche (murs du haut et du bas) ou du haut (murs de gauche et de droite). */
+  pos: number
+  largeur: number
+}
+
+export type Rotation = 0 | 90 | 180 | 270
+
+export interface Meuble {
+  id: string
+  type: TypeMeuble
+  nom: string
+  /** Centre du meuble. */
+  x: number
+  y: number
+  /** Dimensions sans rotation : largeur (façade), profondeur, hauteur. */
+  l: number
+  p: number
+  h: number
+  /** Quart de tour dans le sens des aiguilles d'une montre ; 0 = façade vers le bas du plan. */
+  rot: Rotation
+  /** Objet de la liste « Meubler » qu'il représente. */
+  achat?: string
+}
+
+export interface Plan {
+  /** Hauteur sous plafond. */
+  hauteur?: number
+  pieces?: Record<string, Piece>
+  ouvertures?: Record<string, Ouverture>
+  meubles?: Record<string, Meuble>
+}
+
+export const HAUTEUR = 250
+
+// --- Catalogue ----------------------------------------------------------------
+
+export type Categorie = 'Salon' | 'Chambre' | 'Cuisine' | 'Salle de bain' | 'Divers'
+
+export interface ModeleMeuble {
+  nom: string
+  categorie: Categorie
+  l: number
+  p: number
+  h: number
+  /** Mots qui le reconnaissent dans la liste « Meubler ». */
+  mots?: string[]
+  /** Posé sur le sol, on peut marcher dessus (tapis) : ni chevauchement ni passage. */
+  plat?: boolean
+}
+
+export const CATALOGUE = {
+  canape3: { nom: 'Canapé 3 places', categorie: 'Salon', l: 210, p: 92, h: 85, mots: ['canapé', 'canape'] },
+  canape2: { nom: 'Canapé 2 places', categorie: 'Salon', l: 165, p: 88, h: 85 },
+  fauteuil: { nom: 'Fauteuil', categorie: 'Salon', l: 80, p: 80, h: 85, mots: ['fauteuil'] },
+  table_basse: { nom: 'Table basse', categorie: 'Salon', l: 100, p: 55, h: 40, mots: ['table basse'] },
+  meuble_tv: { nom: 'Meuble TV', categorie: 'Salon', l: 160, p: 40, h: 50, mots: ['meuble tv'] },
+  bibliotheque: { nom: 'Bibliothèque', categorie: 'Salon', l: 80, p: 30, h: 180, mots: ['étagère', 'bibliothèque'] },
+  table4: { nom: 'Table 4 personnes', categorie: 'Salon', l: 120, p: 80, h: 75, mots: ['table +', 'table et', 'table à manger'] },
+  table6: { nom: 'Table 6 personnes', categorie: 'Salon', l: 170, p: 90, h: 75 },
+  chaise: { nom: 'Chaise', categorie: 'Salon', l: 45, p: 50, h: 90, mots: ['chaise'] },
+  bureau: { nom: 'Bureau', categorie: 'Salon', l: 120, p: 60, h: 75, mots: ['bureau'] },
+  tapis: { nom: 'Tapis', categorie: 'Salon', l: 160, p: 230, h: 1, mots: ['tapis'], plat: true },
+  lit160: { nom: 'Lit 160×200', categorie: 'Chambre', l: 165, p: 210, h: 55, mots: ['160', 'matelas', 'sommier'] },
+  lit140: { nom: 'Lit 140×190', categorie: 'Chambre', l: 145, p: 200, h: 55 },
+  chevet: { nom: 'Table de chevet', categorie: 'Chambre', l: 45, p: 35, h: 50, mots: ['chevet'] },
+  armoire: { nom: 'Armoire', categorie: 'Chambre', l: 100, p: 60, h: 200, mots: ['armoire', 'penderie'] },
+  dressing: { nom: 'Dressing ouvert', categorie: 'Chambre', l: 150, p: 50, h: 200 },
+  commode: { nom: 'Commode', categorie: 'Chambre', l: 80, p: 45, h: 85, mots: ['commode'] },
+  plan_travail: { nom: 'Meuble de cuisine', categorie: 'Cuisine', l: 120, p: 60, h: 90 },
+  frigo: { nom: 'Réfrigérateur', categorie: 'Cuisine', l: 60, p: 65, h: 180, mots: ['réfrigérateur', 'frigo'] },
+  lave_linge: { nom: 'Lave-linge', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-linge'] },
+  lave_vaisselle: { nom: 'Lave-vaisselle', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-vaisselle'] },
+  douche: { nom: 'Douche', categorie: 'Salle de bain', l: 90, p: 90, h: 200 },
+  baignoire: { nom: 'Baignoire', categorie: 'Salle de bain', l: 170, p: 75, h: 55 },
+  lavabo: { nom: 'Meuble lavabo', categorie: 'Salle de bain', l: 70, p: 45, h: 85 },
+  wc: { nom: 'Toilettes', categorie: 'Salle de bain', l: 40, p: 65, h: 75 },
+  velo: { nom: 'Vélo', categorie: 'Divers', l: 175, p: 60, h: 100, mots: ['vélo'] },
+  plante: { nom: 'Plante', categorie: 'Divers', l: 45, p: 45, h: 120, mots: ['plante'] },
+  bloc: { nom: 'Autre meuble', categorie: 'Divers', l: 60, p: 60, h: 80 },
+} satisfies Record<string, ModeleMeuble>
+
+export type TypeMeuble = keyof typeof CATALOGUE
+
+export const modele = (t: TypeMeuble): ModeleMeuble => CATALOGUE[t] ?? CATALOGUE.bloc
+
+// --- Géométrie ----------------------------------------------------------------
+
+export interface Boite {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+const tourne = (r: Rotation) => r === 90 || r === 270
+
+/** Emprise au sol d'un meuble, rotation comprise. */
+export function boite(m: Pick<Meuble, 'x' | 'y' | 'l' | 'p' | 'rot'>): Boite {
+  const [l, p] = tourne(m.rot) ? [m.p, m.l] : [m.l, m.p]
+  return { x1: m.x - l / 2, y1: m.y - p / 2, x2: m.x + l / 2, y2: m.y + p / 2 }
+}
+
+export const boitePiece = (p: Piece): Boite => ({ x1: p.x, y1: p.y, x2: p.x + p.l, y2: p.y + p.p })
+
+export const liste = <T>(r: Record<string, T> | undefined): T[] => Object.values(r ?? {})
+
+export function bornes(plan: Plan): Boite | null {
+  const b = [...liste(plan.pieces).map(boitePiece), ...liste(plan.meubles).map(boite)]
+  if (!b.length) return null
+  return {
+    x1: Math.min(...b.map((x) => x.x1)),
+    y1: Math.min(...b.map((x) => x.y1)),
+    x2: Math.max(...b.map((x) => x.x2)),
+    y2: Math.max(...b.map((x) => x.y2)),
+  }
+}
+
+/** Surface tracée, en m². */
+export function surface(plan: Plan, sansBalcon = true): number {
+  const s = liste(plan.pieces)
+    .filter((p) => !sansBalcon || p.type !== 'balcon')
+    .reduce((n, p) => n + p.l * p.p, 0)
+  return Math.round(s / 1000) / 10
+}
+
+export function pieceEn(plan: Plan, x: number, y: number): Piece | undefined {
+  return liste(plan.pieces).find((p) => x >= p.x && x <= p.x + p.l && y >= p.y && y <= p.y + p.p)
+}
+
+/** Longueur du mur d'une pièce. */
+export const longueurMur = (p: Piece, c: Cote) => (c === 'n' || c === 's' ? p.l : p.p)
+
+/** Ligne d'un mur : horizontale (y = c) ou verticale (x = c), de a à b. */
+export interface Ligne {
+  o: 'h' | 'v'
+  c: number
+  a: number
+  b: number
+}
+
+export function ligneMur(p: Piece, cote: Cote): Ligne {
+  switch (cote) {
+    case 'n':
+      return { o: 'h', c: p.y, a: p.x, b: p.x + p.l }
+    case 's':
+      return { o: 'h', c: p.y + p.p, a: p.x, b: p.x + p.l }
+    case 'o':
+      return { o: 'v', c: p.x, a: p.y, b: p.y + p.p }
+    case 'e':
+      return { o: 'v', c: p.x + p.l, a: p.y, b: p.y + p.p }
+  }
+}
+
+/** Où se trouve une ouverture : sa ligne et ses deux extrémités. */
+export function ligneOuverture(o: Ouverture, p: Piece): Ligne {
+  const m = ligneMur(p, o.cote)
+  const debut = Math.max(0, Math.min(o.pos, longueurMur(p, o.cote) - o.largeur))
+  return { ...m, a: m.a + debut, b: m.a + debut + o.largeur }
+}
+
+/** Un morceau de mur à monter en 3D (ou à dessiner s'il touche le sol). */
+export interface BoutDeMur extends Ligne {
+  z1: number
+  z2: number
+}
+
+const cle = (o: string, c: number) => `${o}:${Math.round(c)}`
+
+/**
+ * Les murs du logement : un seul mur là où deux pièces se touchent, découpé
+ * par les portes, passages et fenêtres (allège sous la fenêtre, linteau
+ * au-dessus). Les garde-corps de balcon montent à 1 m.
+ */
+export function murs(plan: Plan): BoutDeMur[] {
+  const H = plan.hauteur ?? HAUTEUR
+  const pieces = plan.pieces ?? {}
+  const lignes = new Map<string, { o: 'h' | 'v'; c: number; bords: { a: number; b: number; h: number }[]; trous: { a: number; b: number; bas: number; haut: number }[] }>()
+  const groupe = (o: 'h' | 'v', c: number) => {
+    const k = cle(o, c)
+    let g = lignes.get(k)
+    if (!g) lignes.set(k, (g = { o, c: Math.round(c), bords: [], trous: [] }))
+    return g
+  }
+  for (const p of Object.values(pieces)) {
+    const h = p.type === 'balcon' ? 100 : H
+    for (const cote of ['n', 's', 'o', 'e'] as Cote[]) {
+      const l = ligneMur(p, cote)
+      if (l.b - l.a > 0) groupe(l.o, l.c).bords.push({ a: l.a, b: l.b, h })
+    }
+  }
+  for (const o of liste(plan.ouvertures)) {
+    const p = pieces[o.piece]
+    if (!p) continue
+    const l = ligneOuverture(o, p)
+    const t = OUVERTURES[o.type] ?? OUVERTURES.porte
+    groupe(l.o, l.c).trous.push({ a: l.a, b: l.b, bas: t.bas, haut: t.haut })
+  }
+
+  const sortie: BoutDeMur[] = []
+  for (const g of lignes.values()) {
+    const coupures = [...new Set(g.bords.flatMap((x) => [x.a, x.b]).concat(g.trous.flatMap((x) => [x.a, x.b])))].sort((x, y) => x - y)
+    let courant: BoutDeMur[] = []
+    const fermer = () => {
+      sortie.push(...courant)
+      courant = []
+    }
+    for (let i = 0; i < coupures.length - 1; i++) {
+      const a = coupures[i]
+      const b = coupures[i + 1]
+      const milieu = (a + b) / 2
+      const hMur = Math.max(0, ...g.bords.filter((x) => x.a <= milieu && x.b >= milieu).map((x) => x.h))
+      if (!hMur) {
+        fermer()
+        continue
+      }
+      // Hauteurs restantes une fois les ouvertures retirées.
+      let tranches: [number, number][] = [[0, hMur]]
+      for (const t of g.trous.filter((x) => x.a <= milieu && x.b >= milieu)) {
+        tranches = tranches.flatMap(([z1, z2]) => {
+          const r: [number, number][] = []
+          if (t.bas > z1) r.push([z1, Math.min(z2, t.bas)])
+          if (t.haut < z2) r.push([Math.max(z1, t.haut), z2])
+          return r.filter(([u, v]) => v - u > 0.5)
+        })
+      }
+      // On prolonge les morceaux identiques au précédent plutôt que d'en empiler.
+      const suite: BoutDeMur[] = []
+      for (const [z1, z2] of tranches) {
+        const avant = courant.find((m) => m.b === a && m.z1 === z1 && m.z2 === z2)
+        if (avant) {
+          avant.b = b
+          suite.push(avant)
+        } else suite.push({ o: g.o, c: g.c, a, b, z1, z2 })
+      }
+      sortie.push(...courant.filter((m) => !suite.includes(m)))
+      courant = suite
+    }
+    fermer()
+  }
+  return sortie
+}
+
+// --- Vérifications --------------------------------------------------------------
+
+export interface Remarque {
+  texte: string
+  ids: string[]
+}
+
+const recouvre = (a: Boite, b: Boite) => Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) > 1 && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) > 1
+
+const article = (nom: string) => nom.charAt(0).toLowerCase() + nom.slice(1)
+
+/** Le meuble tient dans les pièces (une pièce, ou plusieurs reliées). */
+function dansLesPieces(b: Boite, pieces: Piece[]): boolean {
+  const pas = 10
+  for (let x = b.x1 + 2; x <= b.x2 - 2; x += Math.max(pas, (b.x2 - b.x1 - 4) / 6)) {
+    for (let y = b.y1 + 2; y <= b.y2 - 2; y += Math.max(pas, (b.y2 - b.y1 - 4) / 6)) {
+      if (!pieces.some((p) => x >= p.x && x <= p.x + p.l && y >= p.y && y <= p.y + p.p)) return false
+    }
+  }
+  return true
+}
+
+/** Zone balayée par une porte, du côté de la pièce à laquelle elle est rattachée. */
+export function zonePorte(o: Ouverture, p: Piece): Boite | null {
+  if (o.type !== 'porte' && o.type !== 'porte_entree') return null
+  const l = ligneOuverture(o, p)
+  const w = o.largeur
+  if (l.o === 'h') return o.cote === 'n' ? { x1: l.a, y1: l.c, x2: l.b, y2: l.c + w } : { x1: l.a, y1: l.c - w, x2: l.b, y2: l.c }
+  return o.cote === 'o' ? { x1: l.c, y1: l.a, x2: l.c + w, y2: l.b } : { x1: l.c - w, y1: l.a, x2: l.c, y2: l.b }
+}
+
+/** Écart libre entre deux boîtes qui se font face (null si elles ne se font pas face). */
+function ecartFace(a: Boite, b: Boite): number | null {
+  const recX = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)
+  const recY = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1)
+  if (recX > 20 && recY <= 0) return -recY
+  if (recY > 20 && recX <= 0) return -recX
+  return null
+}
+
+const PASSAGE = 60
+
+/**
+ * Ce qui coince : meubles qui dépassent des murs ou se chevauchent, passages
+ * trop étroits, portes qui heurtent un meuble, fenêtres masquées, lit
+ * accessible d'un seul côté.
+ */
+export function verifier(plan: Plan): Remarque[] {
+  const pieces = liste(plan.pieces)
+  const meubles = liste(plan.meubles)
+  const r: Remarque[] = []
+  if (!pieces.length) return r
+  const pleins = meubles.filter((m) => !modele(m.type).plat)
+
+  for (const m of meubles) {
+    if (!dansLesPieces(boite(m), pieces)) r.push({ texte: `${m.nom} dépasse des murs.`, ids: [m.id] })
+  }
+  for (let i = 0; i < pleins.length; i++) {
+    for (let j = i + 1; j < pleins.length; j++) {
+      const a = pleins[i]
+      const b = pleins[j]
+      const ba = boite(a)
+      const bb = boite(b)
+      if (recouvre(ba, bb)) {
+        // Chaises glissées sous la table, chevets contre le lit : rien d'anormal.
+        const sous = (x: Meuble, y: Meuble) => x.type === 'chaise' && (y.type === 'table4' || y.type === 'table6' || y.type === 'bureau')
+        if (!sous(a, b) && !sous(b, a)) r.push({ texte: `${a.nom} et ${article(b.nom)} se chevauchent.`, ids: [a.id, b.id] })
+        continue
+      }
+      // Un passage se mesure dans une même pièce : pas à travers un mur.
+      const memePiece = pieceEn(plan, a.x, a.y)?.id === pieceEn(plan, b.x, b.y)?.id
+      const e = memePiece ? ecartFace(ba, bb) : null
+      const assis = (x: Meuble) => x.type === 'chaise' || x.type === 'table_basse' || x.type === 'chevet'
+      if (e != null && e > 2 && e < PASSAGE && !assis(a) && !assis(b))
+        r.push({ texte: `Passage de ${Math.round(e)} cm entre ${article(a.nom)} et ${article(b.nom)} (${PASSAGE} cm conseillés).`, ids: [a.id, b.id] })
+    }
+  }
+
+  for (const o of liste(plan.ouvertures)) {
+    const p = plan.pieces?.[o.piece]
+    if (!p) continue
+    const z = zonePorte(o, p)
+    if (z) {
+      const gene = pleins.find((m) => recouvre(boite(m), z))
+      if (gene) r.push({ texte: `La porte ${p.type === 'entree' ? 'de l’entrée' : `de « ${p.nom} »`} heurte ${article(gene.nom)}.`, ids: [o.id, gene.id] })
+    }
+    if (o.type === 'fenetre') {
+      const l = ligneOuverture(o, p)
+      const devant: Boite =
+        l.o === 'h' ? { x1: l.a, y1: l.c - 30, x2: l.b, y2: l.c + 30 } : { x1: l.c - 30, y1: l.a, x2: l.c + 30, y2: l.b }
+      const cache = pleins.find((m) => m.h > OUVERTURES.fenetre.bas + 10 && recouvre(boite(m), devant))
+      if (cache) r.push({ texte: `${cache.nom} masque une fenêtre.`, ids: [o.id, cache.id] })
+    }
+  }
+
+  // Un lit pour deux : il faut pouvoir en sortir des deux côtés.
+  for (const lit of meubles.filter((m) => m.type === 'lit160' || m.type === 'lit140')) {
+    const b = boite(lit)
+    const piece = pieceEn(plan, lit.x, lit.y)
+    if (!piece) continue
+    const pb = boitePiece(piece)
+    const obstacles = pleins.filter((m) => m.id !== lit.id && m.type !== 'chevet').map(boite)
+    const libre = (cote: Boite) => cote.x1 >= pb.x1 - 1 && cote.x2 <= pb.x2 + 1 && cote.y1 >= pb.y1 - 1 && cote.y2 <= pb.y2 + 1 && !obstacles.some((x) => recouvre(x, cote))
+    // Les côtés longs du lit, sur 50 cm.
+    const cotes: Boite[] = tourne(lit.rot)
+      ? [{ ...b, y2: b.y1, y1: b.y1 - 50 }, { ...b, y1: b.y2, y2: b.y2 + 50 }]
+      : [{ ...b, x2: b.x1, x1: b.x1 - 50 }, { ...b, x1: b.x2, x2: b.x2 + 50 }]
+    const n = cotes.filter(libre).length
+    if (n === 1) r.push({ texte: `${lit.nom} : un seul côté accessible (50 cm de chaque côté, c’est plus pratique à deux).`, ids: [lit.id] })
+    if (n === 0) r.push({ texte: `${lit.nom} : aucun côté n’a 50 cm de passage.`, ids: [lit.id] })
+  }
+  return r
+}
+
+// --- Modifications ----------------------------------------------------------------
+
+export const nouvelId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+
+export type Collection = 'pieces' | 'ouvertures' | 'meubles'
+type Objet<C extends Collection> = C extends 'pieces' ? Piece : C extends 'ouvertures' ? Ouverture : Meuble
+
+/** Une modification du plan, rejouable sur sa dernière version en base. */
+export type Modif = (p: Plan) => Plan
+
+export function poser<C extends Collection>(coll: C, objet: Objet<C>): Modif {
+  return (p) => ({ ...p, [coll]: { ...(p[coll] ?? {}), [objet.id]: objet } })
+}
+
+export function changer<C extends Collection>(coll: C, id: string, champs: Partial<Objet<C>>): Modif {
+  return (p) => {
+    const actuel = p[coll]?.[id]
+    if (!actuel) return p
+    return { ...p, [coll]: { ...p[coll], [id]: { ...actuel, ...champs } } }
+  }
+}
+
+export function retirer(coll: Collection, id: string): Modif {
+  return (p) => {
+    const reste = { ...(p[coll] ?? {}) }
+    delete reste[id]
+    const suite: Plan = { ...p, [coll]: reste }
+    // Une pièce emporte ses portes et fenêtres.
+    if (coll === 'pieces') suite.ouvertures = Object.fromEntries(liste(p.ouvertures).filter((o) => o.piece !== id).map((o) => [o.id, o]))
+    return suite
+  }
+}
+
+/** Déplace une pièce avec les meubles qui s'y trouvent. */
+export function deplacerPiece(id: string, dx: number, dy: number, meubles: string[]): Modif {
+  return (p) => {
+    const piece = p.pieces?.[id]
+    if (!piece) return p
+    const m = { ...(p.meubles ?? {}) }
+    for (const k of meubles) if (m[k]) m[k] = { ...m[k], x: m[k].x + dx, y: m[k].y + dy }
+    return { ...p, pieces: { ...p.pieces, [id]: { ...piece, x: piece.x + dx, y: piece.y + dy } }, meubles: m }
+  }
+}
+
+export const toutEffacer: Modif = () => ({})
+export const effacerMeubles: Modif = (p) => ({ ...p, meubles: {} })
+
+export function nouveauMeuble(type: TypeMeuble, x: number, y: number, achat?: string): Meuble {
+  const m = modele(type)
+  return { id: nouvelId(), type, nom: m.nom, x, y, l: m.l, p: m.p, h: m.h, rot: 0, ...(achat ? { achat } : {}) }
+}
+
+/** Le modèle du catalogue qui correspond à un objet de la liste « Meubler ». */
+export function modeleDepuisNom(nom: string): TypeMeuble | null {
+  const n = nom.toLowerCase()
+  // Les plus précis d'abord : « table basse » avant « table ».
+  const ordre = (Object.entries(CATALOGUE) as [TypeMeuble, ModeleMeuble][])
+    .flatMap(([t, m]) => (m.mots ?? []).map((mot) => [t, mot] as const))
+    .sort((a, b) => b[1].length - a[1].length)
+  return ordre.find(([, mot]) => n.includes(mot))?.[0] ?? null
+}
+
+// --- Aimantation ----------------------------------------------------------------
+
+export const GRILLE = 5
+export const arrondi = (v: number, pas = GRILLE) => Math.round(v / pas) * pas
+
+/** Colle une valeur à la plus proche des cibles, à moins de `seuil` cm. */
+function coller(v: number, cibles: number[], seuil: number): number | null {
+  let mieux: number | null = null
+  for (const c of cibles) if (Math.abs(c - v) <= seuil && (mieux == null || Math.abs(c - v) < Math.abs(mieux - v))) mieux = c
+  return mieux
+}
+
+/** Position d'une pièce déplacée : bords collés à ceux des autres pièces, sinon sur la grille. */
+export function aimanterPiece(plan: Plan, p: Piece, x: number, y: number): { x: number; y: number } {
+  const autres = liste(plan.pieces).filter((q) => q.id !== p.id)
+  const xs = autres.flatMap((q) => [q.x, q.x + q.l])
+  const ys = autres.flatMap((q) => [q.y, q.y + q.p])
+  const gx = coller(x, xs, 20)
+  const dx = coller(x + p.l, xs, 20)
+  const gy = coller(y, ys, 20)
+  const dy = coller(y + p.p, ys, 20)
+  return {
+    x: gx ?? (dx != null ? dx - p.l : arrondi(x)),
+    y: gy ?? (dy != null ? dy - p.p : arrondi(y)),
+  }
+}
+
+/** Position d'un meuble déplacé : contre les murs s'il en est tout près, sinon sur la grille. */
+export function aimanterMeuble(plan: Plan, m: Meuble, x: number, y: number): { x: number; y: number } {
+  const b = boite({ ...m, x, y })
+  const demiL = (b.x2 - b.x1) / 2
+  const demiP = (b.y2 - b.y1) / 2
+  const xs = liste(plan.pieces).flatMap((q) => [q.x, q.x + q.l])
+  const ys = liste(plan.pieces).flatMap((q) => [q.y, q.y + q.p])
+  const g = coller(b.x1, xs, 12)
+  const d = coller(b.x2, xs, 12)
+  const h = coller(b.y1, ys, 12)
+  const bas = coller(b.y2, ys, 12)
+  return {
+    x: g != null ? g + demiL : d != null ? d - demiL : arrondi(x),
+    y: h != null ? h + demiP : bas != null ? bas - demiP : arrondi(y),
+  }
+}
+
+// --- Exemple ----------------------------------------------------------------------
+
+/** Un T2 de 45 m² typique, pour essayer tout de suite. */
+export function exemple(): Plan {
+  const piece = (id: string, nom: string, type: TypePiece, x: number, y: number, l: number, p: number): Piece => ({ id, nom, type, x, y, l, p })
+  const pieces = [
+    piece('sejour', 'Séjour et cuisine', 'sejour', 0, 0, 600, 420),
+    piece('chambre', 'Chambre', 'chambre', 0, 420, 330, 330),
+    piece('couloir', 'Entrée', 'entree', 330, 420, 110, 330),
+    piece('sdb', 'Salle de bain', 'sdb', 440, 420, 160, 210),
+    piece('wc', 'WC', 'wc', 440, 630, 160, 120),
+  ]
+  const ouv = (id: string, type: TypeOuverture, piece: string, cote: Cote, pos: number, largeur = OUVERTURES[type].largeur): Ouverture => ({
+    id,
+    type,
+    piece,
+    cote,
+    pos,
+    largeur,
+  })
+  const ouvertures = [
+    ouv('o1', 'porte_entree', 'couloir', 's', 10),
+    ouv('o2', 'porte', 'couloir', 'n', 14),
+    ouv('o3', 'porte', 'chambre', 'e', 20),
+    ouv('o4', 'porte', 'sdb', 'o', 20, 70),
+    ouv('o5', 'porte', 'wc', 'o', 25, 73),
+    ouv('o6', 'porte_fenetre', 'sejour', 'n', 70),
+    ouv('o7', 'fenetre', 'sejour', 'n', 400),
+    ouv('o8', 'fenetre', 'chambre', 'o', 100),
+    ouv('o9', 'fenetre', 'sdb', 'e', 110, 60),
+  ]
+  const m = (type: TypeMeuble, x: number, y: number, rot: Rotation = 0, nom?: string): Meuble => ({
+    ...nouveauMeuble(type, x, y),
+    id: `${type}-${x}-${y}`,
+    rot,
+    ...(nom ? { nom } : {}),
+  })
+  // Rotation : 0 = façade vers le bas, 90 = vers la gauche, 180 = vers le haut, 270 = vers la droite.
+  const meubles = [
+    m('meuble_tv', 20, 250, 270),
+    m('canape3', 260, 250, 90),
+    m('table_basse', 145, 250, 90),
+    m('tapis', 150, 250),
+    m('frigo', 567, 110, 90),
+    m('plan_travail', 570, 200, 90),
+    m('plan_travail', 570, 320, 90),
+    m('table4', 420, 280, 90),
+    m('chaise', 375, 255, 270),
+    m('chaise', 375, 305, 270),
+    m('chaise', 465, 255, 90),
+    m('chaise', 465, 305, 90),
+    m('armoire', 175, 450),
+    m('lit160', 175, 645, 180),
+    m('chevet', 70, 727, 180),
+    m('chevet', 280, 727, 180),
+    m('douche', 555, 465),
+    m('lavabo', 555, 607, 180),
+    m('lave_linge', 490, 595, 270),
+    m('wc', 567, 690, 270),
+  ]
+  return {
+    hauteur: HAUTEUR,
+    pieces: Object.fromEntries(pieces.map((x) => [x.id, x])),
+    ouvertures: Object.fromEntries(ouvertures.map((x) => [x.id, x])),
+    meubles: Object.fromEntries(meubles.map((x) => [x.id, x])),
+  }
+}

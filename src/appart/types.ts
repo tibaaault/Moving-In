@@ -1,6 +1,8 @@
 // Types de l'outil de recherche d'appartement.
 // Ils décrivent les lignes des tables appart_* (voir supabase/appart.sql).
 
+import type { Plan } from './plan'
+
 export interface Lieu {
   label: string
   lat: number
@@ -129,6 +131,8 @@ export interface Annonce {
   statut_le: string
   /** État des lieux d'entrée, une fois le bail signé. */
   edl: Edl
+  /** Plan et meubles, pour aménager en 3D (voir plan.ts). */
+  plan?: Plan
   created_by: string | null
   created_at: string
   updated_at: string
