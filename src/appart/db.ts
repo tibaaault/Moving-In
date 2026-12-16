@@ -5,6 +5,7 @@
 // aussi ici. Les tables vivent dans le schéma « public » (préfixe appart_).
 
 import { createClient, type User } from '@supabase/supabase-js'
+import { heureLocale, instant } from './heures'
 import { photosEdl } from './edl'
 import { oublierFiles, type Operation } from './attente'
 import { oublierPhoto, oublierToutesPhotos, photoGardee } from './photosAttente'
@@ -118,7 +119,12 @@ export async function charger(foyerId: string): Promise<Donnees> {
     foyer: verifie(f) as Foyer,
     // Colonnes ajoutées après coup : valeurs par défaut si elles manquent.
     membres: (verifie(m) as Membre[]).map((x) => ({ ...x, situation: x.situation ?? {}, dossier: x.dossier ?? {} })),
-    annonces: (verifie(a) as Annonce[]).map((x) => ({ ...x, photos: Array.isArray(x.photos) ? x.photos : [], edl: x.edl ?? {} })),
+    annonces: (verifie(a) as Annonce[]).map((x) => ({
+      ...x,
+      photos: Array.isArray(x.photos) ? x.photos : [],
+      edl: x.edl ?? {},
+      visite_le: heureLocale(x.visite_le),
+    })),
     avis: verifie(v) as Avis[],
     // Si la table manque (base pas encore migrée), on continue sans elle.
     achats: h.error ? [] : ((h.data ?? []) as Achat[]),
@@ -209,7 +215,8 @@ export async function creerAnnonce(foyerId: string, userId: string, a: AnnonceSa
 }
 
 export async function majAnnonce(id: string, patch: AnnonceSaisie) {
-  verifie(await db().from('appart_annonces').update(patch).eq('id', id))
+  const envoi = 'visite_le' in patch ? { ...patch, visite_le: instant(patch.visite_le) } : patch
+  verifie(await db().from('appart_annonces').update(envoi).eq('id', id))
 }
 
 export async function supprimerAnnonce(a: Pick<Annonce, 'id' | 'photos' | 'edl'>) {

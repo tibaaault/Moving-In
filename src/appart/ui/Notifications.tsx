@@ -48,6 +48,7 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
       <Card className="space-y-3 !p-4">
         <p className="text-sm leading-relaxed text-muted">
           Être prévenu sur ce téléphone quand {autre} ajoute une annonce, prévoit une visite, envoie le dossier ou donne son avis.
+          Et un rappel la veille de chaque visite (à partir de 19 h), avec l’heure et l’adresse.
         </p>
         {etat === null && <p className="text-sm text-muted">…</p>}
         {etat === 'impossible' &&

@@ -12,13 +12,14 @@
 --  foyer accepte deux membres au plus.
 --
 --  Pour tout retirer :
---    drop table if exists public.appart_abonnements, public.appart_vapid,
+--    select cron.unschedule('appart-rappels-visites');
+--    drop table if exists public.appart_rappels, public.appart_abonnements, public.appart_vapid,
 --      public.appart_achats, public.appart_avis,
 --      public.appart_annonces, public.appart_membres, public.appart_foyers cascade;
 --    drop function if exists public.appart_est_membre(uuid),
 --      public.appart_creer_foyer(text, text), public.appart_rejoindre(text, text),
 --      public.appart_touch(), public.appart_statut_le(),
---      public.appart_photo_autorisee(text) cascade;
+--      public.appart_photo_autorisee(text), public.appart_jeton_rappels() cascade;
 --    puis vider et supprimer l'espace de stockage « appart-photos ».
 -- ============================================================================
 
@@ -414,3 +415,46 @@ create table if not exists public.appart_vapid (
 );
 alter table public.appart_vapid enable row level security;
 revoke all on public.appart_vapid from anon, authenticated;
+
+-- ============================================================================
+--  Rappels de visite : pg_cron appelle chaque heure la fonction
+--  appart-notifier (action « rappels »), qui prévient les deux membres la
+--  veille d'une visite à partir de 19 h, ou le jour même. Le jeton qui
+--  authentifie l'appel est gardé dans Vault.
+--  Pour retirer : select cron.unschedule('appart-rappels-visites');
+-- ============================================================================
+create extension if not exists pg_cron with schema pg_catalog;
+create extension if not exists pg_net with schema extensions;
+
+create table if not exists public.appart_rappels (
+  annonce_id uuid not null references public.appart_annonces(id) on delete cascade,
+  visite_le  timestamptz not null,
+  envoye_le  timestamptz not null default now(),
+  primary key (annonce_id, visite_le)
+);
+alter table public.appart_rappels enable row level security;
+revoke all on public.appart_rappels from anon, authenticated;
+
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'appart_rappels_jeton') then
+    perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'appart_rappels_jeton',
+      'Jeton des rappels de visite (pg_cron vers appart-notifier)');
+  end if;
+end $$;
+
+create or replace function public.appart_jeton_rappels()
+returns text language sql stable security definer set search_path = ''
+as $$ select decrypted_secret from vault.decrypted_secrets where name = 'appart_rappels_jeton' limit 1 $$;
+revoke all on function public.appart_jeton_rappels() from public, anon, authenticated;
+grant execute on function public.appart_jeton_rappels() to service_role;
+
+-- Remplacer l'adresse du projet si besoin.
+select cron.schedule('appart-rappels-visites', '5 * * * *', $cron$
+  select net.http_post(
+    url := 'https://xgudadetlbegsouhyjtl.supabase.co/functions/v1/appart-notifier',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'X-Rappels', public.appart_jeton_rappels()),
+    body := '{"action":"rappels"}'::jsonb,
+    timeout_milliseconds := 15000
+  );
+$cron$);

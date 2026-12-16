@@ -50,7 +50,9 @@ les données.
   tout seul au retour du réseau, même si l'application a été fermée.
 - **Notifications** sur le téléphone (à activer dans « Nous », sur chaque
   appareil) : l'autre est prévenu d'une nouvelle annonce, d'un changement
-  de statut, d'une date de visite, d'une visite terminée ou d'un avis. Sur
+  de statut, d'une date de visite, d'une visite terminée ou d'un avis, et
+  **rappel la veille de chaque visite** (à partir de 19 h, ou le matin même
+  si la visite a été prévue tard ; tâche pg_cron horaire). Sur
   iPhone, il faut d'abord ajouter l'application à l'écran d'accueil.
 - **Trajets par la route** jusqu'aux deux lieux de travail, en voiture et
   à vélo, calculés par les serveurs d'itinéraires d'OpenStreetMap (sans
