@@ -3,7 +3,7 @@ import { Button, Card, ProgressBar } from '../../ui/components'
 import { trajet } from '../calcul'
 import { aides, lettre, piecesDossier } from '../conseils'
 import { majMembre, majReglages } from '../db'
-import { ARNAQUES, CONSEILS, FILTRES, lienLeboncoin, SECTEURS, SITES, type Secteur } from '../guide'
+import { ARNAQUES, CONSEILS, FILTRES, lienBienici, lienLeboncoin, SECTEURS, SITES, type Secteur } from '../guide'
 import { BUDGET_MAX, INTERDITS, TACHES } from '../regles'
 import type { Membre } from '../types'
 import type { Ctx } from './contexte'
@@ -236,6 +236,19 @@ function Chercher({ ctx }: { ctx: Ctx }) {
           Sur la page de résultats, vérifiez les filtres puis enregistrez la recherche (« Sauvegarder la recherche ») : Leboncoin
           vous préviendra à chaque nouvelle annonce. Le budget vient de l’onglet « Budget ».
         </p>
+        {communes.length > 0 && (
+          <div className="mt-3 border-t border-line pt-3">
+            <div className="text-sm">Sur Bien’ici (appartements jusqu’à {max} €, une commune par lien) :</div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+              {[...new Set(communes)].map((c) => (
+                <a key={c} href={lienBienici(c, max)} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2">
+                  {c.split('_')[0]} ↗
+                </a>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted">Cochez « non meublé » dans les filtres de Bien’ici. Pour tout réunir dans une seule alerte : Jinka.</p>
+          </div>
+        )}
       </Card>
 
       <Titre>Les filtres à mettre partout</Titre>

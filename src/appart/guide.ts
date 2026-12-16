@@ -167,6 +167,21 @@ export function lienLeboncoin({
   return `https://www.leboncoin.fr/recherche?${p.map(([k, v]) => `${k}=${v.map(encodeURIComponent).join(',')}`).join('&')}`
 }
 
+/** « Villeneuve-d'Ascq_59650 » → « villeneuve-d-ascq-59650 », le format des adresses de Bien'ici. */
+export function slugBienici(commune: string): string {
+  return commune
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+/** Recherche Bien'ici : une commune par lien, appartements, loyer maximum. */
+export function lienBienici(commune: string, loyerMax: number): string {
+  return `https://www.bienici.com/recherche/location/${slugBienici(commune)}/appartement?prix-max=${Math.round(loyerMax)}`
+}
+
 export const FILTRES = [
   'Location · Appartement ou maison',
   'Lille, Villeneuve-d’Ascq + 10 km (ou chaque commune visée)',
