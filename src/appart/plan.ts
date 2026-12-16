@@ -693,6 +693,13 @@ export function largeurNotee(texte: string | null | undefined): number | null {
   return valeurs.length ? Math.round(Math.min(...valeurs)) : null
 }
 
+/** Ce qui coince sur le plan d'une annonce (sans les meubles encore à placer), escalier mesuré en visite compris. */
+export function pointsAVerifier(a: { plan?: Plan; checklist?: Record<string, boolean | string> | null }): number {
+  if (!a.plan) return 0
+  const notee = a.checklist?.m_acces
+  return verifier(a.plan, { acces: largeurNotee(typeof notee === 'string' ? notee : null) }).filter((r) => !r.attente).length
+}
+
 // --- Formes sur le plan ----------------------------------------------------------
 
 const RONDS = new Set<string>(['table_ronde', 'pouf', 'lampadaire', 'plante'])

@@ -7,7 +7,7 @@ import type { Ctx } from './contexte'
 import { euros, PastilleScore } from './kit'
 import { Vignette } from './Photos'
 import { ApercuPlan } from './ApercuPlan'
-import { liste, surface as surfacePlan } from '../plan'
+import { liste, pointsAVerifier, surface as surfacePlan } from '../plan'
 
 interface LigneTableau {
   label: string
@@ -157,6 +157,15 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
                         <span className="mt-1 block text-xs text-muted">
                           {surfacePlan(a.plan!)} m² · {liste(a.plan?.meubles).length} meubles
                         </span>
+                        {liste(a.plan?.meubles).length > 0 &&
+                          (() => {
+                            const n = pointsAVerifier(a)
+                            return n ? (
+                              <span className="block text-xs text-wrong">⚠️ {n} point{n > 1 ? 's' : ''} à vérifier</span>
+                            ) : (
+                              <span className="block text-xs text-accent">✓ Tout tient</span>
+                            )
+                          })()}
                       </button>
                     ) : (
                       <span className="text-muted">—</span>
