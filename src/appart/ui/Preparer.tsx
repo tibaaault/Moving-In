@@ -11,7 +11,7 @@ import { Case, copier, Titre } from './kit'
 import { Bail } from './Bail'
 import { Meubler } from './Meubler'
 
-type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'bail' | 'demenagement' | 'meubler'
+import { dateCourte, echeanceTache, entreeVisee, dateMoyenne, aujourdhui, type Section } from '../etapes'
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'dossier', label: 'Dossier' },
@@ -23,8 +23,8 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'meubler', label: 'Meubler' },
 ]
 
-export function Preparer({ ctx }: { ctx: Ctx }) {
-  const [section, setSection] = useState<Section>('dossier')
+export function Preparer({ ctx, section, onSection }: { ctx: Ctx; section: Section; onSection: (s: Section) => void }) {
+  const setSection = onSection
   return (
     <div>
       <div className="-mx-5 mb-2 flex gap-2 overflow-x-auto px-5 pb-1">
@@ -346,10 +346,12 @@ function Secteurs({ ctx }: { ctx: Ctx }) {
 }
 
 function Demenagement({ ctx }: { ctx: Ctx }) {
-  const { foyer } = ctx.donnees
+  const { foyer, annonces, membres } = ctx.donnees
   const [local, setLocal] = useState<Record<string, boolean>>({})
   const taches = { ...(foyer.reglages.taches ?? {}), ...local }
   const [erreur, setErreur] = useState<string | null>(null)
+  const entree = entreeVisee(annonces, foyer.reglages)
+  const jour = aujourdhui()
 
   async function cocher(id: string, v: boolean) {
     setLocal((x) => ({ ...x, [id]: v }))
@@ -361,6 +363,24 @@ function Demenagement({ ctx }: { ctx: Ctx }) {
     }
   }
 
+  function aide(id: string, texte?: string) {
+    const echeance = taches[id] ? null : echeanceTache(id, entree.date, membres)
+    if (!echeance && !texte) return undefined
+    const retard = echeance != null && echeance < jour
+    return (
+      <>
+        {echeance && (
+          <span className={retard ? 'font-semibold text-wrong' : 'text-accent'}>
+            {retard ? 'En retard : ' : 'Avant le '}
+            {dateCourte(echeance)}
+          </span>
+        )}
+        {echeance && texte && ' · '}
+        {texte}
+      </>
+    )
+  }
+
   const total = TACHES.reduce((s, g) => s + g.items.length, 0)
   const faites = TACHES.reduce((s, g) => s + g.items.filter((i) => taches[i.id]).length, 0)
   return (
@@ -368,12 +388,17 @@ function Demenagement({ ctx }: { ctx: Ctx }) {
       {erreur && <p className="mb-3 text-sm text-wrong">{erreur}</p>}
       <Titre droite={<span className="text-xs text-muted">{faites}/{total}</span>}>Notre déménagement</Titre>
       <ProgressBar value={faites / total} />
+      <p className="mt-2 text-xs leading-relaxed text-muted">
+        {entree.source === 'fenetre'
+          ? `Dates calculées pour une entrée le ${dateMoyenne(entree.date)}, début de notre fenêtre. Elles se recaleront sur l’annonce acceptée.`
+          : `Dates calculées pour une entrée le ${dateMoyenne(entree.date)}${entree.annonce?.titre ? ` (${entree.annonce.titre})` : ''}.`}
+      </p>
       {TACHES.map((g) => (
         <div key={g.groupe} className="mt-3">
           <div className="text-sm font-medium">{g.groupe}</div>
           <Card className="mt-1 !px-4 !py-2">
             {g.items.map((it) => (
-              <Case key={it.id} coche={taches[it.id] === true} onChange={(v) => void cocher(it.id, v)}>
+              <Case key={it.id} coche={taches[it.id] === true} onChange={(v) => void cocher(it.id, v)} aide={aide(it.id, it.aide)}>
                 {it.label}
               </Case>
             ))}

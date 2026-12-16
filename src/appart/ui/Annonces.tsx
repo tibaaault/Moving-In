@@ -6,13 +6,25 @@ import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 import { euros, PastilleScore } from './kit'
 import { Vignette } from './Photos'
+import { OuOnEnEst } from './Etapes'
+import type { Section } from '../etapes'
 
 const Carte = lazy(() => import('./Carte'))
 
 type Filtre = 'actives' | 'ecartees' | 'toutes'
 type Tri = 'score' | 'recent' | 'prix'
 
-export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a: Annonce) => void; onNouvelle: () => void }) {
+export function Annonces({
+  ctx,
+  onOuvrir,
+  onNouvelle,
+  onAller,
+}: {
+  ctx: Ctx
+  onOuvrir: (a: Annonce) => void
+  onNouvelle: () => void
+  onAller: (s: Section) => void
+}) {
   const { annonces, avis, membres, foyer } = ctx.donnees
   const [filtre, setFiltre] = useState<Filtre>('actives')
   const [tri, setTri] = useState<Tri>('score')
@@ -73,6 +85,8 @@ export function Annonces({ ctx, onOuvrir, onNouvelle }: { ctx: Ctx; onOuvrir: (a
           </ul>
         </div>
       )}
+
+      <OuOnEnEst ctx={ctx} onAller={onAller} onOuvrir={onOuvrir} />
 
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         {(['actives', 'ecartees', 'toutes'] as Filtre[]).map((f) => (

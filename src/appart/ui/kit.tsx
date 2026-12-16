@@ -183,7 +183,7 @@ export function Case({
   coche: boolean
   onChange: (v: boolean) => void
   children: ReactNode
-  aide?: string
+  aide?: ReactNode
 }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5">

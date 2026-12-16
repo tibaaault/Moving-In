@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { Screen } from '../ui/components'
 import { charger, configure, ecouterFoyer, ecrireCache, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
 import { lireVues, marquerVue } from './vues'
+import type { Section } from './etapes'
 import { notifier as notifierFoyer, type Message } from './notifications'
 import type { Annonce } from './types'
 import { Annonces } from './ui/Annonces'
@@ -39,6 +40,7 @@ export default function App() {
   const [donnees, setDonnees] = useState<Donnees | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const [onglet, setOnglet] = useState<Onglet>('annonces')
+  const [section, setSection] = useState<Section>('dossier')
   const [vue, setVue] = useState<Vue>({ type: 'onglet' })
 
   useEffect(() => {
@@ -213,10 +215,20 @@ export default function App() {
         {horsLigne && <BandeauHorsLigne />}
         {erreur && <p className="mb-3 text-sm text-wrong">{erreur}</p>}
         <div className="pb-20">
-          {onglet === 'annonces' && <Annonces ctx={ctx} onOuvrir={ouvrir} onNouvelle={() => setVue({ type: 'fiche' })} />}
+          {onglet === 'annonces' && (
+            <Annonces
+              ctx={ctx}
+              onOuvrir={ouvrir}
+              onNouvelle={() => setVue({ type: 'fiche' })}
+              onAller={(s) => {
+                setSection(s)
+                setOnglet('preparer')
+              }}
+            />
+          )}
           {onglet === 'comparer' && <Comparer ctx={ctx} onOuvrir={ouvrir} />}
           {onglet === 'budget' && <Budget ctx={ctx} />}
-          {onglet === 'preparer' && <Preparer ctx={ctx} />}
+          {onglet === 'preparer' && <Preparer ctx={ctx} section={section} onSection={setSection} />}
           {onglet === 'foyer' && <Nous ctx={ctx} />}
         </div>
       </Screen>

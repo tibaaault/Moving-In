@@ -15,6 +15,11 @@ les données.
   Doublons signalés. Vue **liste** ou **carte** (OpenStreetMap). Badge
   « Nouveau » sur ce que l'autre a ajouté, « À relancer » sur les annonces
   contactées depuis 3 jours sans suite.
+- **Où on en est**, en haut de l'écran : compte à rebours jusqu'à notre
+  fenêtre d'emménagement, prochaines étapes (dossiers à finir, alerte à
+  créer, simulations d'aides), puis, une fois une annonce acceptée, les
+  tâches datées par rapport au jour d'entrée (congé selon le préavis de
+  chacun, déménageurs, box internet, assurance…), en retard en rouge.
 - **Mode visite** sur le téléphone : photo directe, questions à poser, cases
   à cocher (que l'on peut cocher à deux en même temps), mesures des pièces
   pour les meubles, avis.
@@ -59,7 +64,7 @@ les données.
   comment chercher, arnaques, guide des
   secteurs avec les trajets, **bail** (ce qu'il doit contenir, clauses sans
   effet, lettre de congé avec le préavis calculé : 1 mois en zone tendue),
-  rétroplanning du déménagement, et **liste pour
+  rétroplanning du déménagement avec les dates, et **liste pour
   meubler** le logement vide : objets de base par pièce, priorités (premier
   soir, premier mois, plus tard), budget estimé et dépensé, où acheter.
 

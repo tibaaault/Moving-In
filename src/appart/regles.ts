@@ -36,10 +36,10 @@ export const STATIONNEMENTS: { id: Stationnement; label: string }[] = [
   { id: 'difficile', label: 'Difficile' },
 ]
 
-export const CUISINES: { id: Cuisine; label: string }[] = [
-  { id: 'equipee', label: 'Équipée' },
-  { id: 'amenagee', label: 'Aménagée sans électroménager' },
-  { id: 'nue', label: 'À équiper' },
+export const CUISINES: { id: Cuisine; label: string; court: string }[] = [
+  { id: 'equipee', label: 'Équipée', court: 'Équipée' },
+  { id: 'amenagee', label: 'Aménagée sans électroménager', court: 'Aménagée' },
+  { id: 'nue', label: 'À équiper', court: 'À équiper' },
 ]
 
 /** Emménagement en janvier ou février 2027. */
@@ -122,43 +122,47 @@ export const INTERDITS: string[] = [
   'Autorisation de prélèvement automatique',
 ]
 
-/** Rétroplanning du déménagement. */
-export const TACHES: { groupe: string; items: { id: string; label: string }[] }[] = [
+/**
+ * Rétroplanning du déménagement. `jours` : échéance par rapport au jour
+ * d'entrée (négatif = avant). Le congé est calculé à part, d'après le
+ * préavis de chacun.
+ */
+export const TACHES: { groupe: string; items: { id: string; label: string; jours?: number; aide?: string }[] }[] = [
   {
     groupe: 'Avant de signer',
     items: [
       { id: 'criteres', label: 'Se mettre d’accord sur les critères et le budget' },
       { id: 'dossiers', label: 'Préparer nos deux dossiers (DossierFacile, Visale)' },
-      { id: 'simulations', label: 'Simuler les APL et vérifier Mobili-Jeune (onglet « Aides »)' },
+      { id: 'simulations', label: 'Simuler les APL et vérifier Mobili-Jeune (onglet « Aides »)' },
       { id: 'alertes', label: 'Créer des alertes : Leboncoin, SeLoger, PAP, Bien’ici' },
     ],
   },
   {
     groupe: 'À la signature',
     items: [
-      { id: 'bail', label: 'Relire le bail : loyer, charges, durée, dépôt' },
+      { id: 'bail', label: 'Relire le bail : loyer, charges, durée, dépôt', jours: -10, aide: 'Liste dans « Préparer › Bail »' },
       { id: 'preavis', label: 'Donner congé de nos logements actuels (1 mois en zone tendue)' },
-      { id: 'assurance', label: 'Souscrire l’assurance habitation (exigée à la remise des clés)' },
-      { id: 'demenageurs', label: 'Réserver camion, déménageurs ou amis' },
+      { id: 'assurance', label: 'Souscrire l’assurance habitation (exigée à la remise des clés)', jours: -3 },
+      { id: 'demenageurs', label: 'Réserver camion, déménageurs ou amis', jours: -21, aide: 'Les week-ends de début de mois partent vite' },
     ],
   },
   {
     groupe: 'Avant d’emménager',
     items: [
-      { id: 'electricite', label: 'Ouvrir le compteur d’électricité (et de gaz)' },
-      { id: 'internet', label: 'Commander la box internet (délai de 2 à 4 semaines)' },
-      { id: 'eau', label: 'Vérifier l’abonnement à l’eau' },
-      { id: 'edl', label: 'État des lieux d’entrée : tout photographier' },
+      { id: 'electricite', label: 'Ouvrir le compteur d’électricité (et de gaz)', jours: -7, aide: 'Relevez l’index le jour de l’état des lieux' },
+      { id: 'internet', label: 'Commander la box internet (délai de 2 à 4 semaines)', jours: -21 },
+      { id: 'eau', label: 'Vérifier l’abonnement à l’eau', jours: -7 },
+      { id: 'edl', label: 'État des lieux d’entrée : tout photographier', jours: 0 },
     ],
   },
   {
     groupe: 'Après',
     items: [
-      { id: 'adresse', label: 'Changement d’adresse (service-public.fr), La Poste' },
-      { id: 'caf', label: 'Demande d’APL à la CAF (simulation avant)' },
-      { id: 'mobili', label: 'Demande Mobili-Jeune et Loca-Pass sur actionlogement.fr' },
-      { id: 'carte_grise', label: 'Changer l’adresse de la carte grise (1 mois)' },
-      { id: 'banques', label: 'Banque, employeur, mutuelle, impôts' },
+      { id: 'adresse', label: 'Changement d’adresse (service-public.fr), La Poste', jours: 7 },
+      { id: 'caf', label: 'Demande d’APL à la CAF (simulation avant)', jours: 7, aide: 'Dès l’entrée dans le logement' },
+      { id: 'mobili', label: 'Demande Mobili-Jeune et Loca-Pass sur actionlogement.fr', jours: 45, aide: 'Avance Loca-Pass : au plus tard 2 mois après l’entrée' },
+      { id: 'carte_grise', label: 'Changer l’adresse de la carte grise (1 mois)', jours: 30 },
+      { id: 'banques', label: 'Banque, employeur, mutuelle, impôts', jours: 30 },
     ],
   },
 ]

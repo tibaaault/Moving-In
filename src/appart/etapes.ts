@@ -1,0 +1,175 @@
+// Où on en est : la date d'emménagement visée, ce qu'il reste à faire et
+// pour quand. Tout est calculé à partir des données du foyer, sans rien
+// enregistrer de plus.
+
+import { envoiAuPlusTard, moisPreavis } from './bail'
+import { fenetre } from './calcul'
+import { piecesDossier } from './conseils'
+import { TACHES } from './regles'
+import type { Annonce, Membre, Reglages } from './types'
+
+export type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'bail' | 'demenagement' | 'meubler'
+
+const JOUR = 86_400_000
+
+/** Date du jour, à l'heure locale (AAAA-MM-JJ). */
+export function aujourdhui(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export function ajouterJours(iso: string, n: number): string {
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+export function ecartJours(de: string, a: string): number {
+  return Math.round((Date.parse(`${a.slice(0, 10)}T12:00:00Z`) - Date.parse(`${de.slice(0, 10)}T12:00:00Z`)) / JOUR)
+}
+
+export function dateCourte(iso: string): string {
+  return new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+}
+
+export function dateMoyenne(iso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00`)
+  return d.getDate() === 1
+    ? `1er ${d.toLocaleDateString('fr-FR', { month: 'long' })}`
+    : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+}
+
+export interface Entree {
+  /** AAAA-MM-JJ */
+  date: string
+  /** edl : date de l'état des lieux ; annonce : date de disponibilité ; fenetre : début de notre fenêtre. */
+  source: 'edl' | 'annonce' | 'fenetre'
+  /** L'annonce acceptée, s'il y en a une. */
+  annonce?: Annonce
+}
+
+/** Le jour où l'on emménage, ou à défaut le début de notre fenêtre. */
+export function entreeVisee(annonces: Annonce[], reglages: Reglages = {}): Entree {
+  const retenue = annonces
+    .filter((a) => a.statut === 'accepte')
+    .sort((x, y) => (y.statut_le ?? '').localeCompare(x.statut_le ?? ''))[0]
+  if (retenue?.edl?.fait_le) return { date: retenue.edl.fait_le.slice(0, 10), source: 'edl', annonce: retenue }
+  if (retenue?.disponible_le) return { date: retenue.disponible_le.slice(0, 10), source: 'annonce', annonce: retenue }
+  return { date: fenetre(reglages).du, source: 'fenetre', annonce: retenue }
+}
+
+/** Dernier jour pour envoyer le congé, pour celui ou celle qui doit le faire en premier. */
+export function echeanceConge(membres: Membre[], entree: string): { date: string; qui: Membre } | null {
+  const dates = membres
+    .filter((m) => !m.situation.conge?.aucun)
+    .map((m) => {
+      const c = m.situation.conge ?? {}
+      return { qui: m, date: envoiAuPlusTard(c.depart || entree, moisPreavis(c)) }
+    })
+    .filter((x): x is { qui: Membre; date: string } => x.date != null)
+    .sort((x, y) => x.date.localeCompare(y.date))
+  return dates[0] ?? null
+}
+
+/** Échéance d'une tâche du rétroplanning ; null si elle n'en a pas ou ne nous concerne pas. */
+export function echeanceTache(id: string, entree: string, membres: Membre[]): string | null {
+  if (id === 'preavis') return echeanceConge(membres, entree)?.date ?? null
+  const t = TACHES.flatMap((g) => g.items).find((i) => i.id === id)
+  return t?.jours == null ? null : ajouterJours(entree, t.jours)
+}
+
+export interface Etape {
+  id: string
+  texte: string
+  detail?: string
+  echeance?: string
+  retard?: boolean
+  section?: Section
+  annonceId?: string
+}
+
+export interface Bilan {
+  phase: 'recherche' | 'signature' | 'installes'
+  entree: Entree
+  /** Jours avant l'entrée (ou le début de la fenêtre) ; négatif une fois la date passée. */
+  jours: number
+  /** Dans la fenêtre, sans logement trouvé. */
+  dansFenetre: boolean
+  /** Fenêtre entièrement passée, sans logement trouvé. */
+  fenetreDepassee: boolean
+  etapes: Etape[]
+  conseil?: string
+}
+
+export function dossierIncomplet(m: Membre): { faites: number; total: number } | null {
+  const pieces = piecesDossier(m.situation.contrat, m.situation.moins30)
+  const faites = pieces.filter((p) => m.dossier?.[p.id]).length
+  return faites < pieces.length ? { faites, total: pieces.length } : null
+}
+
+export function bilan(annonces: Annonce[], membres: Membre[], reglages: Reglages = {}, jour = aujourdhui()): Bilan {
+  const entree = entreeVisee(annonces, reglages)
+  const { du, au } = fenetre(reglages)
+  const taches = reglages.taches ?? {}
+  const jours = ecartJours(jour, entree.date)
+  const phase = !entree.annonce ? 'recherche' : jours > 0 ? 'signature' : 'installes'
+  const etapes: Etape[] = []
+
+  const datee = (id: string): Etape | null => {
+    if (taches[id]) return null
+    const t = TACHES.flatMap((g) => g.items).find((i) => i.id === id)
+    const echeance = echeanceTache(id, entree.date, membres)
+    if (!t || !echeance) return null
+    let detail = t.aide
+    if (id === 'preavis') {
+      const c = echeanceConge(membres, entree.date)
+      const autres = membres
+        .filter((m) => m !== c?.qui && !m.situation.conge?.aucun)
+        .map((m) => echeanceConge([m], entree.date)?.date)
+      detail =
+        c && autres.some((d) => d && d > c.date)
+          ? `${c.qui.prenom} d’abord : lettre recommandée`
+          : 'Lettre recommandée : modèle dans « Préparer › Bail »'
+    }
+    return {
+      id,
+      texte: t.label,
+      detail,
+      echeance,
+      retard: echeance < jour,
+      section: id === 'bail' || id === 'preavis' ? 'bail' : 'demenagement',
+      annonceId: id === 'edl' ? entree.annonce?.id : undefined,
+    }
+  }
+
+  if (phase === 'recherche') {
+    if (!annonces.length)
+      etapes.push({ id: 'premiere', texte: 'Ajouter nos premières annonces', detail: 'Copier le texte d’une annonce et le coller : la fiche se remplit seule' })
+    for (const m of membres) {
+      const d = dossierIncomplet(m)
+      if (d) etapes.push({ id: `dossier-${m.user_id}`, texte: `Dossier de ${m.prenom} : ${d.faites}/${d.total}`, detail: 'Un dossier complet fait souvent la différence', section: 'dossier' })
+    }
+    if (!taches.alertes)
+      etapes.push({ id: 'alertes', texte: 'Enregistrer notre recherche Leboncoin en alerte', detail: 'Déjà filtrée : non meublé, budget, nos communes', section: 'chercher' })
+    if (!taches.simulations) etapes.push({ id: 'simulations', texte: 'Simuler les APL, vérifier Visale et Mobili-Jeune', section: 'aides' })
+    // Un départ déjà fixé : le congé n'attend pas.
+    const conge = datee('preavis')
+    if (conge && membres.some((m) => m.situation.conge?.depart && !m.situation.conge.aucun) && ecartJours(jour, conge.echeance!) <= 21)
+      etapes.push(conge)
+  } else {
+    const groupes = phase === 'signature' ? ['À la signature', 'Avant d’emménager'] : ['Avant d’emménager', 'Après']
+    etapes.push(
+      ...TACHES.filter((g) => groupes.includes(g.groupe))
+        .flatMap((g) => g.items.map((i) => datee(i.id)))
+        .filter((e): e is Etape => e != null)
+        .sort((x, y) => x.echeance!.localeCompare(y.echeance!)),
+    )
+  }
+
+  const dansFenetre = phase === 'recherche' && jour >= du && jour <= au
+  const fenetreDepassee = phase === 'recherche' && jour > au
+  let conseil: string | undefined
+  if (phase === 'recherche' && !fenetreDepassee && ecartJours(jour, au) <= 75)
+    conseil =
+      'En zone tendue, le locataire sortant ne donne qu’un mois de préavis : les logements libres à une date donnée sont surtout annoncés 3 à 6 semaines avant. Mieux vaut répondre dans la journée.'
+  return { phase, entree, jours, dansFenetre, fenetreDepassee, etapes, conseil }
+}

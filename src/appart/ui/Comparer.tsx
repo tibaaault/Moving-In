@@ -48,7 +48,7 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
     { label: 'Se garer rue', valeur: (a) => a.stationnement ?? '—' },
     { label: 'DPE', valeur: (a) => a.dpe ?? '—' },
     { label: 'Étage', valeur: (a) => (a.etage ? `${a.etage}${a.ascenseur === true ? ' (asc.)' : a.ascenseur === false ? ' sans asc.' : ''}` : '—') },
-    { label: 'Cuisine', valeur: (a) => CUISINES.find((c) => c.id === a.cuisine)?.label.split(' ')[0] ?? '—' },
+    { label: 'Cuisine', valeur: (a) => CUISINES.find((c) => c.id === a.cuisine)?.court ?? '—' },
     ...membres.filter((m) => m.travail).map<LigneTableau>((m) => ({
       label: `🚗 ${m.prenom}`,
       valeur: (a) => {
