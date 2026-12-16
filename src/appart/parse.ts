@@ -36,11 +36,62 @@ const VILLES_CONNUES = [
   'Forest-sur-Marque', 'Lille',
 ]
 
+/** Quartiers de Lille : une annonce « 59000 Wazemmes » est à Lille (loyers encadrés). */
+const QUARTIERS_LILLE = [
+  'Vieux-Lille', 'Wazemmes', 'Fives', 'Vauban-Esquermes', 'Vauban', 'Esquermes', 'Moulins',
+  'Saint-Maurice Pellevoisin', 'Saint-Maurice', 'Pellevoisin', 'Bois-Blancs', 'Lille-Sud',
+  'Lille-Centre', 'Faubourg de Béthune', 'Euralille', 'Saint-Michel', 'Gambetta',
+  'République', 'Solférino', 'Saint-Sauveur', 'Lille Centre', 'Centre',
+]
+
+const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre']
+
+function jourLocal(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+
+/**
+ * Date de disponibilité : « disponible le 01/02/2027 », « libre au 1er
+ * février 2027 », « disponibilité : début février », « libre de suite »…
+ * Sans année, on prend la prochaine date à venir.
+ */
+export function dateDisponible(texte: string, jour = jourLocal()): string | undefined {
+  const n = normalise(texte)
+  const cle = n.match(/\b(?:disponible|disponibilite|dispo|libre|liberation|entree)\b/)
+  if (!cle || cle.index == null) return undefined
+  const fenetre = n.slice(cle.index, cle.index + 60)
+  if (/\b(?:immediatement|de suite|tout de suite|des maintenant|maintenant)\b/.test(fenetre)) return jour
+  const [ay, am] = jour.split('-').map(Number)
+  const annee = (mois: number, y?: string) => {
+    if (y) return y.length === 2 ? 2000 + Number(y) : Number(y)
+    // Sans année : un mois déjà bien passé désigne l'année suivante.
+    return mois < am - 1 ? ay + 1 : ay
+  }
+  let m = fenetre.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/)
+  if (m) return iso(annee(Number(m[2]), m[3]), Number(m[2]), Number(m[1]))
+  const mois = MOIS.join('|')
+  m = fenetre.match(new RegExp(`(\\d{1,2})(?:er)?\\s+(${mois})(?:\\s+(\\d{4}))?`))
+  if (m) {
+    const mo = MOIS.indexOf(m[2]) + 1
+    return iso(annee(mo, m[3]), mo, Number(m[1]))
+  }
+  m = fenetre.match(new RegExp(`(debut|courant|mi|fin)?[\\s-]*(${mois})(?:\\s+(\\d{4}))?`))
+  if (m) {
+    const mo = MOIS.indexOf(m[2]) + 1
+    const y = annee(mo, m[3])
+    const j = m[1] === 'mi' ? 15 : m[1] === 'fin' ? new Date(Date.UTC(y, mo, 0)).getUTCDate() : 1
+    return iso(y, mo, j)
+  }
+  return undefined
+}
+
 function normalise(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, "'")
 }
 
-export function lireAnnonce(brut: string): AnnonceSaisie {
+export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
   // Espaces insécables et fines : très fréquentes dans les prix copiés.
   const t = brut.replace(/[   ]/g, ' ')
   const out: AnnonceSaisie = { texte_source: brut.trim() || null }
@@ -54,16 +105,34 @@ export function lireAnnonce(brut: string): AnnonceSaisie {
   if (surf) out.surface = nombre(surf[1])
 
   // Pièces : « 2 pièces », « T2 », « F3 », « studio ».
-  const pieces = cherche(t, /(\d)\s*pi[eè]ces?/i, /\b[TF](\d)\b/, /\b(studio)\b/i)
-  if (pieces) out.pieces = /studio/i.test(pieces[1]) ? 1 : Number(pieces[1])
+  const pieces = cherche(
+    t,
+    /(\d)\s*pi[eè]ces?/i,
+    /\b(un|deux|trois|quatre|cinq)\s+pi[eè]ces?/i,
+    /\b[TF](\d)\b/,
+    /\btype\s+(\d)\b/i,
+    /\b(studio)\b/i,
+  )
+  if (pieces) {
+    const mots = ['un', 'deux', 'trois', 'quatre', 'cinq']
+    const v = pieces[1].toLowerCase()
+    out.pieces = v === 'studio' ? 1 : mots.includes(v) ? mots.indexOf(v) + 1 : Number(v)
+  }
 
-  // Charges mensuelles.
+  // « 815 € + 80 € de charges » : loyer hors charges, puis charges.
+  const somme = t.match(
+    new RegExp(MONTANT + EUR + String.raw`\s*(?:/\s*mois\s*)?(?:hc\s*)?\+\s*` + MONTANT + EUR + String.raw`\s*(?:de\s+)?(?:provisions?\s+(?:sur|pour)\s+)?charges`, 'i'),
+  )
+
+  // Charges mensuelles (jamais « hors charges : 790 € » ni « 690 € charges comprises »).
   const charges = cherche(
     t,
-    new RegExp(String.raw`(?:dont|provisions?\s+(?:sur|pour)\s+charges?|charges(?:\s+mensuelles)?(?:\s+locatives)?)\s*:?\s*` + MONTANT + EUR, 'i'),
-    new RegExp(MONTANT + EUR + String.raw`\s*(?:de\s+)?(?:provisions?\s+(?:sur|pour)\s+)?charges`, 'i'),
+    new RegExp(String.raw`(?:provisions?\s+(?:sur|pour)\s+charges?|(?<!hors\s)(?<!dont\s)\bcharges(?:\s+mensuelles)?(?:\s+locatives)?)\s*:?\s*` + MONTANT + EUR, 'i'),
+    new RegExp(String.raw`dont\s+charges\s*:?\s*` + MONTANT + EUR, 'i'),
+    new RegExp(MONTANT + EUR + String.raw`\s*(?:/\s*mois\s*)?(?:de\s+)?(?:provisions?\s+(?:sur|pour)\s+)?charges(?!\s*(?:comprises|incluses|cc\b))`, 'i'),
   )
-  if (charges) out.charges = montant(charges)
+  if (somme) out.charges = montant(somme, 3)
+  else if (charges) out.charges = montant(charges)
 
   // Loyer hors charges, puis charges comprises.
   const hc = cherche(
@@ -74,14 +143,15 @@ export function lireAnnonce(brut: string): AnnonceSaisie {
   const cc = cherche(
     t,
     new RegExp(String.raw`loyer\s+(?:mensuel\s+)?(?:charges\s+comprises|cc)\s*:?\s*` + MONTANT + EUR, 'i'),
-    new RegExp(MONTANT + EUR + String.raw`\s*(?:/\s*mois\s*)?(?:cc\b|charges\s+comprises|c\.c\.)`, 'i'),
-    new RegExp(String.raw`loyer\s*(?:mensuel)?\s*:?\s*` + MONTANT + EUR, 'i'),
+    new RegExp(MONTANT + EUR + String.raw`\s*(?:/\s*mois\s*)?(?:cc\b|charges\s+(?:comprises|incluses)|c\.c\.)`, 'i'),
+    new RegExp(String.raw`(?<!de\s)\bloyer\s*(?:mensuel)?\s*:?\s*` + MONTANT + EUR, 'i'),
+    new RegExp(String.raw`\btotal\s*(?:mensuel)?\s*:?\s*` + MONTANT + EUR, 'i'),
     new RegExp(MONTANT + EUR + String.raw`\s*(?:/|par)\s*mois`, 'i'),
   )
-  const vHc = montant(hc)
+  const vHc = somme ? montant(somme) : montant(hc)
   const vCc = montant(cc)
   if (vHc != null) out.loyer_hc = vHc
-  else if (vCc != null) out.loyer_hc = out.charges != null ? vCc - out.charges : vCc
+  else if (vCc != null) out.loyer_hc = out.charges != null && out.charges < vCc ? vCc - out.charges : vCc
   if (vHc != null && vCc != null && out.charges == null && vCc > vHc)
     out.charges = vCc - vHc
 
@@ -92,7 +162,7 @@ export function lireAnnonce(brut: string): AnnonceSaisie {
   const honoraires = cherche(
     t,
     new RegExp(String.raw`honoraires[^\n€]{0,60}?locataire[^\n\d]{0,20}` + MONTANT + EUR, 'i'),
-    new RegExp(String.raw`(?:honoraires|frais\s+d'agence|frais\s+d’agence)\s*(?:TTC)?\s*:?\s*` + MONTANT + EUR, 'i'),
+    new RegExp(String.raw`(?:honoraires|frais\s+d['’]agence)(?:\s+(?:de\s+location|d['’]agence|de\s+l['’]agence|locataire))?\s*(?:TTC)?\s*:?\s*` + MONTANT + EUR, 'i'),
   )
   if (honoraires) out.frais_agence = montant(honoraires)
 
@@ -101,31 +171,38 @@ export function lireAnnonce(brut: string): AnnonceSaisie {
 
   const dpe = cherche(
     t,
-    /(?:DPE|classe\s+[ée]nerg[ée]tique|consommation\s+[ée]nerg[ée]tique|diagnostic\s+de\s+performance\s+[ée]nerg[ée]tique)\s*(?:\(DPE\))?\s*:?\s*(?:classe\s*)?([A-G])\b/i,
+    /(?:DPE|classe\s+[ée]nerg(?:[ée]tique|ie)|consommation\s+[ée]nerg[ée]tique|diagnostic\s+de\s+performance\s+[ée]nerg[ée]tique)\s*(?:\(DPE\))?\s*:?\s*(?:classe\s*)?([A-G])\b/i,
     /\b([A-G])\s*\(?\s*DPE/,
   )
   if (dpe) out.dpe = dpe[1].toUpperCase()
 
-  if (/non[\s-]meubl/i.test(t) || /\bvide\b/i.test(t)) out.meuble = false
-  else if (/\bmeubl[ée]e?s?(?![a-zà-ÿ])/i.test(t)) out.meuble = true
+  // Leboncoin écrit « Meublé / Non meublé » avant la valeur : on retire l'intitulé.
+  const sansIntitule = t.replace(/meubl[ée]\s*\/\s*non[\s-]meubl[ée]/gi, '')
+  if (/non[\s-]meubl/i.test(sansIntitule) || /\b(?:location|logement|appartement)\s+vide\b/i.test(sansIntitule)) out.meuble = false
+  else if (/\bmeubl[ée]e?s?(?![a-zà-ÿ])/i.test(sansIntitule)) out.meuble = true
 
   let parking: Parking | undefined
-  if (/(?:pas|sans)\s+(?:de\s+)?(?:parking|garage|stationnement\s+priv)/i.test(t)) parking = 'aucun'
+  if (/(?:pas|sans)\s+(?:de\s+)?(?:parking|garage|stationnement\s+priv)|places?\s+de\s+parking\s*:?\s*0\b/i.test(t)) parking = 'aucun'
   else if (/\bbox\b|garage/i.test(t)) parking = 'box'
   else if (/parking\s+(?:en\s+)?(?:souterrain|sous[\s-]sol)|sous[\s-]sol/i.test(t)) parking = 'souterrain'
   else if (/place\s+de\s+parking|\bparking\b|stationnement\s+priv/i.test(t)) parking = 'exterieur'
   if (parking) out.parking = parking
 
-  if (/balcon|terrasse|loggia/i.test(t)) out.balcon = true
+  if (/balcon|terrasse|loggia|jardinet|jardin\s+privatif/i.test(t)) out.balcon = true
 
   if (/cuisine\s+(?:enti[èe]rement\s+|toute\s+)?[ée]quip[ée]e|cuisine\s+us\s+[ée]quip/i.test(t)) out.cuisine = 'equipee'
   else if (/cuisine\s+(?:enti[èe]rement\s+)?am[ée]nag[ée]e/i.test(t)) out.cuisine = 'amenagee'
 
-  if (/sans\s+ascenseur|pas\s+d['’]ascenseur/i.test(t)) out.ascenseur = false
+  if (/sans\s+ascenseur|pas\s+d['’]ascenseur|ascenseur\s*:?\s*non\b/i.test(t)) out.ascenseur = false
   else if (/\bascenseur\b/i.test(t)) out.ascenseur = true
 
-  const etage = cherche(t, /(\d+)\s*(?:e|er|ème|è|eme)\s+[ée]tage/i, /(rez[\s-]de[\s-]chauss[ée]e|RDC)\b/i)
-  if (etage) out.etage = /^\d+$/.test(etage[1]) ? `${etage[1]}e` : 'RDC'
+  const etage = cherche(
+    t,
+    /(\d+)\s*(?:e|er|ème|è|eme)\s+[ée]tage/i,
+    /(rez[\s-]de[\s-]chauss[ée]e|RDC)\b/i,
+    /[ée]tage(?:\s+de\s+votre\s+bien)?\s*:?\s*(\d{1,2})\b(?!\s*m)/i,
+  )
+  if (etage) out.etage = !/^\d+$/.test(etage[1]) || etage[1] === '0' ? 'RDC' : `${Number(etage[1])}e`
 
   const chauffage = t.match(
     /chauffage\s*(?:individuel|collectif)?\s*(?:au\s+|par\s+|[:-]\s*)?(gaz|[ée]lectrique|collectif|individuel|pompe\s+[àa]\s+chaleur|fioul|r[ée]seau\s+de\s+chaleur|bois)/i,
@@ -133,29 +210,60 @@ export function lireAnnonce(brut: string): AnnonceSaisie {
   if (chauffage) out.chauffage = chauffage[1].toLowerCase().replace('electrique', 'électrique')
 
   // Ville : d'abord un code postal du Nord suivi du nom, sinon un nom connu.
+  const n = normalise(t)
+  const motif = (v: string) => new RegExp(`\\b${normalise(v).replace(/[-' ]/g, "[\\s\\-']")}\\b`)
   const cp = t.match(/\b59\d{3}\s+([A-ZÀ-Ÿa-zà-ÿ][A-Za-zÀ-ÿœŒ'’\- ]{1,40}?)(?=\s*(?:[\n,.;()|]|\d|$))/)
-  if (cp) out.ville = cp[1].trim()
-  else {
-    const n = normalise(t)
-    const connue = VILLES_CONNUES.find((v) => new RegExp(`\\b${normalise(v).replace(/[-']/g, '[\\s\\-\']')}\\b`).test(n))
+  if (cp) {
+    const nom = normalise(cp[1].trim())
+    // « Hellemmes-Lille », « Villeneuve d'Ascq » : on retombe sur le nom connu.
+    out.ville = VILLES_CONNUES.find((v) => motif(v).test(nom) && nom.startsWith(normalise(v).slice(0, 4))) ?? cp[1].trim()
+  } else {
+    const connue = VILLES_CONNUES.find((v) => motif(v).test(n))
     if (connue) out.ville = connue
   }
-  if (out.ville && /vieux[\s-]lille/i.test(t)) out.adresse = 'Vieux-Lille, Lille'
+  // Rue : « 12 rue de la Monnaie », « Boulevard Vauban »… Le nom doit
+  // commencer par une majuscule, pour ignorer « se garer dans la rue le soir ».
+  const types = ['rue', 'avenue', 'boulevard', 'bd', 'place', 'quai', 'allée', 'impasse', 'chemin', 'square', 'cours', 'résidence']
+  const ci = (w: string) => [...w].map((c) => (/[a-zéè]/.test(c) ? `[${c}${c.toUpperCase()}]` : c)).join('')
+  const rues = t.matchAll(
+    new RegExp(
+      String.raw`(?:\b(\d{1,4}(?:\s?(?:bis|ter))?)[,\s]+)?\b(` + types.map(ci).join('|') +
+        String.raw`)\s+((?:(?:de\s+la|de\s+l['’]|du|des|de|d['’]|DE\s+LA|DU|DES|DE)\s*)?[A-ZÀ-Ý][A-Za-zÀ-ÿœ'’\-]*(?:[ \-](?:de|du|des|la|le|les|l['’]|d['’]|[A-ZÀ-Ý][A-Za-zÀ-ÿœ'’\-]*))*)`,
+      'g',
+    ),
+  )
+  // « Proche de la place… » : un repère, pas l'adresse du logement.
+  const estRepere = (m: RegExpMatchArray) =>
+    m.index != null &&
+    /(?:proche|pr[eè]s|c[oô]t[ée]|face|deux\s+pas|min(?:utes)?|vue)\s+(?:de|du|des|d['’]|à|a|au|sur)?\s*(?:la|l['’]|le)?\s*$/i.test(
+      t.slice(Math.max(0, m.index - 30), m.index),
+    )
+  const rue = [...rues].find((m) => !estRepere(m))
 
-  const dispo = t.match(/disponible\s+(?:le|à\s+partir\s+du|au)\s+(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})/i)
-  if (dispo) {
-    const y = dispo[3].length === 2 ? `20${dispo[3]}` : dispo[3]
-    out.disponible_le = `${y}-${dispo[2].padStart(2, '0')}-${dispo[1].padStart(2, '0')}`
+  const quartier = QUARTIERS_LILLE.find((q) => motif(q).test(n))
+  if (quartier && (!out.ville || out.ville === 'Lille' || QUARTIERS_LILLE.some((q) => normalise(q) === normalise(out.ville!)))) {
+    out.ville = 'Lille'
+    out.adresse = `${quartier}, Lille`
+  }
+  if (rue) {
+    let voie = `${rue[1] ? `${rue[1]} ` : ''}${rue[2].charAt(0).toUpperCase()}${rue[2].slice(1).toLowerCase()} ${rue[3]}`.trim()
+    // « RUE ROYALE LILLE » : la ville a sa propre case.
+    if (out.ville && normalise(voie).endsWith(` ${normalise(out.ville)}`)) voie = voie.slice(0, -out.ville.length - 1)
+    out.adresse = voie
   }
 
-  out.titre = titreAuto(out)
+  const dispo = dateDisponible(t, jour)
+  if (dispo) out.disponible_le = dispo
+
+  // Le quartier dit plus que « Lille » dans le titre.
+  out.titre = titreAuto({ ...out, ville: quartier && out.ville === 'Lille' && !/centre/i.test(quartier) ? quartier : out.ville })
   return out
 }
 
 export function titreAuto(a: AnnonceSaisie): string {
   const morceaux = [
     a.pieces ? (a.pieces === 1 ? 'Studio' : `T${a.pieces}`) : 'Appartement',
-    a.surface ? `${a.surface} m²` : null,
+    a.surface ? `${String(a.surface).replace('.', ',')} m²` : null,
     a.ville ?? null,
   ].filter(Boolean)
   return morceaux.join(' · ')

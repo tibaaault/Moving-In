@@ -11,7 +11,10 @@ les données.
 
 - **Annonces** : on colle le texte d'une annonce (Leboncoin, SeLoger, PAP,
   Bien'ici, agence…) et la fiche se remplit toute seule : loyer, charges,
-  surface, pièces, DPE, parking, balcon, honoraires, loyer de référence.
+  surface, pièces, DPE, parking, balcon, étage, ascenseur, honoraires,
+  loyer de référence, date de disponibilité (« libre au 1er février »,
+  « début février »…), rue et quartier de Lille (« 59000 Wazemmes » compte
+  bien comme Lille pour l'encadrement des loyers).
   Doublons signalés. Vue **liste** ou **carte** (OpenStreetMap). Badge
   « Nouveau » sur ce que l'autre a ajouté, « À relancer » sur les annonces
   contactées depuis 3 jours sans suite.
