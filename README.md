@@ -108,6 +108,9 @@ les données.
   rétroplanning du déménagement avec les dates, et **liste pour
   meubler** le logement vide : objets de base par pièce, priorités (premier
   soir, premier mois, plus tard), budget estimé et dépensé, où acheter.
+  Les **dimensions** notées pour un objet (le canapé qu'on a déjà, l'armoire
+  repérée) le posent à sa taille sur le plan de chaque annonce, et la liste
+  prévient quand il ne passerait pas l'entrée d'une annonce en cours.
 
 - **Export** (onglet « Nous ») : les annonces en tableau (CSV pour Excel,
   Numbers ou Google Sheets) et une sauvegarde complète en JSON.

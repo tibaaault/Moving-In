@@ -2,7 +2,7 @@
 // Prix indicatifs (neuf, milieu de gamme, 2026) : de quoi se faire une idée
 // du budget, l'occasion divise souvent la note par deux ou trois.
 
-import type { Achat, Annonce, Priorite, StatutAchat } from './types'
+import type { Achat, Annonce, Dimensions, Priorite, StatutAchat } from './types'
 
 export const PIECES = ['Chambre', 'Salon', 'Cuisine', 'Salle de bain', 'Entretien', 'Entrée', 'Bureau', 'Balcon'] as const
 
@@ -151,4 +151,19 @@ export function resteHorsCuisine(achats: AchatPrix[]): number {
   return achats
     .filter((x) => !estFait(x) && !APPAREILS.some(({ nom }) => nom.test(x.nom)))
     .reduce((s, x) => s + prix(x), 0)
+}
+
+// --- Dimensions -----------------------------------------------------------------------
+
+/** Des dimensions utilisables (largeur et profondeur d'au moins 5 cm), arrondies au cm ; sinon null. */
+export function dimensionsValides(d: { l?: number | null; p?: number | null; h?: number | null } | null | undefined): Dimensions | null {
+  if (!d || !(d.l != null && d.l >= 5) || !(d.p != null && d.p >= 5)) return null
+  const h = d.h != null && d.h >= 1 ? Math.round(d.h) : null
+  return { l: Math.round(d.l), p: Math.round(d.p), ...(h ? { h } : {}) }
+}
+
+/** « 220 × 95 × 85 cm », ou null. */
+export function texteDimensions(d: Dimensions | null | undefined): string | null {
+  const v = dimensionsValides(d)
+  return v ? `${v.l} × ${v.p}${v.h ? ` × ${v.h}` : ''} cm` : null
 }

@@ -166,9 +166,20 @@ export interface Achat {
   statut: StatutAchat
   lien: string | null
   notes: string | null
+  /** Dimensions en cm, pour le poser à sa taille sur les plans. */
+  dimensions?: Dimensions | null
   created_by: string | null
   created_at: string
   updated_at: string
+}
+
+export interface Dimensions {
+  /** Largeur. */
+  l: number
+  /** Profondeur. */
+  p: number
+  /** Hauteur, si on l'a. */
+  h?: number | null
 }
 
 export type EtatElement = 'bon' | 'use' | 'abime'

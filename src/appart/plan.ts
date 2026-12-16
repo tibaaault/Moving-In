@@ -616,27 +616,41 @@ export function verifier(plan: Plan, options: { acces?: number | null } = {}): R
     })
 
   // Ce qui arrive d'un bloc doit passer la porte d'entrée (et l'escalier), même en le basculant.
-  const entrees = liste(plan.ouvertures).filter((o) => o.type === 'porte_entree')
-  const porte = entrees.length ? entrees.reduce((a, b) => (b.largeur > a.largeur ? b : a)) : null
-  // Le battant et le chambranle prennent environ 7 cm sur la largeur de la baie.
-  const parPorte = porte ? porte.largeur - 7 : Infinity
-  const acces = options.acces && options.acces > 30 ? options.acces : Infinity
-  const libre = Math.min(parPorte, acces)
-  if (libre < Infinity) {
-    const ou = acces < parPorte ? `le passage mesuré en visite (porte, escalier) laisse ${libre} cm` : `la porte d’entrée laisse environ ${libre} cm`
-    const conseil = acces < parPorte ? '' : ', et mesurer l’escalier'
-    const hauteur = OUVERTURES.porte_entree.haut - 10
+  const entree = passageEntree(plan, options.acces)
+  if (entree) {
+    const ou = entree.mesure ? `le passage mesuré en visite (porte, escalier) laisse ${entree.libre} cm` : `la porte d’entrée laisse environ ${entree.libre} cm`
+    const conseil = entree.mesure ? '' : ', et mesurer l’escalier'
     for (const m of meubles) {
       if (modele(m.type).plat || FIXES.has(m.type)) continue
-      const [d1, d2] = [m.l, m.p, m.h].sort((a, b) => a - b)
-      if (d1 > libre || d2 > hauteur)
+      if (!passeLaPorte(m, entree.libre))
         r.push({
-          texte: `${m.nom} : ${d1} cm au plus fin, ${ou}. Prendre un modèle démontable ou livré en kit${conseil}.`,
-          ids: porte ? [m.id, porte.id] : [m.id],
+          texte: `${m.nom} : ${Math.min(m.l, m.p, m.h)} cm au plus fin, ${ou}. Prendre un modèle démontable ou livré en kit${conseil}.`,
+          ids: entree.porte ? [m.id, entree.porte] : [m.id],
         })
     }
   }
   return r
+}
+
+/**
+ * La largeur libre pour entrer un meuble : la porte d'entrée du plan (moins le
+ * battant et le chambranle, environ 7 cm) ou le passage mesuré en visite, le
+ * plus étroit des deux ; null si l'on ne sait rien.
+ */
+export function passageEntree(plan: Plan, acces?: number | null): { libre: number; mesure: boolean; porte?: string } | null {
+  const entrees = liste(plan.ouvertures).filter((o) => o.type === 'porte_entree')
+  const porte = entrees.length ? entrees.reduce((a, b) => (b.largeur > a.largeur ? b : a)) : null
+  const parPorte = porte ? porte.largeur - 7 : Infinity
+  const mesure = acces && acces > 30 ? acces : Infinity
+  const libre = Math.min(parPorte, mesure)
+  if (libre === Infinity) return null
+  return { libre, mesure: mesure < parPorte, ...(porte ? { porte: porte.id } : {}) }
+}
+
+/** Un meuble passe s'il entre de biais : sa plus petite dimension dans la largeur, la suivante sous le linteau. */
+export function passeLaPorte(d: { l: number; p: number; h?: number | null }, libre: number): boolean {
+  const [d1, d2] = [d.l, d.p, ...(d.h ? [d.h] : [])].sort((a, b) => a - b)
+  return d1 <= libre && (d2 ?? 0) <= OUVERTURES.porte_entree.haut - 10
 }
 
 /** « d’entrée », « entre « Couloir » et « Séjour » », « de « Chambre » ». */

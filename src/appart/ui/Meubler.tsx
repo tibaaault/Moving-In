@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Button, Card, ProgressBar } from '../../ui/components'
 import { creerAchats, majAchat, supprimerAchat } from '../db'
-import { bilanAchats, estFait, manquants, OU_ACHETER, PIECES, PRIORITES, STATUTS_ACHAT } from '../meubler'
+import { bilanAchats, dimensionsValides, estFait, manquants, OU_ACHETER, PIECES, PRIORITES, STATUTS_ACHAT, texteDimensions } from '../meubler'
+import { largeurNotee, passageEntree, passeLaPorte } from '../plan'
+import { STATUTS_ACTIFS } from '../regles'
 import type { Achat, Priorite } from '../types'
 import type { Ctx } from './contexte'
 import { Champ, ChampNombre, Choix, euros, Titre } from './kit'
@@ -17,6 +19,18 @@ export function Meubler({ ctx }: { ctx: Ctx }) {
   const [busy, setBusy] = useState(false)
   const b = bilanAchats(achats)
   const absents = manquants(achats)
+  // Les annonces en cours dont on connaît le passage d'entrée (porte du plan, ou mesurée en visite).
+  const entrees = ctx.donnees.annonces
+    .filter((x) => STATUTS_ACTIFS.includes(x.statut))
+    .flatMap((x) => {
+      const notee = x.checklist?.m_acces
+      const e = passageEntree(x.plan ?? {}, largeurNotee(typeof notee === 'string' ? notee : null))
+      return e ? [{ titre: x.titre || 'Sans titre', libre: e.libre }] : []
+    })
+  const bloquees = (a: Achat) => {
+    const d = dimensionsValides(a.dimensions)
+    return d ? entrees.filter((x) => !passeLaPorte(d, x.libre)) : []
+  }
 
   async function agir(f: () => Promise<void>) {
     setErreur(null)
@@ -115,6 +129,7 @@ export function Meubler({ ctx }: { ctx: Ctx }) {
                     <LigneAchat
                       key={a.id + a.updated_at}
                       achat={a}
+                      bloquees={bloquees(a)}
                       ouvert={ouvert === a.id}
                       onOuvrir={() => setOuvert(ouvert === a.id ? null : a.id)}
                       agir={agir}
@@ -150,11 +165,14 @@ export function Meubler({ ctx }: { ctx: Ctx }) {
 
 function LigneAchat({
   achat: a,
+  bloquees,
   ouvert,
   onOuvrir,
   agir,
 }: {
   achat: Achat
+  /** Les annonces dont la porte (ou l'escalier) est trop étroite pour lui. */
+  bloquees: { titre: string; libre: number }[]
   ouvert: boolean
   onOuvrir: () => void
   agir: (f: () => Promise<void>) => Promise<void>
@@ -163,6 +181,8 @@ function LigneAchat({
   const prix = a.prix_reel ?? a.prix_estime
   const [brouillon, setBrouillon] = useState(a)
   const maj = (p: Partial<Achat>) => setBrouillon((x) => ({ ...x, ...p }))
+  const [dims, setDims] = useState<{ l?: number | null; p?: number | null; h?: number | null }>(a.dimensions ?? {})
+  const taille = texteDimensions(a.dimensions)
 
   return (
     <div className="border-b border-line py-1.5 last:border-0">
@@ -179,6 +199,8 @@ function LigneAchat({
           <span className="mt-0.5 block text-xs text-muted">
             {a.statut === 'deja' ? 'On l’a déjà' : a.statut === 'trouve' ? 'Repéré' : PRIORITES.find((p) => p.id === a.priorite)?.label}
             {a.prix_reel != null && a.statut !== 'deja' ? ' · prix réel' : ''}
+            {taille ? ` · ${taille}` : ''}
+            {bloquees.length > 0 && <span className="text-wrong"> · ne passe pas partout</span>}
           </span>
         </button>
         <span className={`text-sm tabular-nums ${fait ? 'text-muted' : ''}`}>{a.statut === 'deja' ? '—' : euros(prix)}</span>
@@ -186,11 +208,29 @@ function LigneAchat({
       {ouvert && (
         <div className="space-y-3 pt-2 pb-3">
           {a.notes && <p className="text-xs leading-relaxed text-muted">{a.notes}</p>}
+          {bloquees.length > 0 && (
+            <p className="text-xs leading-relaxed text-wrong">
+              ⚠️ Ne passerait pas l’entrée de{' '}
+              {bloquees.map((x) => `« ${x.titre} » (${x.libre} cm)`).join(', ')}, même de biais : modèle démontable, ou
+              mesurer à nouveau l’escalier.
+            </p>
+          )}
           <Choix label="Où on en est" options={STATUTS_ACHAT} valeur={brouillon.statut} onChange={(v) => v && maj({ statut: v })} />
           <Choix label="Priorité" options={PRIORITES} valeur={brouillon.priorite} onChange={(v) => v && maj({ priorite: v })} />
           <div className="grid grid-cols-2 gap-3">
             <ChampNombre label="Prix estimé" suffixe="€" valeur={brouillon.prix_estime} onChange={(v) => maj({ prix_estime: v })} />
             <ChampNombre label="Prix payé / repéré" suffixe="€" valeur={brouillon.prix_reel} onChange={(v) => maj({ prix_reel: v })} />
+          </div>
+          <div>
+            <div className="grid grid-cols-3 gap-2">
+              <ChampNombre label="Largeur" suffixe="cm" valeur={dims.l} onChange={(l) => setDims((d) => ({ ...d, l }))} />
+              <ChampNombre label="Profondeur" suffixe="cm" valeur={dims.p} onChange={(p) => setDims((d) => ({ ...d, p }))} />
+              <ChampNombre label="Hauteur" suffixe="cm" valeur={dims.h} onChange={(h) => setDims((d) => ({ ...d, h }))} />
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              Notées une fois (le meuble qu’on a déjà, celui qu’on a repéré), elles servent sur le plan de chaque annonce : il
+              y est posé à sa taille, et l’application prévient s’il ne passe pas la porte.
+            </p>
           </div>
           <Champ label="Lien (annonce, produit)" type="url" value={brouillon.lien ?? ''} onChange={(e) => maj({ lien: e.target.value || null })} />
           {a.lien && (
@@ -210,6 +250,7 @@ function LigneAchat({
                     prix_estime: brouillon.prix_estime,
                     prix_reel: brouillon.prix_reel,
                     lien: brouillon.lien,
+                    dimensions: dimensionsValides(dims),
                   }),
                 ).then(onOuvrir)
               }

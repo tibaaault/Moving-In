@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { alertes, aRelancer, disponibilite, joursDepuis, numeroEtage, scoreAtouts } from '../calcul'
 import { messageRelance, texteEntree, texteFenetre } from '../conseils'
 import { lireAnnonce } from '../parse'
-import { bilanAchats, cuisineAEquiper, LISTE_DE_BASE, manquants, resteHorsCuisine } from '../meubler'
+import { bilanAchats, cuisineAEquiper, dimensionsValides, LISTE_DE_BASE, manquants, resteHorsCuisine, texteDimensions } from '../meubler'
 import { avancementEdl, defauts, lettreComplement, limiteComplement, photosEdl, PIECES_EDL, recapitulatif } from '../edl'
 import { envoiAuPlusTard, finPreavis, lettreConge, moisPreavis } from '../bail'
 import { lienBienici, lienLeboncoin, SECTEURS, slugBienici } from '../guide'
@@ -118,6 +118,15 @@ describe('meubler', () => {
     // Le frigo est là, les plaques au prix noté, le four au prix de base ; les fourchettes ne sont pas un four.
     expect(cuisineAEquiper({ cuisine: 'nue' }, achats)).toBe(380)
     expect(resteHorsCuisine(achats)).toBe(640)
+  })
+
+  it('garde des dimensions utilisables', () => {
+    expect(dimensionsValides({ l: 219.6, p: 95, h: 84.5 })).toEqual({ l: 220, p: 95, h: 85 })
+    expect(dimensionsValides({ l: 160, p: 200, h: null })).toEqual({ l: 160, p: 200 })
+    expect(dimensionsValides({ l: 160 })).toBeNull()
+    expect(dimensionsValides(null)).toBeNull()
+    expect(texteDimensions({ l: 220, p: 95, h: 85 })).toBe('220 × 95 × 85 cm')
+    expect(texteDimensions({ l: 160, p: 200 })).toBe('160 × 200 cm')
   })
 })
 

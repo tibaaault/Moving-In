@@ -394,6 +394,16 @@ alter table public.appart_annonces
 comment on column public.appart_annonces.plan is
   'Plan dessiné par le couple : pièces, ouvertures et meubles en centimètres (voir src/appart/plan.ts).';
 
+-- Les dimensions des objets de la liste « Meubler », reprises sur les plans.
+alter table public.appart_achats
+  add column if not exists dimensions jsonb;
+alter table public.appart_achats
+  drop constraint if exists appart_achats_dimensions_objet;
+alter table public.appart_achats
+  add constraint appart_achats_dimensions_objet check (dimensions is null or jsonb_typeof(dimensions) = 'object');
+comment on column public.appart_achats.dimensions is
+  'Dimensions en cm de l''objet ({"l":220,"p":95,"h":85}) : reprises sur le plan des annonces.';
+
 -- ============================================================================
 --  Notifications : appareils abonnés, clés VAPID (lues par la fonction
 --  serveur supabase/functions/appart-notifier uniquement).

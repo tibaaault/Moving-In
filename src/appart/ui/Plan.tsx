@@ -5,7 +5,8 @@
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card } from '../../ui/components'
-import { creerAchats, majPlan, urlsPhotos } from '../db'
+import { creerAchats, majAchat, majPlan, urlsPhotos } from '../db'
+import { dimensionsValides, texteDimensions } from '../meubler'
 import {
   aimanterMeuble,
   aimanterPiece,
@@ -60,7 +61,7 @@ import {
   type TypeOuverture,
   type TypePiece,
 } from '../plan'
-import type { Annonce } from '../types'
+import type { Achat, Annonce, Dimensions } from '../types'
 import type { Ctx } from './contexte'
 import { Titre } from './kit'
 import { useUrls } from './Photos'
@@ -516,17 +517,23 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
 
   // Objets de la liste « Meubler » qu'on sait dessiner et pas encore placés.
   const PIECES_ACHAT: Record<string, TypePiece> = { Chambre: 'chambre', Salon: 'sejour', Cuisine: 'cuisine', 'Salle de bain': 'sdb', Entrée: 'entree' }
-  const aPlacer = ctx.donnees.achats.filter((a) => modeleDepuisNom(a.nom) && !meubles.some((m) => m.achat === a.id))
+  // Ceux dont on a noté les dimensions se posent aussi, en bloc, même hors du catalogue.
+  const aPlacer = ctx.donnees.achats.filter((a) => (modeleDepuisNom(a.nom) || dimensionsValides(a.dimensions)) && !meubles.some((m) => m.achat === a.id))
 
   function placerListe() {
     let n = 0
     const modifs: Modif[] = []
     for (const a of aPlacer) {
-      const type = modeleDepuisNom(a.nom)!
+      const type = modeleDepuisNom(a.nom) ?? 'bloc'
       const pc = pieces.find((q) => q.type === PIECES_ACHAT[a.piece ?? '']) ?? (a.piece === 'Cuisine' ? pieces.find((q) => q.type === 'sejour') : undefined) ?? pieces[0]
       const x = pc ? pc.x + pc.l / 2 + ((n % 3) - 1) * 25 : 100 + n * 30
       const y = pc ? pc.y + pc.p / 2 + Math.floor(n / 3) * 25 : 100
-      const m = { ...nouveauMeuble(type, arrondi(x), arrondi(y), a.id), nom: a.nom.length <= 26 ? a.nom : modele(type).nom }
+      const d = dimensionsValides(a.dimensions)
+      const m = {
+        ...nouveauMeuble(type, arrondi(x), arrondi(y), a.id),
+        nom: a.nom.length <= 26 ? a.nom : modele(type).nom,
+        ...(d ? { l: d.l, p: d.p, ...(d.h ? { h: d.h } : {}) } : {}),
+      }
       modifs.push(poser('meubles', m))
       n++
     }
@@ -1173,9 +1180,16 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
             />
           )}
           {meuble.achat ? (
-            <p className="text-xs text-muted">
-              De notre liste « Meubler » : {ctx.donnees.achats.find((a) => a.id === meuble.achat)?.nom ?? 'objet retiré de la liste'}.
-            </p>
+            <LienListe
+              meuble={meuble}
+              achat={ctx.donnees.achats.find((a) => a.id === meuble.achat)}
+              onReprendre={(d) => appliquer(changer('meubles', meuble.id, { l: d.l, p: d.p, ...(d.h ? { h: d.h } : {}) }))}
+              onNoter={(dimensions) =>
+                void majAchat(meuble.achat!, { dimensions })
+                  .then(() => ctx.recharger())
+                  .catch((e: Error) => setErreur(`Pas noté dans la liste : ${e.message}`))
+              }
+            />
           ) : (
             <button className="text-sm font-medium text-accent" onClick={() => void ajouterALaListe(meuble)}>
               + Ajouter à notre liste « Meubler »
@@ -1349,6 +1363,50 @@ function AjoutOuverture({ onAjout }: { onAjout: (type: TypeOuverture, cote: Cote
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Le lien d'un meuble du plan avec notre liste « Meubler » : les dimensions
+ * notées dans la liste font foi ; celles du plan peuvent y être reportées.
+ */
+function LienListe({
+  meuble,
+  achat,
+  onReprendre,
+  onNoter,
+}: {
+  meuble: Meuble
+  achat: Achat | undefined
+  onReprendre: (d: Dimensions) => void
+  onNoter: (d: Dimensions) => void
+}) {
+  if (!achat) return <p className="text-xs text-muted">De notre liste « Meubler » : objet retiré de la liste.</p>
+  const liste = dimensionsValides(achat.dimensions)
+  const ici: Dimensions = { l: meuble.l, p: meuble.p, h: meuble.h }
+  const pareil = liste && liste.l === meuble.l && liste.p === meuble.p && (!liste.h || liste.h === meuble.h)
+  return (
+    <div className="space-y-1 text-xs text-muted">
+      <p>
+        De notre liste « Meubler » : {achat.nom}
+        {liste ? ` (${texteDimensions(liste)})` : ''}.
+      </p>
+      {liste && !pareil && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <button className="font-medium text-accent" onClick={() => onReprendre(liste)}>
+            Reprendre {texteDimensions(liste)}
+          </button>
+          <button className="font-medium text-accent" onClick={() => onNoter(ici)}>
+            Noter {texteDimensions(ici)} dans la liste
+          </button>
+        </div>
+      )}
+      {!liste && (
+        <button className="font-medium text-accent" onClick={() => onNoter(ici)}>
+          Noter ces dimensions dans la liste, pour les autres plans
+        </button>
+      )}
     </div>
   )
 }

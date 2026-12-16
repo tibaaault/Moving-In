@@ -15,6 +15,8 @@ import {
   exemple,
   forme,
   largeurNotee,
+  passageEntree,
+  passeLaPorte,
   modeleDepuisNom,
   murs,
   nouveauMeuble,
@@ -145,6 +147,21 @@ describe('plan : vérifications', () => {
     expect(r[0].texte).toContain('laisse 75 cm')
     // Plus large que la porte : c'est la porte qui compte.
     expect(verifier(exemple(), { acces: 120 }).some((x) => x.texte.includes('mesuré'))).toBe(false)
+  })
+
+  it('dit si un meuble de la liste passe l’entrée d’une annonce', () => {
+    expect(passageEntree({}, null)).toBeNull()
+    expect(passageEntree({}, 72)).toEqual({ libre: 72, mesure: true })
+    const e = passageEntree(exemple(), null)!
+    expect(e.libre).toBe(83)
+    expect(e.mesure).toBe(false)
+    // Un canapé de 80 cm de haut passe couché sur le dos ; à 90 cm, non.
+    expect(passeLaPorte({ l: 220, p: 95, h: 80 }, 83)).toBe(true)
+    expect(passeLaPorte({ l: 220, p: 95, h: 90 }, 83)).toBe(false)
+    // Sans hauteur, on juge sur la largeur et la profondeur.
+    expect(passeLaPorte({ l: 200, p: 60 }, 83)).toBe(true)
+    // Trop haut même de biais : plus de 2,05 m dans les deux autres sens.
+    expect(passeLaPorte({ l: 240, p: 60, h: 230 }, 83)).toBe(false)
   })
 
   it('suit le sens d’ouverture des portes et voit deux portes qui se cognent', () => {
