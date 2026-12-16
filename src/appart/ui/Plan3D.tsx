@@ -2,9 +2,9 @@
 // Tout est construit en centimètres dans un groupe mis à l'échelle 1/100 :
 // la caméra, les lumières et les ombres travaillent en mètres.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
   assiseAngle,
   battant,
@@ -21,141 +21,63 @@ import {
   type Ouverture,
   type Piece,
   type Plan,
-} from "../plan";
-import {
-  CAP,
-  capDeFenetre,
-  fenetreReference,
-  instantParis,
-  leverCoucher,
-  nomCap,
-  nordDepuisFenetre,
-  positionSoleil,
-  texteHeure,
-  versLeSoleil,
-} from "../soleil";
+} from '../plan'
+import { CAP, capDeFenetre, fenetreReference, instantParis, leverCoucher, nomCap, nordDepuisFenetre, positionSoleil, texteHeure, versLeSoleil } from '../soleil'
 
-const MURS_BAS = 110;
-const EPAISSEUR = 10;
+const MURS_BAS = 110
+const EPAISSEUR = 10
 
 const C = {
-  mur: "#f3f0ea",
-  coupe: "#5b5650",
-  boisClair: "#caa57c",
-  bois: "#8e6b4e",
-  blanc: "#f4f4f1",
-  tissu: "#7b8ea4",
-  tissuClair: "#9aabbf",
-  drap: "#f1ede6",
-  couette: "#a9bccf",
-  noir: "#2a2a2c",
-  metal: "#a3a8ad",
-  plan: "#6f655b",
-  vert: "#5d8c58",
-  pot: "#b4693a",
-  tapis: "#cdb99b",
-  verre: "#bcd8e6",
-};
+  mur: '#f3f0ea',
+  coupe: '#5b5650',
+  boisClair: '#caa57c',
+  bois: '#8e6b4e',
+  blanc: '#f4f4f1',
+  tissu: '#7b8ea4',
+  tissuClair: '#9aabbf',
+  drap: '#f1ede6',
+  couette: '#a9bccf',
+  noir: '#2a2a2c',
+  metal: '#a3a8ad',
+  plan: '#6f655b',
+  vert: '#5d8c58',
+  pot: '#b4693a',
+  tapis: '#cdb99b',
+  verre: '#bcd8e6',
+}
 
-type Matieres = (
-  couleur: string,
-  options?: {
-    verre?: boolean;
-    brillant?: boolean;
-    mat?: boolean;
-    invisible?: boolean;
-  },
-) => THREE.Material;
+type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean }) => THREE.Material
 
 /** Un volume que l'on ne voit pas mais qui fait de l'ombre : murs coupés et plafond, quand on suit le soleil. */
-function ecran(
-  g: THREE.Group,
-  m: Matieres,
-  l: number,
-  h: number,
-  p: number,
-  x: number,
-  y: number,
-  z: number,
-) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)),
-    m("#000", { invisible: true }),
-  );
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = false;
-  g.add(mesh);
+function ecran(g: THREE.Group, m: Matieres, l: number, h: number, p: number, x: number, y: number, z: number) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)), m('#000', { invisible: true }))
+  mesh.position.set(x, y, z)
+  mesh.castShadow = true
+  mesh.receiveShadow = false
+  g.add(mesh)
 }
 
-function boite(
-  g: THREE.Group,
-  m: Matieres,
-  l: number,
-  h: number,
-  p: number,
-  couleur: string,
-  x = 0,
-  y = h / 2,
-  z = 0,
-  options?: { verre?: boolean },
-) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)),
-    m(couleur, options),
-  );
-  mesh.position.set(x, y, z);
-  mesh.castShadow = !options?.verre;
-  mesh.receiveShadow = true;
-  g.add(mesh);
-  return mesh;
+function boite(g: THREE.Group, m: Matieres, l: number, h: number, p: number, couleur: string, x = 0, y = h / 2, z = 0, options?: { verre?: boolean }) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)), m(couleur, options))
+  mesh.position.set(x, y, z)
+  mesh.castShadow = !options?.verre
+  mesh.receiveShadow = true
+  g.add(mesh)
+  return mesh
 }
 
-function cylindre(
-  g: THREE.Group,
-  m: Matieres,
-  r: number,
-  h: number,
-  couleur: string,
-  x: number,
-  y: number,
-  z: number,
-  r2 = r,
-) {
-  const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(r2, r, h, 24),
-    m(couleur),
-  );
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  g.add(mesh);
-  return mesh;
+function cylindre(g: THREE.Group, m: Matieres, r: number, h: number, couleur: string, x: number, y: number, z: number, r2 = r) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, h, 24), m(couleur))
+  mesh.position.set(x, y, z)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  g.add(mesh)
+  return mesh
 }
 
-function pieds(
-  g: THREE.Group,
-  m: Matieres,
-  l: number,
-  p: number,
-  h: number,
-  couleur: string,
-  cote = 4,
-  retrait = 4,
-) {
+function pieds(g: THREE.Group, m: Matieres, l: number, p: number, h: number, couleur: string, cote = 4, retrait = 4) {
   for (const sx of [-1, 1])
-    for (const sz of [-1, 1])
-      boite(
-        g,
-        m,
-        cote,
-        h,
-        cote,
-        couleur,
-        sx * (l / 2 - retrait),
-        h / 2,
-        sz * (p / 2 - retrait),
-      );
+    for (const sz of [-1, 1]) boite(g, m, cote, h, cote, couleur, sx * (l / 2 - retrait), h / 2, sz * (p / 2 - retrait))
 }
 
 /**
@@ -163,1179 +85,735 @@ function pieds(
  * (le bas du plan) : quelques volumes suffisent à juger la place qu'il prend.
  */
 /** Une teinte un peu plus claire, pour les coussins sur un canapé de la même couleur. */
-const eclaircir = (c: string) =>
-  `#${new THREE.Color(c).offsetHSL(0, -0.04, 0.09).getHexString()}`;
+const eclaircir = (c: string) => `#${new THREE.Color(c).offsetHSL(0, -0.04, 0.09).getHexString()}`
 
 function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
-  const g = new THREE.Group();
-  const { l, p, h } = meuble;
-  const arriere = -p / 2;
+  const g = new THREE.Group()
+  const { l, p, h } = meuble
+  const arriere = -p / 2
   // Couleur choisie par le couple, sinon celle du modèle.
-  const k = meuble.couleur;
+  const k = meuble.couleur
   switch (meuble.type) {
-    case "canape3":
-    case "canape2":
-    case "fauteuil": {
-      const assise = 42;
-      const tissu = k ?? C.tissu;
-      boite(g, m, l, assise - 12, p, tissu, 0, (assise - 12) / 2, 0);
-      boite(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11);
-      for (const s of [-1, 1])
-        boite(g, m, 18, 62, p, tissu, s * (l / 2 - 9), 31, 0);
-      const n = meuble.type === "fauteuil" ? 1 : l > 180 ? 3 : 2;
-      const largeur = (l - 36) / n;
+    case 'canape3':
+    case 'canape2':
+    case 'fauteuil': {
+      const assise = 42
+      const tissu = k ?? C.tissu
+      boite(g, m, l, assise - 12, p, tissu, 0, (assise - 12) / 2, 0)
+      boite(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11)
+      for (const s of [-1, 1]) boite(g, m, 18, 62, p, tissu, s * (l / 2 - 9), 31, 0)
+      const n = meuble.type === 'fauteuil' ? 1 : l > 180 ? 3 : 2
+      const largeur = (l - 36) / n
       for (let i = 0; i < n; i++)
-        boite(
-          g,
-          m,
-          largeur - 2,
-          14,
-          p - 26,
-          k ? eclaircir(k) : C.tissuClair,
-          -l / 2 + 18 + largeur * (i + 0.5),
-          assise - 5,
-          11,
-        );
-      break;
+        boite(g, m, largeur - 2, 14, p - 26, k ? eclaircir(k) : C.tissuClair, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, 11)
+      break
     }
-    case "canape_angle": {
-      const assise = 42;
-      const a = assiseAngle(l, p);
-      const tissu = k ?? C.tissu;
-      const coussin = k ? eclaircir(k) : C.tissuClair;
+    case 'canape_angle': {
+      const assise = 42
+      const a = assiseAngle(l, p)
+      const tissu = k ?? C.tissu
+      const coussin = k ? eclaircir(k) : C.tissuClair
       // Partie le long du dossier, puis méridienne à droite.
-      boite(
-        g,
-        m,
-        l,
-        assise - 12,
-        a,
-        tissu,
-        0,
-        (assise - 12) / 2,
-        arriere + a / 2,
-      );
-      boite(
-        g,
-        m,
-        a,
-        assise - 12,
-        p - a,
-        tissu,
-        l / 2 - a / 2,
-        (assise - 12) / 2,
-        arriere + a + (p - a) / 2,
-      );
-      boite(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11);
-      boite(g, m, 18, 62, a, tissu, -l / 2 + 9, 31, arriere + a / 2);
-      boite(g, m, 18, 62, p, tissu, l / 2 - 9, 31, 0);
-      const n = Math.max(2, Math.round((l - a - 18) / 70));
-      const largeur = (l - a - 18) / n;
-      for (let i = 0; i < n; i++)
-        boite(
-          g,
-          m,
-          largeur - 2,
-          14,
-          a - 26,
-          coussin,
-          -l / 2 + 18 + largeur * (i + 0.5),
-          assise - 5,
-          arriere + 22 + (a - 26) / 2,
-        );
-      boite(
-        g,
-        m,
-        a - 20,
-        14,
-        p - 26,
-        coussin,
-        l / 2 - a / 2 - 9,
-        assise - 5,
-        arriere + 22 + (p - 26) / 2,
-      );
-      break;
+      boite(g, m, l, assise - 12, a, tissu, 0, (assise - 12) / 2, arriere + a / 2)
+      boite(g, m, a, assise - 12, p - a, tissu, l / 2 - a / 2, (assise - 12) / 2, arriere + a + (p - a) / 2)
+      boite(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11)
+      boite(g, m, 18, 62, a, tissu, -l / 2 + 9, 31, arriere + a / 2)
+      boite(g, m, 18, 62, p, tissu, l / 2 - 9, 31, 0)
+      const n = Math.max(2, Math.round((l - a - 18) / 70))
+      const largeur = (l - a - 18) / n
+      for (let i = 0; i < n; i++) boite(g, m, largeur - 2, 14, a - 26, coussin, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, arriere + 22 + (a - 26) / 2)
+      boite(g, m, a - 20, 14, p - 26, coussin, l / 2 - a / 2 - 9, assise - 5, arriere + 22 + (p - 26) / 2)
+      break
     }
-    case "pouf":
-      cylindre(g, m, Math.min(l, p) / 2, h, k ?? C.tissu, 0, h / 2, 0);
-      break;
-    case "table_ronde": {
-      cylindre(g, m, Math.min(l, p) / 2, 4, k ?? C.boisClair, 0, h - 2, 0);
-      cylindre(g, m, 5, h - 4, C.bois, 0, (h - 4) / 2, 0);
-      cylindre(g, m, 25, 3, C.bois, 0, 1.5, 0);
-      break;
+    case 'pouf':
+      cylindre(g, m, Math.min(l, p) / 2, h, k ?? C.tissu, 0, h / 2, 0)
+      break
+    case 'table_ronde': {
+      cylindre(g, m, Math.min(l, p) / 2, 4, k ?? C.boisClair, 0, h - 2, 0)
+      cylindre(g, m, 5, h - 4, C.bois, 0, (h - 4) / 2, 0)
+      cylindre(g, m, 25, 3, C.bois, 0, 1.5, 0)
+      break
     }
-    case "lampadaire": {
-      cylindre(g, m, 13, 3, C.noir, 0, 1.5, 0);
-      cylindre(g, m, 1.2, h - 30, C.noir, 0, (h - 30) / 2, 0);
-      cylindre(g, m, 17, 28, "#efe6d2", 0, h - 14, 0, 12);
-      break;
+    case 'lampadaire': {
+      cylindre(g, m, 13, 3, C.noir, 0, 1.5, 0)
+      cylindre(g, m, 1.2, h - 30, C.noir, 0, (h - 30) / 2, 0)
+      cylindre(g, m, 17, 28, '#efe6d2', 0, h - 14, 0, 12)
+      break
     }
-    case "buffet":
-    case "chaussures": {
-      boite(
-        g,
-        m,
-        l,
-        h - 10,
-        p,
-        k ?? (meuble.type === "buffet" ? C.boisClair : C.blanc),
-        0,
-        10 + (h - 10) / 2,
-        0,
-      );
-      pieds(g, m, l, p, 10, C.bois, 3, 5);
-      const portes = Math.max(2, Math.round(l / 45));
-      for (let i = 1; i < portes; i++)
-        boite(
-          g,
-          m,
-          0.8,
-          h - 14,
-          1,
-          "#6b6258",
-          -l / 2 + (l / portes) * i,
-          10 + (h - 10) / 2,
-          p / 2 + 0.3,
-        );
-      break;
+    case 'buffet':
+    case 'chaussures': {
+      boite(g, m, l, h - 10, p, k ?? (meuble.type === 'buffet' ? C.boisClair : C.blanc), 0, 10 + (h - 10) / 2, 0)
+      pieds(g, m, l, p, 10, C.bois, 3, 5)
+      const portes = Math.max(2, Math.round(l / 45))
+      for (let i = 1; i < portes; i++) boite(g, m, 0.8, h - 14, 1, '#6b6258', -l / 2 + (l / portes) * i, 10 + (h - 10) / 2, p / 2 + 0.3)
+      break
     }
-    case "table_basse":
-    case "table4":
-    case "table6":
-    case "console":
-    case "banc":
-    case "bureau": {
-      const bois = k ?? (meuble.type === "table_basse" ? C.bois : C.boisClair);
-      boite(g, m, l, 4, p, bois, 0, h - 2, 0);
-      pieds(g, m, l, p, h - 4, C.bois, 5, 6);
-      break;
+    case 'table_basse':
+    case 'table4':
+    case 'table6':
+    case 'console':
+    case 'banc':
+    case 'bureau': {
+      const bois = k ?? (meuble.type === 'table_basse' ? C.bois : C.boisClair)
+      boite(g, m, l, 4, p, bois, 0, h - 2, 0)
+      pieds(g, m, l, p, h - 4, C.bois, 5, 6)
+      break
     }
-    case "chaise": {
-      boite(g, m, l, 4, p - 6, k ?? C.boisClair, 0, 45, 3);
-      pieds(g, m, l, p - 6, 43, C.bois, 3, 4);
-      boite(
-        g,
-        m,
-        l,
-        h - 47,
-        3,
-        k ?? C.boisClair,
-        0,
-        47 + (h - 47) / 2,
-        arriere + 2,
-      );
-      break;
+    case 'chaise': {
+      boite(g, m, l, 4, p - 6, k ?? C.boisClair, 0, 45, 3)
+      pieds(g, m, l, p - 6, 43, C.bois, 3, 4)
+      boite(g, m, l, h - 47, 3, k ?? C.boisClair, 0, 47 + (h - 47) / 2, arriere + 2)
+      break
     }
-    case "meuble_tv": {
-      boite(g, m, l, h, p, k ?? C.blanc);
-      const ecran = Math.min(l * 0.8, 125);
-      boite(g, m, ecran * 0.25, 3, 18, C.noir, 0, h + 1.5, 0);
-      boite(g, m, 5, 8, 5, C.noir, 0, h + 7, 0);
-      boite(
-        g,
-        m,
-        ecran,
-        ecran * 0.57,
-        4,
-        C.noir,
-        0,
-        h + 10 + (ecran * 0.57) / 2,
-        0,
-      );
-      break;
+    case 'meuble_tv': {
+      boite(g, m, l, h, p, k ?? C.blanc)
+      const ecran = Math.min(l * 0.8, 125)
+      boite(g, m, ecran * 0.25, 3, 18, C.noir, 0, h + 1.5, 0)
+      boite(g, m, 5, 8, 5, C.noir, 0, h + 7, 0)
+      boite(g, m, ecran, ecran * 0.57, 4, C.noir, 0, h + 10 + (ecran * 0.57) / 2, 0)
+      break
     }
-    case "bibliotheque": {
-      const finition = k ?? C.boisClair;
-      for (const s of [-1, 1])
-        boite(g, m, 2, h, p, finition, s * (l / 2 - 1), h / 2, 0);
-      boite(g, m, l, h, 1, finition, 0, h / 2, arriere + 0.5);
-      const etageres = Math.max(2, Math.round(h / 36));
-      const couleurs = [
-        "#b5523b",
-        "#3d6a8a",
-        "#d9b44a",
-        "#5e7d4f",
-        "#7a4f7d",
-        "#c9c3b6",
-      ];
+    case 'bibliotheque': {
+      const finition = k ?? C.boisClair
+      for (const s of [-1, 1]) boite(g, m, 2, h, p, finition, s * (l / 2 - 1), h / 2, 0)
+      boite(g, m, l, h, 1, finition, 0, h / 2, arriere + 0.5)
+      const etageres = Math.max(2, Math.round(h / 36))
+      const couleurs = ['#b5523b', '#3d6a8a', '#d9b44a', '#5e7d4f', '#7a4f7d', '#c9c3b6']
       for (let i = 0; i <= etageres; i++) {
-        const y = (h - 2) * (i / etageres) + 1;
-        boite(g, m, l - 4, 2, p - 1, finition, 0, y, 0.5);
+        const y = (h - 2) * (i / etageres) + 1
+        boite(g, m, l - 4, 2, p - 1, finition, 0, y, 0.5)
         if (i < etageres)
           for (let k = 0; k < 6; k++) {
-            const hl = 18 + ((k * 7 + i * 3) % 9);
-            boite(
-              g,
-              m,
-              4,
-              hl,
-              p - 8,
-              couleurs[(k + i) % couleurs.length],
-              -l / 2 + 8 + k * ((l - 16) / 6),
-              y + 1 + hl / 2,
-              1,
-            );
+            const hl = 18 + ((k * 7 + i * 3) % 9)
+            boite(g, m, 4, hl, p - 8, couleurs[(k + i) % couleurs.length], -l / 2 + 8 + k * ((l - 16) / 6), y + 1 + hl / 2, 1)
           }
       }
-      break;
+      break
     }
-    case "tapis":
-      boite(g, m, l, 1, p, k ?? C.tapis, 0, 0.5, 0);
-      break;
-    case "lit160":
-    case "lit140":
-    case "lit90": {
-      boite(g, m, l, 26, p, C.bois, 0, 13, 0);
-      boite(g, m, l - 6, 22, p - 14, C.drap, 0, 26 + 11, 4);
-      boite(g, m, l, 100, 8, C.bois, 0, 50, arriere + 4);
-      boite(
-        g,
-        m,
-        l - 2,
-        5,
-        (p - 14) * 0.62,
-        k ?? C.couette,
-        0,
-        48 + 2.5,
-        p * 0.16,
-      );
-      for (const s of [-1, 1])
-        boite(
-          g,
-          m,
-          l / 2 - 14,
-          11,
-          36,
-          C.blanc,
-          s * (l / 4 - 2),
-          48 + 5,
-          arriere + 32,
-        );
-      break;
+    case 'tapis':
+      boite(g, m, l, 1, p, k ?? C.tapis, 0, 0.5, 0)
+      break
+    case 'lit160':
+    case 'lit140':
+    case 'lit90': {
+      boite(g, m, l, 26, p, C.bois, 0, 13, 0)
+      boite(g, m, l - 6, 22, p - 14, C.drap, 0, 26 + 11, 4)
+      boite(g, m, l, 100, 8, C.bois, 0, 50, arriere + 4)
+      boite(g, m, l - 2, 5, (p - 14) * 0.62, k ?? C.couette, 0, 48 + 2.5, p * 0.16)
+      for (const s of [-1, 1]) boite(g, m, l / 2 - 14, 11, 36, C.blanc, s * (l / 4 - 2), 48 + 5, arriere + 32)
+      break
     }
-    case "chevet": {
-      boite(g, m, l, h, p, k ?? C.bois);
-      cylindre(g, m, 6, 3, C.noir, 0, h + 1.5, 0);
-      cylindre(g, m, 1, 22, C.noir, 0, h + 13, 0);
-      cylindre(g, m, 12, 16, "#efe6d2", 0, h + 30, 0, 8);
-      break;
+    case 'chevet': {
+      boite(g, m, l, h, p, k ?? C.bois)
+      cylindre(g, m, 6, 3, C.noir, 0, h + 1.5, 0)
+      cylindre(g, m, 1, 22, C.noir, 0, h + 13, 0)
+      cylindre(g, m, 12, 16, '#efe6d2', 0, h + 30, 0, 8)
+      break
     }
-    case "armoire":
-    case "commode": {
-      boite(g, m, l, h, p, k ?? C.boisClair);
-      if (meuble.type === "armoire") {
-        boite(g, m, 0.8, h - 8, 1, C.bois, 0, h / 2, p / 2 + 0.3);
-        for (const s of [-1, 1])
-          boite(g, m, 2, 20, 2, C.metal, s * 5, h / 2, p / 2 + 1);
+    case 'armoire':
+    case 'commode': {
+      boite(g, m, l, h, p, k ?? C.boisClair)
+      if (meuble.type === 'armoire') {
+        boite(g, m, 0.8, h - 8, 1, C.bois, 0, h / 2, p / 2 + 0.3)
+        for (const s of [-1, 1]) boite(g, m, 2, 20, 2, C.metal, s * 5, h / 2, p / 2 + 1)
       } else {
-        for (let i = 1; i < 3; i++)
-          boite(g, m, l - 4, 0.8, 1, C.bois, 0, (h / 3) * i, p / 2 + 0.3);
-        for (let i = 0; i < 3; i++)
-          boite(g, m, 14, 2, 2, C.metal, 0, (h / 3) * (i + 0.5), p / 2 + 1);
+        for (let i = 1; i < 3; i++) boite(g, m, l - 4, 0.8, 1, C.bois, 0, (h / 3) * i, p / 2 + 0.3)
+        for (let i = 0; i < 3; i++) boite(g, m, 14, 2, 2, C.metal, 0, (h / 3) * (i + 0.5), p / 2 + 1)
       }
-      break;
+      break
     }
-    case "dressing": {
-      for (const s of [-1, 1])
-        boite(g, m, 3, h, p, k ?? C.blanc, s * (l / 2 - 1.5), h / 2, 0);
-      boite(g, m, l, 3, p, k ?? C.blanc, 0, h - 1.5, 0);
-      boite(g, m, l, 3, p, k ?? C.blanc, 0, 30, 0);
-      cylindre(g, m, 1.2, l - 6, C.metal, 0, h - 20, 0).rotation.set(
-        0,
-        0,
-        Math.PI / 2,
-      );
-      const vetements = [
-        "#3d5a80",
-        "#ee6c4d",
-        "#e0fbfc",
-        "#293241",
-        "#98c1d9",
-        "#c9ada7",
-      ];
-      for (let k = 0; k < 7; k++)
-        boite(
-          g,
-          m,
-          3,
-          75 + (k % 3) * 15,
-          p - 12,
-          vetements[k % 6],
-          -l / 2 + 15 + k * ((l - 30) / 6),
-          h - 22 - (75 + (k % 3) * 15) / 2,
-          0,
-        );
-      break;
+    case 'dressing': {
+      for (const s of [-1, 1]) boite(g, m, 3, h, p, k ?? C.blanc, s * (l / 2 - 1.5), h / 2, 0)
+      boite(g, m, l, 3, p, k ?? C.blanc, 0, h - 1.5, 0)
+      boite(g, m, l, 3, p, k ?? C.blanc, 0, 30, 0)
+      cylindre(g, m, 1.2, l - 6, C.metal, 0, h - 20, 0).rotation.set(0, 0, Math.PI / 2)
+      const vetements = ['#3d5a80', '#ee6c4d', '#e0fbfc', '#293241', '#98c1d9', '#c9ada7']
+      for (let k = 0; k < 7; k++) boite(g, m, 3, 75 + (k % 3) * 15, p - 12, vetements[k % 6], -l / 2 + 15 + k * ((l - 30) / 6), h - 22 - (75 + (k % 3) * 15) / 2, 0)
+      break
     }
-    case "plan_travail": {
-      boite(g, m, l, 86, p - 2, k ?? C.blanc, 0, 43, -1);
-      boite(g, m, l, 4, p, C.plan, 0, 88, 0);
-      boite(g, m, l - 2, 0.8, 1, "#d8d8d4", 0, 60, p / 2 - 1.5);
-      break;
+    case 'plan_travail': {
+      boite(g, m, l, 86, p - 2, k ?? C.blanc, 0, 43, -1)
+      boite(g, m, l, 4, p, C.plan, 0, 88, 0)
+      boite(g, m, l - 2, 0.8, 1, '#d8d8d4', 0, 60, p / 2 - 1.5)
+      break
     }
-    case "frigo": {
-      boite(g, m, l, h, p, "#e6e7e8");
-      boite(g, m, l - 2, 0.8, 1, "#b9bcc0", 0, h * 0.62, p / 2 + 0.2);
-      boite(g, m, 2, 30, 3, C.metal, l / 2 - 6, h * 0.8, p / 2 + 1.5);
-      break;
+    case 'frigo': {
+      boite(g, m, l, h, p, '#e6e7e8')
+      boite(g, m, l - 2, 0.8, 1, '#b9bcc0', 0, h * 0.62, p / 2 + 0.2)
+      boite(g, m, 2, 30, 3, C.metal, l / 2 - 6, h * 0.8, p / 2 + 1.5)
+      break
     }
-    case "lave_linge":
-    case "seche_linge":
-    case "lave_vaisselle": {
-      boite(g, m, l, h, p, C.blanc);
-      if (meuble.type !== "lave_vaisselle") {
-        const hublot = cylindre(g, m, 17, 3, "#4a5560", 0, h * 0.48, p / 2 + 1);
-        hublot.rotation.x = Math.PI / 2;
-      } else boite(g, m, l - 6, 2, 2, C.metal, 0, h - 8, p / 2 + 1);
-      break;
+    case 'lave_linge':
+    case 'seche_linge':
+    case 'lave_vaisselle': {
+      boite(g, m, l, h, p, C.blanc)
+      if (meuble.type !== 'lave_vaisselle') {
+        const hublot = cylindre(g, m, 17, 3, '#4a5560', 0, h * 0.48, p / 2 + 1)
+        hublot.rotation.x = Math.PI / 2
+      } else boite(g, m, l - 6, 2, 2, C.metal, 0, h - 8, p / 2 + 1)
+      break
     }
-    case "douche": {
-      boite(g, m, l, 6, p, C.blanc, 0, 3, 0);
-      boite(g, m, l, h - 6, 1, C.verre, 0, 6 + (h - 6) / 2, p / 2, {
-        verre: true,
-      });
-      boite(g, m, 1, h - 6, p, C.verre, l / 2, 6 + (h - 6) / 2, 0, {
-        verre: true,
-      });
-      cylindre(
-        g,
-        m,
-        1,
-        h - 20,
-        C.metal,
-        -l / 2 + 8,
-        (h - 20) / 2 + 10,
-        arriere + 4,
-      );
-      cylindre(g, m, 9, 2, C.metal, -l / 2 + 8, h - 10, arriere + 12);
-      break;
+    case 'douche': {
+      boite(g, m, l, 6, p, C.blanc, 0, 3, 0)
+      boite(g, m, l, h - 6, 1, C.verre, 0, 6 + (h - 6) / 2, p / 2, { verre: true })
+      boite(g, m, 1, h - 6, p, C.verre, l / 2, 6 + (h - 6) / 2, 0, { verre: true })
+      cylindre(g, m, 1, h - 20, C.metal, -l / 2 + 8, (h - 20) / 2 + 10, arriere + 4)
+      cylindre(g, m, 9, 2, C.metal, -l / 2 + 8, h - 10, arriere + 12)
+      break
     }
-    case "baignoire": {
-      boite(g, m, l, h, p, C.blanc);
-      boite(g, m, l - 12, 2, p - 12, "#cfe3ea", 0, h - 8, 0);
-      break;
+    case 'baignoire': {
+      boite(g, m, l, h, p, C.blanc)
+      boite(g, m, l - 12, 2, p - 12, '#cfe3ea', 0, h - 8, 0)
+      break
     }
-    case "lavabo": {
-      boite(g, m, l, h - 6, p, C.boisClair, 0, (h - 6) / 2, 0);
-      boite(g, m, l, 6, p, C.blanc, 0, h - 3, 0);
-      boite(g, m, l * 0.8, 60, 2, "#c9dbe3", 0, h + 55, arriere + 1);
-      cylindre(g, m, 1.5, 15, C.metal, 0, h + 7, arriere + 8);
-      break;
+    case 'lavabo': {
+      boite(g, m, l, h - 6, p, C.boisClair, 0, (h - 6) / 2, 0)
+      boite(g, m, l, 6, p, C.blanc, 0, h - 3, 0)
+      boite(g, m, l * 0.8, 60, 2, '#c9dbe3', 0, h + 55, arriere + 1)
+      cylindre(g, m, 1.5, 15, C.metal, 0, h + 7, arriere + 8)
+      break
     }
-    case "wc": {
-      cylindre(g, m, l / 2 - 2, 40, C.blanc, 0, 20, 6, l / 2);
-      boite(g, m, l, 38, 18, C.blanc, 0, 40 + 19, arriere + 9);
-      boite(g, m, l - 2, 3, p - 22, C.blanc, 0, 41.5, 8);
-      break;
+    case 'wc': {
+      cylindre(g, m, l / 2 - 2, 40, C.blanc, 0, 20, 6, l / 2)
+      boite(g, m, l, 38, 18, C.blanc, 0, 40 + 19, arriere + 9)
+      boite(g, m, l - 2, 3, p - 22, C.blanc, 0, 41.5, 8)
+      break
     }
-    case "velo": {
+    case 'velo': {
       for (const s of [-1, 1]) {
-        const roue = new THREE.Mesh(
-          new THREE.TorusGeometry(31, 2.4, 10, 36),
-          m(C.noir),
-        );
-        roue.position.set(s * 54, 33, 0);
-        roue.castShadow = true;
-        g.add(roue);
+        const roue = new THREE.Mesh(new THREE.TorusGeometry(31, 2.4, 10, 36), m(C.noir))
+        roue.position.set(s * 54, 33, 0)
+        roue.castShadow = true
+        g.add(roue)
       }
       const cadre = (x1: number, y1: number, x2: number, y2: number) => {
-        const longueur = Math.hypot(x2 - x1, y2 - y1);
-        const b = boite(
-          g,
-          m,
-          longueur,
-          3,
-          3,
-          "#2f6f8f",
-          (x1 + x2) / 2,
-          (y1 + y2) / 2,
-          0,
-        );
-        b.rotation.z = Math.atan2(y2 - y1, x2 - x1);
-      };
-      cadre(-54, 33, -5, 33);
-      cadre(-5, 33, 30, 80);
-      cadre(-54, 33, -20, 80);
-      cadre(-20, 80, 30, 80);
-      cadre(30, 80, 54, 33);
-      cadre(-5, 33, -20, 80);
-      boite(g, m, 22, 4, 10, C.noir, -22, 88, 0);
-      boite(g, m, 4, 4, 48, C.noir, 34, 98, 0);
-      break;
+        const longueur = Math.hypot(x2 - x1, y2 - y1)
+        const b = boite(g, m, longueur, 3, 3, '#2f6f8f', (x1 + x2) / 2, (y1 + y2) / 2, 0)
+        b.rotation.z = Math.atan2(y2 - y1, x2 - x1)
+      }
+      cadre(-54, 33, -5, 33)
+      cadre(-5, 33, 30, 80)
+      cadre(-54, 33, -20, 80)
+      cadre(-20, 80, 30, 80)
+      cadre(30, 80, 54, 33)
+      cadre(-5, 33, -20, 80)
+      boite(g, m, 22, 4, 10, C.noir, -22, 88, 0)
+      boite(g, m, 4, 4, 48, C.noir, 34, 98, 0)
+      break
     }
-    case "plante": {
-      cylindre(g, m, 14, 30, C.pot, 0, 15, 0, 17);
-      const feuillage = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(Math.min(l, p) * 0.55, 1),
-        m(C.vert),
-      );
-      feuillage.position.set(0, 30 + (h - 30) * 0.55, 0);
-      feuillage.scale.set(1, (h - 30) / (Math.min(l, p) * 1.1), 1);
-      feuillage.castShadow = true;
-      g.add(feuillage);
-      break;
+    case 'plante': {
+      cylindre(g, m, 14, 30, C.pot, 0, 15, 0, 17)
+      const feuillage = new THREE.Mesh(new THREE.IcosahedronGeometry(Math.min(l, p) * 0.55, 1), m(C.vert))
+      feuillage.position.set(0, 30 + (h - 30) * 0.55, 0)
+      feuillage.scale.set(1, (h - 30) / (Math.min(l, p) * 1.1), 1)
+      feuillage.castShadow = true
+      g.add(feuillage)
+      break
     }
     default:
-      boite(g, m, l, h, p, k ?? "#b9aa98");
+      boite(g, m, l, h, p, k ?? '#b9aa98')
   }
-  return g;
+  return g
 }
 
 /** Feuille de porte entrouverte, côté de la pièce à laquelle la porte est rattachée. */
-function feuille(
-  o: Ouverture,
-  p: Piece,
-  m: Matieres,
-  hMax: number,
-): THREE.Mesh | null {
-  const b = battant(o, p);
-  if (!b) return null;
-  const debut = new THREE.Vector2(b.charniere.x, b.charniere.y);
-  const long = new THREE.Vector2(
-    b.fermee.x - b.charniere.x,
-    b.fermee.y - b.charniere.y,
-  ).normalize();
-  const sens = new THREE.Vector2(b.sens.x, b.sens.y);
+function feuille(o: Ouverture, p: Piece, m: Matieres, hMax: number): THREE.Mesh | null {
+  const b = battant(o, p)
+  if (!b) return null
+  const debut = new THREE.Vector2(b.charniere.x, b.charniere.y)
+  const long = new THREE.Vector2(b.fermee.x - b.charniere.x, b.fermee.y - b.charniere.y).normalize()
+  const sens = new THREE.Vector2(b.sens.x, b.sens.y)
   // Entrouverte à 70°, du côté où elle s'ouvre.
-  const angle = (70 * Math.PI) / 180;
-  const dir = long
-    .clone()
-    .multiplyScalar(Math.cos(angle))
-    .add(sens.multiplyScalar(Math.sin(angle)));
-  const h = Math.min(OUVERTURES[o.type].haut - 2, hMax);
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(o.largeur - 4, h, 4),
-    m(o.type === "porte_entree" ? C.bois : C.blanc),
-  );
-  const centre = debut
-    .clone()
-    .add(dir.clone().multiplyScalar((o.largeur - 4) / 2));
-  mesh.position.set(centre.x, h / 2, centre.y);
-  mesh.rotation.y = Math.atan2(-dir.y, dir.x);
-  mesh.castShadow = true;
-  return mesh;
+  const angle = (70 * Math.PI) / 180
+  const dir = long.clone().multiplyScalar(Math.cos(angle)).add(sens.multiplyScalar(Math.sin(angle)))
+  const h = Math.min(OUVERTURES[o.type].haut - 2, hMax)
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(o.largeur - 4, h, 4), m(o.type === 'porte_entree' ? C.bois : C.blanc))
+  const centre = debut.clone().add(dir.clone().multiplyScalar((o.largeur - 4) / 2))
+  mesh.position.set(centre.x, h / 2, centre.y)
+  mesh.rotation.y = Math.atan2(-dir.y, dir.x)
+  mesh.castShadow = true
+  return mesh
 }
 
-function construire(
-  plan: Plan,
-  mursBas: boolean,
-  m: Matieres,
-  plafond = false,
-  soleil = false,
-): THREE.Group {
-  const g = new THREE.Group();
-  const H = plan.hauteur ?? HAUTEUR;
-  const coupe = mursBas ? MURS_BAS : H;
+function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, soleil = false): THREE.Group {
+  const g = new THREE.Group()
+  const H = plan.hauteur ?? HAUTEUR
+  const coupe = mursBas ? MURS_BAS : H
 
-  const pieces = liste(plan.pieces);
+  const pieces = liste(plan.pieces)
   for (const p of pieces) {
-    const teinte =
-      (p.revetement && REVETEMENTS[p.revetement]?.couleur) ??
-      TYPES_PIECE[p.type]?.sol3d ??
-      "#bbb";
-    const sol = boite(
-      g,
-      m,
-      p.l,
-      2,
-      p.p,
-      teinte,
-      p.x + p.l / 2,
-      -1,
-      p.y + p.p / 2,
-    );
-    sol.castShadow = false;
-    sol.userData.sol = true;
+    const teinte = (p.revetement && REVETEMENTS[p.revetement]?.couleur) ?? TYPES_PIECE[p.type]?.sol3d ?? '#bbb'
+    const sol = boite(g, m, p.l, 2, p.p, teinte, p.x + p.l / 2, -1, p.y + p.p / 2)
+    sol.castShadow = false
+    sol.userData.sol = true
     // Plafond, seulement à hauteur d'yeux (vu de dessus, il cacherait tout).
-    if (plafond && p.type !== "balcon") {
-      const haut = boite(
-        g,
-        m,
-        p.l + EPAISSEUR,
-        2,
-        p.p + EPAISSEUR,
-        "#e9e6df",
-        p.x + p.l / 2,
-        H + 1,
-        p.y + p.p / 2,
-      );
+    if (plafond && p.type !== 'balcon') {
+      const haut = boite(g, m, p.l + EPAISSEUR, 2, p.p + EPAISSEUR, '#e9e6df', p.x + p.l / 2, H + 1, p.y + p.p / 2)
       // Éclairé à plat : par en dessous, la lumière du ciel le rendrait brun.
-      haut.material = m("#e9e6df", { mat: true });
+      haut.material = m('#e9e6df', { mat: true })
       // Au soleil, le plafond arrête la lumière : elle n'entre que par les fenêtres.
-      haut.castShadow = soleil;
-      haut.receiveShadow = false;
-    } else if (soleil && p.type !== "balcon")
-      ecran(
-        g,
-        m,
-        p.l + EPAISSEUR,
-        2,
-        p.p + EPAISSEUR,
-        p.x + p.l / 2,
-        H + 1,
-        p.y + p.p / 2,
-      );
+      haut.castShadow = soleil
+      haut.receiveShadow = false
+    } else if (soleil && p.type !== 'balcon') ecran(g, m, p.l + EPAISSEUR, 2, p.p + EPAISSEUR, p.x + p.l / 2, H + 1, p.y + p.p / 2)
   }
 
   for (const w of murs(plan)) {
-    const z1 = w.z1;
-    const z2 = Math.min(w.z2, coupe);
-    const longueur = w.b - w.a + (w.z1 === 0 ? EPAISSEUR : 0);
-    const milieu = (w.a + w.b) / 2;
-    const [l, p, x, z] =
-      w.o === "h"
-        ? [longueur, EPAISSEUR, milieu, w.c]
-        : [EPAISSEUR, longueur, w.c, milieu];
+    const z1 = w.z1
+    const z2 = Math.min(w.z2, coupe)
+    const longueur = w.b - w.a + (w.z1 === 0 ? EPAISSEUR : 0)
+    const milieu = (w.a + w.b) / 2
+    const [l, p, x, z] = w.o === 'h' ? [longueur, EPAISSEUR, milieu, w.c] : [EPAISSEUR, longueur, w.c, milieu]
     // Au soleil, le haut des murs coupés (linteaux compris) fait quand même son ombre.
-    const z3 = Math.max(w.z1, z2);
-    if (soleil && w.z2 - z3 >= 1)
-      ecran(g, m, l, w.z2 - z3, p, x, (z3 + w.z2) / 2, z);
-    if (z2 - z1 < 1) continue;
-    boite(g, m, l, z2 - z1, p, C.mur, x, (z1 + z2) / 2, z);
+    const z3 = Math.max(w.z1, z2)
+    if (soleil && w.z2 - z3 >= 1) ecran(g, m, l, w.z2 - z3, p, x, (z3 + w.z2) / 2, z)
+    if (z2 - z1 < 1) continue
+    boite(g, m, l, z2 - z1, p, C.mur, x, (z1 + z2) / 2, z)
     // Tranche sombre en haut des murs coupés, comme sur une maquette.
-    if (z2 < w.z2)
-      boite(g, m, l + 0.2, 1, p + 0.2, C.coupe, x, z2 + 0.5, z).castShadow =
-        false;
+    if (z2 < w.z2) boite(g, m, l + 0.2, 1, p + 0.2, C.coupe, x, z2 + 0.5, z).castShadow = false
     // Peinture : une fine couche sur la face intérieure, pour chaque pièce qui longe ce mur.
     for (const pc of pieces) {
-      if (!pc.mur) continue;
+      if (!pc.mur) continue
       const [debut, fin, face] =
-        w.o === "h"
-          ? [
-              pc.x,
-              pc.x + pc.l,
-              Math.abs(pc.y - w.c) < 1
-                ? 1
-                : Math.abs(pc.y + pc.p - w.c) < 1
-                  ? -1
-                  : 0,
-            ]
-          : [
-              pc.y,
-              pc.y + pc.p,
-              Math.abs(pc.x - w.c) < 1
-                ? 1
-                : Math.abs(pc.x + pc.l - w.c) < 1
-                  ? -1
-                  : 0,
-            ];
-      const a = Math.max(w.a, debut);
-      const b = Math.min(w.b, fin);
-      if (!face || b - a < 1) continue;
-      const position = w.c + face * (EPAISSEUR / 2 + 0.3);
+        w.o === 'h'
+          ? [pc.x, pc.x + pc.l, Math.abs(pc.y - w.c) < 1 ? 1 : Math.abs(pc.y + pc.p - w.c) < 1 ? -1 : 0]
+          : [pc.y, pc.y + pc.p, Math.abs(pc.x - w.c) < 1 ? 1 : Math.abs(pc.x + pc.l - w.c) < 1 ? -1 : 0]
+      const a = Math.max(w.a, debut)
+      const b = Math.min(w.b, fin)
+      if (!face || b - a < 1) continue
+      const position = w.c + face * (EPAISSEUR / 2 + 0.3)
       const couche =
-        w.o === "h"
-          ? boite(
-              g,
-              m,
-              b - a,
-              z2 - z1,
-              0.6,
-              pc.mur,
-              (a + b) / 2,
-              (z1 + z2) / 2,
-              position,
-            )
-          : boite(
-              g,
-              m,
-              0.6,
-              z2 - z1,
-              b - a,
-              pc.mur,
-              position,
-              (z1 + z2) / 2,
-              (a + b) / 2,
-            );
-      couche.castShadow = false;
+        w.o === 'h'
+          ? boite(g, m, b - a, z2 - z1, 0.6, pc.mur, (a + b) / 2, (z1 + z2) / 2, position)
+          : boite(g, m, 0.6, z2 - z1, b - a, pc.mur, position, (z1 + z2) / 2, (a + b) / 2)
+      couche.castShadow = false
     }
   }
 
   for (const o of liste(plan.ouvertures)) {
-    const p = plan.pieces?.[o.piece];
-    if (!p) continue;
-    const porte = feuille(o, p, m, coupe);
-    if (porte) g.add(porte);
-    if (o.type === "fenetre" || o.type === "porte_fenetre") {
-      const t = OUVERTURES[o.type];
-      const haut = Math.min(t.haut, coupe);
-      if (haut - t.bas < 2) continue;
-      const l = ligneOuverture(o, p);
-      const milieu = (l.a + l.b) / 2;
-      const [lx, lz, x, z] =
-        l.o === "h" ? [o.largeur, 2, milieu, l.c] : [2, o.largeur, l.c, milieu];
-      boite(g, m, lx, haut - t.bas, lz, C.verre, x, (t.bas + haut) / 2, z, {
-        verre: true,
-      });
+    const p = plan.pieces?.[o.piece]
+    if (!p) continue
+    const porte = feuille(o, p, m, coupe)
+    if (porte) g.add(porte)
+    if (o.type === 'fenetre' || o.type === 'porte_fenetre') {
+      const t = OUVERTURES[o.type]
+      const haut = Math.min(t.haut, coupe)
+      if (haut - t.bas < 2) continue
+      const l = ligneOuverture(o, p)
+      const milieu = (l.a + l.b) / 2
+      const [lx, lz, x, z] = l.o === 'h' ? [o.largeur, 2, milieu, l.c] : [2, o.largeur, l.c, milieu]
+      boite(g, m, lx, haut - t.bas, lz, C.verre, x, (t.bas + haut) / 2, z, { verre: true })
     }
   }
 
   for (const meuble of liste(plan.meubles)) {
-    const modele = modele3d(meuble, m);
-    modele.position.set(meuble.x, 0, meuble.y);
-    modele.rotation.y = (-meuble.rot * Math.PI) / 180;
-    g.add(modele);
+    const modele = modele3d(meuble, m)
+    modele.position.set(meuble.x, 0, meuble.y)
+    modele.rotation.y = (-meuble.rot * Math.PI) / 180
+    g.add(modele)
   }
-  return g;
+  return g
 }
 
 function liberer(o: THREE.Object3D) {
   o.traverse((x) => {
-    if (x instanceof THREE.Mesh) x.geometry.dispose();
-  });
+    if (x instanceof THREE.Mesh) x.geometry.dispose()
+  })
 }
 
 /** Milieu de la première porte ou du premier passage qui mène à la pièce, ou null. */
 function porteDe(plan: Plan, piece: Piece): { x: number; y: number } | null {
   for (const o of liste(plan.ouvertures)) {
-    if (o.type === "fenetre" || o.type === "porte_fenetre") continue;
-    const p = plan.pieces?.[o.piece];
-    if (!p) continue;
-    const l = ligneOuverture(o, p);
-    const milieu = (l.a + l.b) / 2;
-    if (
-      l.o === "h" &&
-      milieu >= piece.x &&
-      milieu <= piece.x + piece.l &&
-      (Math.abs(l.c - piece.y) < 1 || Math.abs(l.c - piece.y - piece.p) < 1)
-    )
-      return { x: milieu, y: l.c };
-    if (
-      l.o === "v" &&
-      milieu >= piece.y &&
-      milieu <= piece.y + piece.p &&
-      (Math.abs(l.c - piece.x) < 1 || Math.abs(l.c - piece.x - piece.l) < 1)
-    )
-      return { x: l.c, y: milieu };
+    if (o.type === 'fenetre' || o.type === 'porte_fenetre') continue
+    const p = plan.pieces?.[o.piece]
+    if (!p) continue
+    const l = ligneOuverture(o, p)
+    const milieu = (l.a + l.b) / 2
+    if (l.o === 'h' && milieu >= piece.x && milieu <= piece.x + piece.l && (Math.abs(l.c - piece.y) < 1 || Math.abs(l.c - piece.y - piece.p) < 1))
+      return { x: milieu, y: l.c }
+    if (l.o === 'v' && milieu >= piece.y && milieu <= piece.y + piece.p && (Math.abs(l.c - piece.x) < 1 || Math.abs(l.c - piece.x - piece.l) < 1))
+      return { x: l.c, y: milieu }
   }
-  return null;
+  return null
 }
 
 /**
  * Où se tenir pour voir la pièce : à 45 cm d'un coin, le plus près de la porte,
  * pas dans un grand meuble ; on regarde vers le coin opposé.
  */
-function coinDeVue(
-  plan: Plan,
-  piece: Piece,
-): { x: number; y: number; vx: number; vy: number } {
-  const R = 45;
-  const porte = porteDe(plan, piece) ?? { x: piece.x, y: piece.y + piece.p };
+function coinDeVue(plan: Plan, piece: Piece): { x: number; y: number; vx: number; vy: number } {
+  const R = 45
+  const porte = porteDe(plan, piece) ?? { x: piece.x, y: piece.y + piece.p }
   const grands = liste(plan.meubles)
     .filter((m) => m.h > 120)
-    .flatMap(emprises);
+    .flatMap(emprises)
   const coins = [
     { x: piece.x + R, y: piece.y + R },
     { x: piece.x + piece.l - R, y: piece.y + R },
     { x: piece.x + R, y: piece.y + piece.p - R },
     { x: piece.x + piece.l - R, y: piece.y + piece.p - R },
-  ].sort(
-    (a, b) =>
-      Math.hypot(a.x - porte.x, a.y - porte.y) -
-      Math.hypot(b.x - porte.x, b.y - porte.y),
-  );
-  const libre =
-    coins.find(
-      (c) =>
-        !grands.some(
-          (b) =>
-            c.x > b.x1 - 20 &&
-            c.x < b.x2 + 20 &&
-            c.y > b.y1 - 20 &&
-            c.y < b.y2 + 20,
-        ),
-    ) ?? coins[0];
-  const cx = piece.x + piece.l / 2;
-  const cy = piece.y + piece.p / 2;
-  return { x: libre.x, y: libre.y, vx: cx - libre.x, vy: cy - libre.y };
+  ].sort((a, b) => Math.hypot(a.x - porte.x, a.y - porte.y) - Math.hypot(b.x - porte.x, b.y - porte.y))
+  const libre = coins.find((c) => !grands.some((b) => c.x > b.x1 - 20 && c.x < b.x2 + 20 && c.y > b.y1 - 20 && c.y < b.y2 + 20)) ?? coins[0]
+  const cx = piece.x + piece.l / 2
+  const cy = piece.y + piece.p / 2
+  return { x: libre.x, y: libre.y, vx: cx - libre.x, vy: cy - libre.y }
 }
 
 function webgl(): boolean {
   try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") ?? c.getContext("webgl"));
+    const c = document.createElement('canvas')
+    return !!(c.getContext('webgl2') ?? c.getContext('webgl'))
   } catch {
-    return false;
+    return false
   }
 }
 
 /** Les jours proposés pour suivre le soleil : l'hiver de l'emménagement, puis le printemps et l'été. */
 const SAISONS = [
-  {
-    id: "hiver",
-    label: "Hiver",
-    date: "21 déc.",
-    annee: 2026,
-    mois: 11,
-    jour: 21,
-    heure: 11,
-  },
-  {
-    id: "printemps",
-    label: "Printemps",
-    date: "21 mars",
-    annee: 2027,
-    mois: 2,
-    jour: 21,
-    heure: 11,
-  },
-  {
-    id: "ete",
-    label: "Été",
-    date: "21 juin",
-    annee: 2027,
-    mois: 5,
-    jour: 21,
-    heure: 14,
-  },
-] as const;
+  { id: 'hiver', label: 'Hiver', date: '21 déc.', annee: 2026, mois: 11, jour: 21, heure: 11 },
+  { id: 'printemps', label: 'Printemps', date: '21 mars', annee: 2027, mois: 2, jour: 21, heure: 11 },
+  { id: 'ete', label: 'Été', date: '21 juin', annee: 2027, mois: 5, jour: 21, heure: 14 },
+] as const
 
-type Saison = (typeof SAISONS)[number];
+type Saison = (typeof SAISONS)[number]
 
 /** Les huit directions disposées comme sur une boussole, le centre vide. */
-const ROSE = ["NO", "N", "NE", "O", "", "E", "SO", "S", "SE"];
+const ROSE = ['NO', 'N', 'NE', 'O', '', 'E', 'SO', 'S', 'SE']
 
 export default function Plan3D({
   plan,
   onNord,
   exposition,
 }: {
-  plan: Plan;
-  onNord?: (nord: number) => void;
+  plan: Plan
+  onNord?: (nord: number) => void
   /** L'exposition lue dans l'annonce, en degrés, pour la proposer. */
-  exposition?: number | null;
+  exposition?: number | null
 }) {
-  const hote = useRef<HTMLDivElement>(null);
-  const [vue, setVue] = useState<"ensemble" | "yeux">("ensemble");
-  const [mursBas, setMursBas] = useState(true);
+  const hote = useRef<HTMLDivElement>(null)
+  const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
+  const [mursBas, setMursBas] = useState(true)
   // Suivre le soleil : le jour choisi et l'heure (décimale, heure de Paris).
-  const [soleil, setSoleil] = useState<{
-    saison: Saison;
-    heure: number;
-  } | null>(null);
-  const [orienter, setOrienter] = useState(false);
-  const [lecture, setLecture] = useState(false);
+  const [soleil, setSoleil] = useState<{ saison: Saison; heure: number } | null>(null)
+  const [orienter, setOrienter] = useState(false)
+  const [lecture, setLecture] = useState(false)
   const moteur = useRef<{
-    renderer: THREE.WebGLRenderer;
-    scene: THREE.Scene;
-    camera: THREE.PerspectiveCamera;
-    controls: OrbitControls;
-    soleil: THREE.DirectionalLight;
-    ciel: THREE.HemisphereLight;
-    racine: THREE.Group;
-    matieres: Map<string, THREE.Material>;
-    rendre: () => void;
-  } | null>(null);
-  const [erreur] = useState(() =>
-    webgl()
-      ? null
-      : "Ce téléphone ne sait pas afficher la 3D (WebGL indisponible).",
-  );
+    renderer: THREE.WebGLRenderer
+    scene: THREE.Scene
+    camera: THREE.PerspectiveCamera
+    controls: OrbitControls
+    soleil: THREE.DirectionalLight
+    ciel: THREE.HemisphereLight
+    racine: THREE.Group
+    matieres: Map<string, THREE.Material>
+    rendre: () => void
+  } | null>(null)
+  const [erreur] = useState(() => (webgl() ? null : 'Ce téléphone ne sait pas afficher la 3D (WebGL indisponible).'))
   // Le plan le plus récent, pour la caméra qui ne se recentre pas à chaque meuble déplacé.
-  const dernierPlan = useRef(plan);
+  const dernierPlan = useRef(plan)
   useEffect(() => {
-    dernierPlan.current = plan;
-  });
+    dernierPlan.current = plan
+  })
   const clePieces = liste(plan.pieces)
     .map((p) => `${p.x},${p.y},${p.l},${p.p}`)
-    .join(";");
-  const nord = plan.nord;
-  const suivreSoleil = soleil != null && nord != null;
-  const saison = soleil?.saison ?? null;
-  const heure = soleil?.heure ?? 12;
-  const journee = useMemo(
-    () =>
-      saison ? leverCoucher(saison.annee, saison.mois, saison.jour) : null,
-    [saison],
-  );
+    .join(';')
+  const nord = plan.nord
+  const suivreSoleil = soleil != null && nord != null
+  const saison = soleil?.saison ?? null
+  const heure = soleil?.heure ?? 12
+  const journee = useMemo(() => (saison ? leverCoucher(saison.annee, saison.mois, saison.jour) : null), [saison])
   const position = useMemo(
-    () =>
-      suivreSoleil && saison
-        ? positionSoleil(
-            instantParis(saison.annee, saison.mois, saison.jour, heure),
-          )
-        : null,
+    () => (suivreSoleil && saison ? positionSoleil(instantParis(saison.annee, saison.mois, saison.jour, heure)) : null),
     [suivreSoleil, saison, heure],
-  );
+  )
 
   // Moteur : créé une fois.
   useEffect(() => {
-    const el = hote.current;
-    if (!el) return;
-    let renderer: THREE.WebGLRenderer;
+    const el = hote.current
+    if (!el) return
+    let renderer: THREE.WebGLRenderer
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer = new THREE.WebGLRenderer({ antialias: true })
     } catch {
-      return;
+      return
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    el.appendChild(renderer.domElement);
-    renderer.domElement.style.touchAction = "none";
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    el.appendChild(renderer.domElement)
+    renderer.domElement.style.touchAction = 'none'
 
-    const fond =
-      getComputedStyle(document.documentElement)
-        .getPropertyValue("--color-paper")
-        .trim() || "#faf9f7";
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(fond);
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = false;
-    controls.maxPolarAngle = Math.PI / 2 - 0.08;
+    const fond = getComputedStyle(document.documentElement).getPropertyValue('--color-paper').trim() || '#faf9f7'
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color(fond)
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200)
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = false
+    controls.maxPolarAngle = Math.PI / 2 - 0.08
 
-    const ciel = new THREE.HemisphereLight("#ffffff", "#a89f92", 1.6);
-    scene.add(ciel);
-    const soleil = new THREE.DirectionalLight("#fff6e8", 2.2);
-    soleil.castShadow = true;
-    soleil.shadow.mapSize.set(2048, 2048);
-    soleil.shadow.bias = -0.0005;
-    soleil.shadow.normalBias = 0.02;
-    scene.add(soleil, soleil.target);
+    const ciel = new THREE.HemisphereLight('#ffffff', '#a89f92', 1.6)
+    scene.add(ciel)
+    const soleil = new THREE.DirectionalLight('#fff6e8', 2.2)
+    soleil.castShadow = true
+    soleil.shadow.mapSize.set(2048, 2048)
+    soleil.shadow.bias = -0.0005
+    soleil.shadow.normalBias = 0.02
+    scene.add(soleil, soleil.target)
 
     // Le sol autour du logement : un ton plus sombre que le fond, ou plus clair en mode sombre.
-    const teinteFond = new THREE.Color(fond);
-    const clair = teinteFond.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5;
-    const sol = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 200),
-      new THREE.MeshStandardMaterial({
-        color: teinteFond.clone().offsetHSL(0, 0, clair ? -0.04 : 0.1),
-        roughness: 1,
-      }),
-    );
-    sol.rotation.x = -Math.PI / 2;
-    sol.position.y = -0.021;
-    sol.receiveShadow = true;
-    scene.add(sol);
+    const teinteFond = new THREE.Color(fond)
+    const clair = teinteFond.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5
+    const sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: teinteFond.clone().offsetHSL(0, 0, clair ? -0.04 : 0.1), roughness: 1 }))
+    sol.rotation.x = -Math.PI / 2
+    sol.position.y = -0.021
+    sol.receiveShadow = true
+    scene.add(sol)
 
-    const racine = new THREE.Group();
-    racine.scale.setScalar(0.01);
-    scene.add(racine);
+    const racine = new THREE.Group()
+    racine.scale.setScalar(0.01)
+    scene.add(racine)
 
-    const matieres = new Map<string, THREE.Material>();
-    const rendre = () => renderer.render(scene, camera);
-    controls.addEventListener("change", rendre);
+    const matieres = new Map<string, THREE.Material>()
+    const rendre = () => renderer.render(scene, camera)
+    controls.addEventListener('change', rendre)
 
     const taille = () => {
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      renderer.setSize(w, h);
-      camera.aspect = w / Math.max(h, 1);
-      camera.updateProjectionMatrix();
-      rendre();
-    };
-    const obs = new ResizeObserver(taille);
-    obs.observe(el);
-    moteur.current = {
-      renderer,
-      scene,
-      camera,
-      controls,
-      soleil,
-      ciel,
-      racine,
-      matieres,
-      rendre,
-    };
-    taille();
+      const w = el.clientWidth
+      const h = el.clientHeight
+      renderer.setSize(w, h)
+      camera.aspect = w / Math.max(h, 1)
+      camera.updateProjectionMatrix()
+      rendre()
+    }
+    const obs = new ResizeObserver(taille)
+    obs.observe(el)
+    moteur.current = { renderer, scene, camera, controls, soleil, ciel, racine, matieres, rendre }
+    taille()
 
     return () => {
-      obs.disconnect();
-      controls.dispose();
-      liberer(scene);
-      for (const mat of matieres.values()) mat.dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
-      moteur.current = null;
-    };
-  }, []);
+      obs.disconnect()
+      controls.dispose()
+      liberer(scene)
+      for (const mat of matieres.values()) mat.dispose()
+      renderer.dispose()
+      renderer.domElement.remove()
+      moteur.current = null
+    }
+  }, [])
 
   // Contenu : reconstruit à chaque changement du plan.
   useEffect(() => {
-    const e = moteur.current;
-    if (!e) return;
+    const e = moteur.current
+    if (!e) return
     const m: Matieres = (couleur, options) => {
-      const k = `${couleur}${options?.verre ? ":v" : ""}${options?.mat ? ":m" : ""}${options?.invisible ? ":i" : ""}`;
-      let mat = e.matieres.get(k);
+      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}`
+      let mat = e.matieres.get(k)
       if (!mat) {
         mat = options?.invisible
-          ? new THREE.MeshBasicMaterial({
-              colorWrite: false,
-              depthWrite: false,
-            })
+          ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
           : options?.mat
-            ? new THREE.MeshBasicMaterial({ color: couleur })
-            : options?.verre
-              ? new THREE.MeshPhysicalMaterial({
-                  color: couleur,
-                  transparent: true,
-                  opacity: 0.28,
-                  roughness: 0.05,
-                  depthWrite: false,
-                })
-              : new THREE.MeshStandardMaterial({
-                  color: couleur,
-                  roughness: 0.8,
-                });
-        e.matieres.set(k, mat);
+          ? new THREE.MeshBasicMaterial({ color: couleur })
+          : options?.verre
+          ? new THREE.MeshPhysicalMaterial({ color: couleur, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false })
+          : new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.8 })
+        e.matieres.set(k, mat)
       }
-      return mat;
-    };
-    for (const enfant of [...e.racine.children]) {
-      liberer(enfant);
-      e.racine.remove(enfant);
+      return mat
     }
-    e.racine.add(
-      construire(
-        plan,
-        vue === "ensemble" && mursBas,
-        m,
-        vue === "yeux",
-        suivreSoleil,
-      ),
-    );
-    e.rendre();
-  }, [plan, mursBas, vue, suivreSoleil]);
+    for (const enfant of [...e.racine.children]) {
+      liberer(enfant)
+      e.racine.remove(enfant)
+    }
+    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, m, vue === 'yeux', suivreSoleil))
+    e.rendre()
+  }, [plan, mursBas, vue, suivreSoleil])
 
   // Caméra : vue d'ensemble ou à hauteur d'yeux.
   useEffect(() => {
-    const e = moteur.current;
-    if (!e) return;
-    const plan = dernierPlan.current;
-    const b = bornes(plan) ?? { x1: 0, y1: 0, x2: 500, y2: 400 };
-    const cx = (b.x1 + b.x2) / 200;
-    const cz = (b.y1 + b.y2) / 200;
-    const { camera, controls } = e;
+    const e = moteur.current
+    if (!e) return
+    const plan = dernierPlan.current
+    const b = bornes(plan) ?? { x1: 0, y1: 0, x2: 500, y2: 400 }
+    const cx = (b.x1 + b.x2) / 200
+    const cz = (b.y1 + b.y2) / 200
+    const { camera, controls } = e
     // Champ de vision plus large à hauteur d'yeux, comme quand on entre dans une pièce.
-    camera.fov = vue === "yeux" ? 72 : 45;
-    camera.updateProjectionMatrix();
+    camera.fov = vue === 'yeux' ? 72 : 45
+    camera.updateProjectionMatrix()
 
-    if (vue === "ensemble") {
-      controls.minPolarAngle = 0;
-      controls.maxPolarAngle = Math.PI / 2 - 0.08;
-      controls.enableZoom = true;
-      controls.enablePan = true;
-      controls.minDistance = 1.5;
-      controls.maxDistance = 40;
-      controls.rotateSpeed = 1;
-      controls.target.set(cx, 0, cz);
+    if (vue === 'ensemble') {
+      controls.minPolarAngle = 0
+      controls.maxPolarAngle = Math.PI / 2 - 0.08
+      controls.enableZoom = true
+      controls.enablePan = true
+      controls.minDistance = 1.5
+      controls.maxDistance = 40
+      controls.rotateSpeed = 1
+      controls.target.set(cx, 0, cz)
       // Recul calculé pour que tout le logement tienne, même sur un écran en hauteur.
-      const demi = THREE.MathUtils.degToRad(camera.fov / 2);
-      const largeur = (b.x2 - b.x1) / 100;
-      const profondeur = (b.y2 - b.y1) / 100;
-      const recul =
-        1.15 *
-        Math.max(
-          largeur / 2 / (Math.tan(demi) * camera.aspect),
-          (profondeur * 0.85 + 1.5) / 2 / Math.tan(demi),
-        );
-      camera.position.copy(
-        new THREE.Vector3(0.12, 1.15, 0.85)
-          .normalize()
-          .multiplyScalar(recul)
-          .add(new THREE.Vector3(cx, 0, cz)),
-      );
+      const demi = THREE.MathUtils.degToRad(camera.fov / 2)
+      const largeur = (b.x2 - b.x1) / 100
+      const profondeur = (b.y2 - b.y1) / 100
+      const recul = 1.15 * Math.max((largeur / 2) / (Math.tan(demi) * camera.aspect), (profondeur * 0.85 + 1.5) / 2 / Math.tan(demi))
+      camera.position.copy(new THREE.Vector3(0.12, 1.15, 0.85).normalize().multiplyScalar(recul).add(new THREE.Vector3(cx, 0, cz)))
     } else {
       // Comme une photo d'agence : dans un coin de la plus grande pièce (celui le plus
       // près de sa porte), regard vers le coin opposé.
-      const grande = liste(plan.pieces).sort(
-        (a, c) => c.l * c.p - a.l * a.p,
-      )[0];
-      const vue3 = grande ? coinDeVue(plan, grande) : null;
-      const [px, pz, vx, vz] = vue3
-        ? [vue3.x / 100, vue3.y / 100, vue3.vx, vue3.vy]
-        : [cx, cz + 2, 0, -1];
-      controls.minPolarAngle = 0.35;
-      controls.maxPolarAngle = Math.PI - 0.35;
-      controls.enableZoom = false;
-      controls.enablePan = false;
-      controls.minDistance = 0.01;
-      controls.maxDistance = 0.01;
-      controls.rotateSpeed = -0.5;
-      camera.position.set(px, 1.6, pz);
-      const n = Math.hypot(vx, vz) || 1;
-      controls.target.set(px + (vx / n) * 0.01, 1.6, pz + (vz / n) * 0.01);
+      const grande = liste(plan.pieces).sort((a, c) => c.l * c.p - a.l * a.p)[0]
+      const vue3 = grande ? coinDeVue(plan, grande) : null
+      const [px, pz, vx, vz] = vue3 ? [vue3.x / 100, vue3.y / 100, vue3.vx, vue3.vy] : [cx, cz + 2, 0, -1]
+      controls.minPolarAngle = 0.35
+      controls.maxPolarAngle = Math.PI - 0.35
+      controls.enableZoom = false
+      controls.enablePan = false
+      controls.minDistance = 0.01
+      controls.maxDistance = 0.01
+      controls.rotateSpeed = -0.5
+      camera.position.set(px, 1.6, pz)
+      const n = Math.hypot(vx, vz) || 1
+      controls.target.set(px + (vx / n) * 0.01, 1.6, pz + (vz / n) * 0.01)
     }
-    controls.update();
-    e.rendre();
+    controls.update()
+    e.rendre()
     // Recentrer seulement quand on change de vue ou de pièces, pas à chaque meuble déplacé.
-  }, [vue, clePieces]);
+  }, [vue, clePieces])
 
   // Lumière : un soleil d'atelier par défaut, ou le vrai soleil de Lille au jour et à l'heure choisis.
   useEffect(() => {
-    const e = moteur.current;
-    if (!e) return;
-    const b = bornes(dernierPlan.current) ?? { x1: 0, y1: 0, x2: 500, y2: 400 };
-    const cx = (b.x1 + b.x2) / 200;
-    const cz = (b.y1 + b.y2) / 200;
-    const taille = Math.max(b.x2 - b.x1, b.y2 - b.y1) / 100;
-    const { soleil: lumiere, ciel } = e;
-    let dir = new THREE.Vector3(-0.6, 1.4, 0.9).normalize();
+    const e = moteur.current
+    if (!e) return
+    const b = bornes(dernierPlan.current) ?? { x1: 0, y1: 0, x2: 500, y2: 400 }
+    const cx = (b.x1 + b.x2) / 200
+    const cz = (b.y1 + b.y2) / 200
+    const taille = Math.max(b.x2 - b.x1, b.y2 - b.y1) / 100
+    const { soleil: lumiere, ciel } = e
+    let dir = new THREE.Vector3(-0.6, 1.4, 0.9).normalize()
     if (position) {
-      const v = versLeSoleil(position, nord ?? 0);
-      dir = new THREE.Vector3(v.x, v.z, v.y);
+      const v = versLeSoleil(position, nord ?? 0)
+      dir = new THREE.Vector3(v.x, v.z, v.y)
       // Bas sur l'horizon, le soleil est plus doux et plus orangé.
-      const force = Math.max(
-        0,
-        Math.min(1, Math.sin((position.hauteur * Math.PI) / 180) * 4),
-      );
-      lumiere.intensity = 3.6 * force;
-      lumiere.color
-        .set("#ffc98f")
-        .lerp(
-          new THREE.Color("#fff4e2"),
-          Math.min(1, Math.max(0, position.hauteur / 25)),
-        );
-      ciel.intensity = position.hauteur > 0 ? 1.25 : 0.6;
+      const force = Math.max(0, Math.min(1, Math.sin((position.hauteur * Math.PI) / 180) * 4))
+      lumiere.intensity = 3.6 * force
+      lumiere.color.set('#ffc98f').lerp(new THREE.Color('#fff4e2'), Math.min(1, Math.max(0, position.hauteur / 25)))
+      ciel.intensity = position.hauteur > 0 ? 1.25 : 0.6
     } else {
-      lumiere.intensity = 2.2;
-      lumiere.color.set("#fff6e8");
-      ciel.intensity = 1.6;
+      lumiere.intensity = 2.2
+      lumiere.color.set('#fff6e8')
+      ciel.intensity = 1.6
     }
-    lumiere.position.set(
-      cx + dir.x * taille * 2,
-      Math.max(0.2, dir.y) * taille * 2,
-      cz + dir.z * taille * 2,
-    );
-    lumiere.target.position.set(cx, 0, cz);
-    const ombre = lumiere.shadow.camera;
-    ombre.left = ombre.bottom = -taille * 0.9;
-    ombre.right = ombre.top = taille * 0.9;
-    ombre.near = 0.1;
-    ombre.far = taille * 4.5;
-    ombre.updateProjectionMatrix();
-    e.rendre();
-  }, [vue, clePieces, position, nord]);
+    lumiere.position.set(cx + dir.x * taille * 2, Math.max(0.2, dir.y) * taille * 2, cz + dir.z * taille * 2)
+    lumiere.target.position.set(cx, 0, cz)
+    const ombre = lumiere.shadow.camera
+    ombre.left = ombre.bottom = -taille * 0.9
+    ombre.right = ombre.top = taille * 0.9
+    ombre.near = 0.1
+    ombre.far = taille * 4.5
+    ombre.updateProjectionMatrix()
+    e.rendre()
+  }, [vue, clePieces, position, nord])
 
   // « Toute la journée » : l'heure défile du lever au coucher en une dizaine de secondes.
   useEffect(() => {
-    if (!lecture || !saison || !journee) return;
-    let avant = performance.now();
+    if (!lecture || !saison || !journee) return
+    let avant = performance.now()
     let id = requestAnimationFrame(function pas(t) {
-      const dt = (t - avant) / 1000;
-      avant = t;
-      let fini = false;
+      const dt = (t - avant) / 1000
+      avant = t
+      let fini = false
       setSoleil((s) => {
-        if (!s) return s;
-        const heure = s.heure + ((journee.coucher - journee.lever) / 10) * dt;
-        if (heure >= journee.coucher) fini = true;
-        return { ...s, heure: Math.min(heure, journee.coucher) };
-      });
-      if (fini) setLecture(false);
-      else id = requestAnimationFrame(pas);
-    });
-    return () => cancelAnimationFrame(id);
-  }, [lecture, saison, journee]);
+        if (!s) return s
+        const heure = s.heure + ((journee.coucher - journee.lever) / 10) * dt
+        if (heure >= journee.coucher) fini = true
+        return { ...s, heure: Math.min(heure, journee.coucher) }
+      })
+      if (fini) setLecture(false)
+      else id = requestAnimationFrame(pas)
+    })
+    return () => cancelAnimationFrame(id)
+  }, [lecture, saison, journee])
 
   // À hauteur d'yeux : toucher le sol pour s'y rendre.
   useEffect(() => {
-    const e = moteur.current;
-    if (!e || vue !== "yeux") return;
-    const canvas = e.renderer.domElement;
-    let depart: { x: number; y: number } | null = null;
+    const e = moteur.current
+    if (!e || vue !== 'yeux') return
+    const canvas = e.renderer.domElement
+    let depart: { x: number; y: number } | null = null
     const bas = (ev: PointerEvent) => {
-      depart = { x: ev.clientX, y: ev.clientY };
-    };
+      depart = { x: ev.clientX, y: ev.clientY }
+    }
     const haut = (ev: PointerEvent) => {
-      if (
-        !depart ||
-        Math.hypot(ev.clientX - depart.x, ev.clientY - depart.y) > 8
-      )
-        return;
-      const r = canvas.getBoundingClientRect();
-      const souris = new THREE.Vector2(
-        ((ev.clientX - r.left) / r.width) * 2 - 1,
-        -((ev.clientY - r.top) / r.height) * 2 + 1,
-      );
-      const rayon = new THREE.Raycaster();
-      rayon.setFromCamera(souris, e.camera);
-      const sols: THREE.Object3D[] = [];
-      e.racine.traverse((o) => o.userData.sol && sols.push(o));
-      const touche = rayon.intersectObjects(sols, false)[0];
-      if (!touche) return;
-      const d = new THREE.Vector3(
-        touche.point.x - e.camera.position.x,
-        0,
-        touche.point.z - e.camera.position.z,
-      );
-      e.camera.position.add(d);
-      e.controls.target.add(d);
-      e.controls.update();
-      e.rendre();
-    };
-    canvas.addEventListener("pointerdown", bas);
-    canvas.addEventListener("pointerup", haut);
+      if (!depart || Math.hypot(ev.clientX - depart.x, ev.clientY - depart.y) > 8) return
+      const r = canvas.getBoundingClientRect()
+      const souris = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1)
+      const rayon = new THREE.Raycaster()
+      rayon.setFromCamera(souris, e.camera)
+      const sols: THREE.Object3D[] = []
+      e.racine.traverse((o) => o.userData.sol && sols.push(o))
+      const touche = rayon.intersectObjects(sols, false)[0]
+      if (!touche) return
+      const d = new THREE.Vector3(touche.point.x - e.camera.position.x, 0, touche.point.z - e.camera.position.z)
+      e.camera.position.add(d)
+      e.controls.target.add(d)
+      e.controls.update()
+      e.rendre()
+    }
+    canvas.addEventListener('pointerdown', bas)
+    canvas.addEventListener('pointerup', haut)
     return () => {
-      canvas.removeEventListener("pointerdown", bas);
-      canvas.removeEventListener("pointerup", haut);
-    };
-  }, [vue]);
+      canvas.removeEventListener('pointerdown', bas)
+      canvas.removeEventListener('pointerup', haut)
+    }
+  }, [vue])
 
-  if (erreur)
-    return (
-      <p className="rounded-2xl border border-line p-4 text-sm text-muted">
-        {erreur}
-      </p>
-    );
+  if (erreur) return <p className="rounded-2xl border border-line p-4 text-sm text-muted">{erreur}</p>
 
   // La fenêtre qui sert à orienter le plan : celle du séjour, sinon le haut du plan.
-  const reference = fenetreReference(plan);
-  const coteRef = reference?.cote ?? "n";
-  const capActuel = nord != null ? nomCap(capDeFenetre(coteRef, nord)) : null;
+  const reference = fenetreReference(plan)
+  const coteRef = reference?.cote ?? 'n'
+  const capActuel = nord != null ? nomCap(capDeFenetre(coteRef, nord)) : null
   const choisirSaison = (saison: Saison) => {
-    setLecture(false);
-    setSoleil({ saison, heure: saison.heure });
-  };
+    setLecture(false)
+    setSoleil({ saison, heure: saison.heure })
+  }
 
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
         <div className="flex overflow-hidden rounded-lg border border-line">
-          {(["ensemble", "yeux"] as const).map((v) => (
+          {(['ensemble', 'yeux'] as const).map((v) => (
             <button
               key={v}
               onClick={() => setVue(v)}
-              className={`px-3 py-1.5 ${vue === v ? "bg-accent-soft font-medium text-accent" : "text-muted"}`}
+              className={`px-3 py-1.5 ${vue === v ? 'bg-accent-soft font-medium text-accent' : 'text-muted'}`}
               aria-pressed={vue === v}
             >
-              {v === "ensemble" ? "Vue d’ensemble" : "À hauteur d’yeux"}
+              {v === 'ensemble' ? 'Vue d’ensemble' : 'À hauteur d’yeux'}
             </button>
           ))}
         </div>
-        {vue === "ensemble" && (
-          <button
-            className="rounded-lg border border-line px-3 py-1.5 text-muted"
-            onClick={() => setMursBas(!mursBas)}
-          >
-            {mursBas ? "Monter les murs" : "Couper les murs à 1 m"}
+        {vue === 'ensemble' && (
+          <button className="rounded-lg border border-line px-3 py-1.5 text-muted" onClick={() => setMursBas(!mursBas)}>
+            {mursBas ? 'Monter les murs' : 'Couper les murs à 1 m'}
           </button>
         )}
         <button
-          className={`rounded-lg border px-3 py-1.5 ${soleil ? "border-accent bg-accent-soft font-medium text-accent" : "border-line text-muted"}`}
+          className={`rounded-lg border px-3 py-1.5 ${soleil ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line text-muted'}`}
           aria-pressed={soleil != null}
           onClick={() => {
-            setLecture(false);
-            setSoleil(
-              soleil ? null : { saison: SAISONS[0], heure: SAISONS[0].heure },
-            );
-            setOrienter(nord == null);
+            setLecture(false)
+            setSoleil(soleil ? null : { saison: SAISONS[0], heure: SAISONS[0].heure })
+            setOrienter(nord == null)
           }}
         >
           ☀️ Soleil
         </button>
       </div>
-      <div
-        ref={hote}
-        className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line"
-      />
+      <div ref={hote} className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line" />
       <p className="mt-2 text-xs text-muted">
-        {vue === "ensemble"
-          ? "Un doigt pour tourner, deux pour zoomer ou déplacer."
-          : "Glissez pour regarder autour de vous, touchez le sol pour y aller."}
+        {vue === 'ensemble'
+          ? 'Un doigt pour tourner, deux pour zoomer ou déplacer.'
+          : 'Glissez pour regarder autour de vous, touchez le sol pour y aller.'}
       </p>
 
       {soleil && (
@@ -1344,59 +822,51 @@ export default function Plan3D({
             <div>
               <p>
                 {reference ? (
-                  <>Les fenêtres de « {reference.piece} » donnent au…</>
+                  <>
+                    Les fenêtres de « {reference.piece} » donnent au…
+                  </>
                 ) : (
-                  "Le haut du plan est tourné vers le…"
+                  'Le haut du plan est tourné vers le…'
                 )}
               </p>
               <div className="mx-auto mt-2 grid max-w-80 grid-cols-3 gap-1.5">
-                {ROSE.map((id) => CAP.find((c) => c.id === id)).map((c) =>
-                  !c ? (
-                    <span
-                      key="centre"
-                      className="grid place-items-center text-lg"
-                      aria-hidden
-                    >
-                      🧭
-                    </span>
-                  ) : (
+                {ROSE.map((id) => {
+                  const c = CAP.find((x) => x.id === id)
+                  if (!c)
+                    return (
+                      <span key="centre" className="grid place-items-center text-lg" aria-hidden>
+                        🧭
+                      </span>
+                    )
+                  const choisi = capActuel?.id === c.id
+                  return (
                     <button
                       key={c.id}
-                      aria-label={
-                        exposition === c.deg
-                          ? `${c.label}, comme dit l’annonce`
-                          : c.label
-                      }
-                      className={`rounded-lg border px-2 py-1.5 ${capActuel?.id === c.id ? "border-accent bg-accent-soft font-medium text-accent" : exposition === c.deg ? "border-accent border-dashed" : "border-line"}`}
+                      aria-label={exposition === c.deg ? `${c.label}, comme dit l’annonce` : c.label}
+                      className={`rounded-lg border px-2 py-1.5 ${choisi ? 'border-accent bg-accent-soft font-medium text-accent' : exposition === c.deg ? 'border-dashed border-accent' : 'border-line'}`}
                       onClick={() => {
-                        onNord?.(nordDepuisFenetre(coteRef, c.deg));
-                        setOrienter(false);
+                        onNord?.(nordDepuisFenetre(coteRef, c.deg))
+                        setOrienter(false)
                       }}
                     >
                       {c.label.charAt(0).toUpperCase() + c.label.slice(1)}
                     </button>
-                  ),
-                )}
+                  )
+                })}
               </div>
               <p className="mt-2 text-xs text-muted">
                 {exposition != null
                   ? `L’annonce dit « exposé ${nomCap(exposition).label} » (en pointillés) : c’est en général le séjour. À vérifier avec la boussole du téléphone pendant la visite, dos à la fenêtre.`
-                  : "L’annonce le dit souvent (« exposé sud ») ; sinon, la boussole du téléphone pendant la visite, dos à la fenêtre."}
+                  : 'L’annonce le dit souvent (« exposé sud ») ; sinon, la boussole du téléphone pendant la visite, dos à la fenêtre.'}
               </p>
             </div>
           ) : (
             <>
               <p className="flex flex-wrap items-baseline gap-x-2">
                 <span>
-                  {reference
-                    ? `Fenêtres de « ${reference.piece} »`
-                    : "Haut du plan"}{" "}
-                  au {capActuel?.label}
+                  {reference ? `Fenêtres de « ${reference.piece} »` : 'Haut du plan'} au {capActuel?.label}
                 </span>
-                <button
-                  className="text-accent"
-                  onClick={() => setOrienter(true)}
-                >
+                <button className="text-accent" onClick={() => setOrienter(true)}>
                   Changer
                 </button>
               </p>
@@ -1406,7 +876,7 @@ export default function Plan3D({
                     key={x.id}
                     onClick={() => choisirSaison(x)}
                     aria-pressed={soleil.saison.id === x.id}
-                    className={`flex-1 px-2 py-1.5 leading-tight ${soleil.saison.id === x.id ? "bg-accent-soft font-medium text-accent" : "text-muted"}`}
+                    className={`flex-1 px-2 py-1.5 leading-tight ${soleil.saison.id === x.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted'}`}
                   >
                     {x.label}
                     <span className="block text-xs font-normal">{x.date}</span>
@@ -1416,13 +886,11 @@ export default function Plan3D({
               {journee && (
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium tabular-nums">
-                      {texteHeure(soleil.heure)}
-                    </span>
+                    <span className="font-medium tabular-nums">{texteHeure(soleil.heure)}</span>
                     <span className="text-xs text-muted">
                       {position && position.hauteur > 0
                         ? `soleil à ${Math.round(position.hauteur)}° au-dessus de l’horizon, ${nomCap(position.azimut).label}`
-                        : "soleil couché"}
+                        : 'soleil couché'}
                     </span>
                   </div>
                   <input
@@ -1434,8 +902,8 @@ export default function Plan3D({
                     step={0.25}
                     value={soleil.heure}
                     onChange={(ev) => {
-                      setLecture(false);
-                      setSoleil({ ...soleil, heure: Number(ev.target.value) });
+                      setLecture(false)
+                      setSoleil({ ...soleil, heure: Number(ev.target.value) })
                     }}
                   />
                   <div className="flex justify-between text-xs text-muted">
@@ -1443,25 +911,23 @@ export default function Plan3D({
                     <button
                       className="font-medium text-accent"
                       onClick={() => {
-                        if (!lecture && soleil.heure >= journee.coucher - 0.1)
-                          setSoleil({ ...soleil, heure: journee.lever });
-                        setLecture(!lecture);
+                        if (!lecture && soleil.heure >= journee.coucher - 0.1) setSoleil({ ...soleil, heure: journee.lever })
+                        setLecture(!lecture)
                       }}
                     >
-                      {lecture ? "❚❚ Pause" : "▶ Toute la journée"}
+                      {lecture ? '❚❚ Pause' : '▶ Toute la journée'}
                     </button>
                     <span>Coucher {texteHeure(journee.coucher)}</span>
                   </div>
                 </div>
               )}
               <p className="text-xs text-muted">
-                Sans les immeubles ni les arbres d’en face : en hiver, le soleil
-                est bas et un vis-à-vis suffit à le cacher.
+                Sans les immeubles ni les arbres d’en face : en hiver, le soleil est bas et un vis-à-vis suffit à le cacher.
               </p>
             </>
           )}
         </div>
       )}
     </div>
-  );
+  )
 }
