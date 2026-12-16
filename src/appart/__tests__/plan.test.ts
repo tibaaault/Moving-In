@@ -9,6 +9,7 @@ import {
   bornes,
   liste,
   changer,
+  cotes,
   deplacerPiece,
   exemple,
   modeleDepuisNom,
@@ -150,6 +151,28 @@ describe('plan : vérifications', () => {
     const p = deuxPieces()
     p.meubles = { l: { ...nouveauMeuble('lit160', 400 + 83, 150), id: 'l' } }
     expect(verifier(p).map((r) => r.texte)[0]).toMatch(/un seul côté accessible/)
+  })
+})
+
+describe('plan : cotes', () => {
+  it('mesure l’espace libre jusqu’aux murs et au meuble voisin', () => {
+    const p = deuxPieces()
+    // Séjour de 400 × 300 : un canapé de 210 × 92 posé à 40 cm du mur de gauche et 30 cm du haut.
+    const canape = { ...nouveauMeuble('canape3', 145, 76), id: 'c' }
+    const table = { ...nouveauMeuble('table_basse', 145, 200), id: 't' }
+    const tapis = { ...nouveauMeuble('tapis', 300, 76), id: 'z' }
+    p.meubles = { c: canape, t: table, z: tapis }
+    const c = cotes(p, canape)
+    const longueurs = c.map((x) => x.longueur).sort((a, b) => a - b)
+    // haut 30, gauche 40, bas jusqu'à la table basse (172,5 - 122) ≈ 51, droite jusqu'au mur (400 - 250) = 150 : le tapis ne compte pas.
+    expect(longueurs).toEqual([30, 40, 51, 150])
+    // Le passage le long d'un lit se mesure au milieu, pas au niveau des chevets.
+    const ex = exemple()
+    const lit = liste(ex.meubles).find((m) => m.type === 'lit160')!
+    const autour = cotes(ex, lit).map((x) => x.longueur).sort((a, b) => a - b)
+    expect(autour).toEqual([60, 93, 73].sort((a, b) => a - b))
+    // Meuble hors des pièces : pas de cote.
+    expect(cotes(p, { ...canape, x: 2000 })).toEqual([])
   })
 })
 

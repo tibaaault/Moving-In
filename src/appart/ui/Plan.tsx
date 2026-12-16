@@ -17,6 +17,7 @@ import {
   COULEURS_CATEGORIE,
   COULEURS_MEUBLE,
   changer,
+  cotes,
   COTES,
   deplacerPiece,
   effacerMeubles,
@@ -945,6 +946,41 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                 )}
               </g>
             ))}
+
+            {meuble &&
+              cotes(plan, meuble).map((c, i) => {
+                const vertical = c.x1 === c.x2
+                const t = fs * 0.25
+                return (
+                  <g key={i} pointerEvents="none" stroke="var(--color-accent)" strokeWidth={fs / 12}>
+                    <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} strokeDasharray={`${fs / 4} ${fs / 6}`} />
+                    {vertical ? (
+                      <>
+                        <line x1={c.x1 - t} y1={c.y1} x2={c.x1 + t} y2={c.y1} />
+                        <line x1={c.x2 - t} y1={c.y2} x2={c.x2 + t} y2={c.y2} />
+                      </>
+                    ) : (
+                      <>
+                        <line x1={c.x1} y1={c.y1 - t} x2={c.x1} y2={c.y1 + t} />
+                        <line x1={c.x2} y1={c.y2 - t} x2={c.x2} y2={c.y2 + t} />
+                      </>
+                    )}
+                    <text
+                      x={(c.x1 + c.x2) / 2 + (vertical ? fs * 0.3 : 0)}
+                      y={(c.y1 + c.y2) / 2 + (vertical ? fs * 0.22 : -fs * 0.3)}
+                      textAnchor={vertical ? 'start' : 'middle'}
+                      fontSize={fs * 0.6}
+                      fill="var(--color-accent)"
+                      stroke="#fbfaf8"
+                      strokeWidth={fs / 6}
+                      paintOrder="stroke"
+                      fontWeight={600}
+                    >
+                      {c.longueur}
+                    </text>
+                  </g>
+                )
+              })}
 
             {piece && (
               <g>

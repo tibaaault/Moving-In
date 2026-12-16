@@ -603,6 +603,46 @@ function nomPorte(plan: Plan, o: Ouverture, p: Piece): string {
 /** Posés par le bailleur ou montés sur place : pas à faire passer par la porte. */
 const FIXES = new Set<string>(['douche', 'baignoire', 'wc', 'lavabo', 'plan_travail'])
 
+// --- Cotes ----------------------------------------------------------------------
+
+export interface Cote2 {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  /** Espace libre, en cm. */
+  longueur: number
+}
+
+/**
+ * L'espace libre de chaque côté d'un meuble, sur son axe, jusqu'au mur de sa
+ * pièce ou jusqu'au meuble le plus proche (les tapis ne comptent pas).
+ */
+export function cotes(plan: Plan, m: Meuble): Cote2[] {
+  const piece = pieceEn(plan, m.x, m.y)
+  if (!piece) return []
+  const b = boite(m)
+  const autres = liste(plan.meubles)
+    .filter((x) => x.id !== m.id && !modele(x.type).plat)
+    .map(boite)
+  const cy = (b.y1 + b.y2) / 2
+  const cx = (b.x1 + b.x2) / 2
+  // On mesure sur l'axe du meuble : là où l'on passe (à côté d'un lit, pas au niveau des chevets).
+  const enFaceY = (o: Boite) => o.y1 <= cy && o.y2 >= cy
+  const enFaceX = (o: Boite) => o.x1 <= cx && o.x2 >= cx
+  const gauche = Math.max(piece.x, ...autres.filter((o) => enFaceY(o) && o.x2 <= b.x1 + 1).map((o) => o.x2))
+  const droite = Math.min(piece.x + piece.l, ...autres.filter((o) => enFaceY(o) && o.x1 >= b.x2 - 1).map((o) => o.x1))
+  const haut = Math.max(piece.y, ...autres.filter((o) => enFaceX(o) && o.y2 <= b.y1 + 1).map((o) => o.y2))
+  const bas = Math.min(piece.y + piece.p, ...autres.filter((o) => enFaceX(o) && o.y1 >= b.y2 - 1).map((o) => o.y1))
+  const r: Cote2[] = [
+    { x1: gauche, y1: cy, x2: b.x1, y2: cy, longueur: b.x1 - gauche },
+    { x1: b.x2, y1: cy, x2: droite, y2: cy, longueur: droite - b.x2 },
+    { x1: cx, y1: haut, x2: cx, y2: b.y1, longueur: b.y1 - haut },
+    { x1: cx, y1: b.y2, x2: cx, y2: bas, longueur: bas - b.y2 },
+  ]
+  return r.filter((c) => c.longueur >= 1).map((c) => ({ ...c, longueur: Math.round(c.longueur) }))
+}
+
 // --- Modifications ----------------------------------------------------------------
 
 export const nouvelId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
