@@ -186,6 +186,8 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
   // Ce que l'autre a changé arrive par la relecture : on le prend quand rien n'est en cours ici.
   // Un envoi raté (hors ligne) : le plan d'ici fait foi, on le renverra en entier.
   const aRenvoyer = useRef(false)
+  // Relance la comparaison avec la base une fois nos envois terminés, même si rien n'a bougé entre-temps.
+  const [tour, setTour] = useState(0)
 
   useEffect(() => {
     if (envois.current !== 0 || geste.current || aRenvoyer.current) return
@@ -194,7 +196,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
     historique.current = []
     setNbAnnuler(0)
     setPlan(JSON.parse(distantJson) as Plan)
-  }, [distantJson])
+  }, [distantJson, tour])
 
   /** Enregistre une modification déjà visible à l'écran. */
   function envoyer(modif: Modif) {
@@ -213,7 +215,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
       })
       .finally(() => {
         envois.current--
-        if (envois.current === 0) void ctx.recharger()
+        if (envois.current === 0) void Promise.resolve(ctx.recharger()).finally(() => setTour((t) => t + 1))
       })
   }
   useEffect(() => {
