@@ -13,6 +13,7 @@ import {
   boite,
   bornes,
   CATALOGUE,
+  COULEURS_CATEGORIE,
   COULEURS_MEUBLE,
   changer,
   COTES,
@@ -65,14 +66,6 @@ const Plan3D = lazy(() => import('./Plan3D'))
 
 type Selection = { coll: Collection; id: string } | null
 type Cadre = { x: number; y: number; w: number; h: number }
-
-const COULEURS: Record<Categorie, string> = {
-  Salon: '#c7d5e4',
-  Chambre: '#e5d2bf',
-  Cuisine: '#d9dadb',
-  'Salle de bain': '#cbe3ec',
-  Divers: '#ddd7c9',
-}
 
 /** Champ numérique en centimètres, enregistré quand on le quitte. */
 function ChampCm({ label, valeur, onValide, min = 1 }: { label: string; valeur: number; onValide: (v: number) => void; min?: number }) {
@@ -913,7 +906,7 @@ export function PlanAppart({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) {
                       width={lw}
                       height={lh}
                       rx={2}
-                      fill={m.couleur ?? COULEURS[modele(m.type).categorie]}
+                      fill={m.couleur ?? COULEURS_CATEGORIE[modele(m.type).categorie]}
                       fillOpacity={plat ? 0.45 : 0.95}
                       stroke={choisi ? 'var(--color-accent)' : gene ? 'var(--color-wrong)' : '#6b665e'}
                       strokeWidth={choisi ? fs / 4 : gene ? fs / 6 : 1.5}

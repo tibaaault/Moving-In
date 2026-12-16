@@ -19,12 +19,14 @@ import {
 } from '../calcul'
 import { invitationVisite, lettre, messageAnnonceur, messageRelance } from '../conseils'
 import { majAnnonce, supprimerAnnonce } from '../db'
+import { liste, surface as surfacePlan, verifier } from '../plan'
 import { CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
 import type { Annonce, Statut } from '../types'
 import type { Ctx } from './contexte'
 import { copier, euros, ListeAlertes, PastilleScore, Titre } from './kit'
 import { Autour } from './Autour'
 import { Galerie } from './Photos'
+import { ApercuPlan } from './ApercuPlan'
 import { ChecklistVisite, MesuresRelevees, MonAvis, NotesCommunes } from './Visite'
 
 const MESSAGES_STATUT: Partial<Record<Statut, (prenom: string) => string>> = {
@@ -313,6 +315,27 @@ export function Detail({
       })}
 
       <MesuresRelevees annonce={a} />
+
+      {liste(a.plan?.pieces).length > 0 && (
+        <>
+          <Titre>Notre plan</Titre>
+          <button className="block w-full text-left" onClick={onPlan} aria-label="Ouvrir notre plan et la 3D">
+            <Card className="space-y-2 !p-3">
+              <ApercuPlan plan={a.plan!} />
+              <div className="flex items-center gap-2 px-1 text-sm">
+                <span className="text-muted">
+                  {surfacePlan(a.plan!)} m² · {liste(a.plan?.meubles).length} meubles
+                  {(() => {
+                    const n = verifier(a.plan!).filter((r) => !r.attente).length
+                    return n ? ` · ${n} point${n > 1 ? 's' : ''} à vérifier` : ''
+                  })()}
+                </span>
+                <span className="ml-auto font-medium text-accent">Ouvrir en 3D ›</span>
+              </div>
+            </Card>
+          </button>
+        </>
+      )}
       <ChecklistVisite ctx={ctx} annonce={a} />
       <NotesCommunes key={`notes-${a.id}`} ctx={ctx} annonce={a} />
 

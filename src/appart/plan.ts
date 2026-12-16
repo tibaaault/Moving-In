@@ -235,6 +235,15 @@ export type TypeMeuble = keyof typeof CATALOGUE
 
 export const modele = (t: TypeMeuble): ModeleMeuble => CATALOGUE[t] ?? CATALOGUE.bloc
 
+/** Couleur des meubles sur le plan vu de dessus, quand on n'en a pas choisi. */
+export const COULEURS_CATEGORIE: Record<Categorie, string> = {
+  Salon: '#c7d5e4',
+  Chambre: '#e5d2bf',
+  Cuisine: '#d9dadb',
+  'Salle de bain': '#cbe3ec',
+  Divers: '#ddd7c9',
+}
+
 // --- Géométrie ----------------------------------------------------------------
 
 export interface Boite {
