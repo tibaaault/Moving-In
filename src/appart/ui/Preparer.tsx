@@ -228,7 +228,7 @@ function Chercher({ ctx }: { ctx: Ctx }) {
           target="_blank"
           rel="noreferrer"
           aria-disabled={!communes.length}
-          className={`mt-3 flex min-h-12 items-center justify-center rounded-xl bg-accent px-4 font-medium text-white ${communes.length ? '' : 'pointer-events-none opacity-50'}`}
+          className={`mt-3 flex min-h-12 items-center justify-center rounded-xl bg-accent px-4 font-medium text-paper ${communes.length ? '' : 'pointer-events-none opacity-50'}`}
         >
           Voir les annonces sur Leboncoin ↗
         </a>

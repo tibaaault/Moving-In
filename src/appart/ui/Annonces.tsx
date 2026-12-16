@@ -186,7 +186,7 @@ export function Annonces({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       {ctx.estNouvelle(a) && (
-                        <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">Nouveau</span>
+                        <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-paper">Nouveau</span>
                       )}
                       <span className="truncate font-semibold">{a.titre || 'Sans titre'}</span>
                     </div>

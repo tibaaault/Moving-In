@@ -153,7 +153,7 @@ export function GaleriePhotos({
       )}
       <div className="mt-2 flex gap-2">
         {camera && (
-          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-medium text-white">
+          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-medium text-paper">
             <input
               type="file"
               accept="image/*"
