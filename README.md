@@ -18,6 +18,10 @@ les données.
 - **Mode visite** sur le téléphone : photo directe, questions à poser, cases
   à cocher (que l'on peut cocher à deux en même temps), mesures des pièces
   pour les meubles, avis.
+- **État des lieux d'entrée**, une fois le bail signé : pièce par pièce
+  (bon, usé, abîmé, avec le défaut décrit et des photos), compteurs, clés,
+  récapitulatif à comparer au document officiel et lettre de complément
+  dans les 10 jours (loi de 1989, article 3-2).
 - **Fenêtre d'emménagement** (janvier–février 2027 par défaut) : chaque
   annonce indique si elle se libère trop tôt (loyer payé pour rien), trop
   tard ou pile au bon moment.

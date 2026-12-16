@@ -15,12 +15,14 @@ import { Fiche } from './ui/Fiche'
 import { Navigation, type Onglet } from './ui/kit'
 import { Nous } from './ui/Nous'
 import { Visite } from './ui/Visite'
+import { EtatDesLieux } from './ui/EtatDesLieux'
 
 type Vue =
   | { type: 'onglet' }
   | { type: 'detail'; annonce: Annonce }
   | { type: 'fiche'; annonce?: Annonce }
   | { type: 'visite'; annonce: Annonce }
+  | { type: 'edl'; annonce: Annonce }
 
 const TITRES: Record<Onglet, string> = {
   annonces: 'Annonces',
@@ -164,7 +166,16 @@ export default function App() {
           onModifier={() => setVue({ type: 'fiche', annonce: frais(vue.annonce) })}
           onRetour={() => setVue({ type: 'onglet' })}
           onVisite={() => setVue({ type: 'visite', annonce: vue.annonce })}
+          onEdl={() => setVue({ type: 'edl', annonce: vue.annonce })}
         />
+      </Screen>
+    )
+
+  if (vue.type === 'edl')
+    return (
+      <Screen title="État des lieux d’entrée" onBack={() => setVue({ type: 'detail', annonce: vue.annonce })}>
+        {horsLigne && <BandeauHorsLigne />}
+        <EtatDesLieux ctx={ctx} annonce={vue.annonce} />
       </Screen>
     )
 

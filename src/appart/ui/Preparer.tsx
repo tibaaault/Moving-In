@@ -7,7 +7,7 @@ import { ARNAQUES, CONSEILS, FILTRES, SECTEURS, SITES, type Secteur } from '../g
 import { INTERDITS, TACHES } from '../regles'
 import type { Membre } from '../types'
 import type { Ctx } from './contexte'
-import { Case, Titre } from './kit'
+import { Case, copier, Titre } from './kit'
 import { Meubler } from './Meubler'
 
 type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'demenagement' | 'meubler'
@@ -55,7 +55,7 @@ function Copier({ texte, label }: { texte: string; label: string }) {
       variant="ghost"
       className="mt-3 w-full !min-h-11"
       onClick={() => {
-        void navigator.clipboard?.writeText(texte)
+        void copier(texte)
         setCopie(true)
         setTimeout(() => setCopie(false), 2000)
       }}

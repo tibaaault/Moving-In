@@ -6,7 +6,7 @@ import { CONTRATS, texteEntree } from '../conseils'
 import { POIDS_DEFAUT } from '../regles'
 import type { Poids, Situation } from '../types'
 import type { Ctx } from './contexte'
-import { Champ, Choix, Titre } from './kit'
+import { Champ, Choix, copier, Titre } from './kit'
 
 /** Lieux de travail déjà connus, pour ne pas avoir à chercher l'adresse. */
 const LIEUX_CONNUS = [{ label: 'Decathlon Campus', adresse: '4 boulevard de Mons, 59650 Villeneuve-d’Ascq' }]
@@ -79,7 +79,7 @@ export function Nous({ ctx }: { ctx: Ctx }) {
               onClick={async () => {
                 if (navigator.share) await navigator.share({ text: invitation }).catch(() => undefined)
                 else {
-                  await navigator.clipboard?.writeText(invitation)
+                  await copier(invitation)
                   setCopie(true)
                   setTimeout(() => setCopie(false), 2000)
                 }

@@ -39,7 +39,46 @@ export function Vignette({ chemin, className = 'h-16 w-16' }: { chemin: string |
  * du site, ce qui arrive vite pour les bons appartements.
  */
 export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: Annonce; camera?: boolean }) {
-  const photos = annonce.photos ?? []
+  return (
+    <GaleriePhotos
+      ctx={ctx}
+      foyerId={annonce.foyer_id}
+      annonceId={annonce.id}
+      photos={annonce.photos ?? []}
+      camera={camera}
+      couverture
+      modifier={async (f) => {
+        // Relire la liste juste avant : l'autre a peut-être ajouté des photos.
+        const actuelles = await photosActuelles(annonce.id)
+        await majAnnonce(annonce.id, { photos: f(actuelles) })
+      }}
+    />
+  )
+}
+
+/**
+ * Une rangée de photos avec ajout, visionneuse et suppression. `modifier`
+ * reçoit une transformation de la liste à appliquer à sa version en base.
+ */
+export function GaleriePhotos({
+  ctx,
+  foyerId,
+  annonceId,
+  photos,
+  modifier,
+  camera = false,
+  couverture = false,
+  libelle,
+}: {
+  ctx: Ctx
+  foyerId: string
+  annonceId: string
+  photos: string[]
+  modifier: (f: (actuelles: string[]) => string[]) => Promise<void>
+  camera?: boolean
+  couverture?: boolean
+  libelle?: string
+}) {
   const urls = useUrls(photos)
   const [envoi, setEnvoi] = useState<{ fait: number; total: number } | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -54,7 +93,7 @@ export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: A
     setEnvoi({ fait: 0, total: liste.length })
     try {
       for (const f of liste) {
-        nouveaux.push(await ajouterPhoto(annonce.foyer_id, annonce.id, f))
+        nouveaux.push(await ajouterPhoto(foyerId, annonceId, f))
         setEnvoi({ fait: nouveaux.length, total: liste.length })
       }
     } catch (e) {
@@ -62,9 +101,7 @@ export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: A
     }
     if (nouveaux.length) {
       try {
-        // Relire la liste juste avant : l'autre a peut-être ajouté des photos.
-        const actuelles = await photosActuelles(annonce.id)
-        await majAnnonce(annonce.id, { photos: [...actuelles, ...nouveaux] })
+        await modifier((actuelles) => [...actuelles, ...nouveaux])
         await ctx.recharger()
       } catch (e) {
         setErreur((e as Error).message)
@@ -79,8 +116,7 @@ export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: A
   async function retirer(chemin: string) {
     if (!confirm('Supprimer cette photo ?')) return
     try {
-      const actuelles = await photosActuelles(annonce.id)
-      await majAnnonce(annonce.id, { photos: actuelles.filter((c) => c !== chemin) })
+      await modifier((actuelles) => actuelles.filter((c) => c !== chemin))
       await supprimerPhotos([chemin])
       setOuverte(null)
       await ctx.recharger()
@@ -91,8 +127,7 @@ export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: A
 
   async function enCouverture(chemin: string) {
     try {
-      const actuelles = await photosActuelles(annonce.id)
-      await majAnnonce(annonce.id, { photos: [chemin, ...actuelles.filter((c) => c !== chemin)] })
+      await modifier((actuelles) => [chemin, ...actuelles.filter((c) => c !== chemin)])
       setOuverte(0)
       await ctx.recharger()
     } catch (e) {
@@ -108,7 +143,7 @@ export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: A
             <button
               key={c}
               onClick={() => setOuverte(i)}
-              className={`h-28 shrink-0 snap-start overflow-hidden rounded-xl bg-line/50 ${i === 0 ? 'w-40' : 'w-28'}`}
+              className={`h-28 shrink-0 snap-start overflow-hidden rounded-xl bg-line/50 ${i === 0 && couverture ? 'w-40' : 'w-28'}`}
               aria-label={`Photo ${i + 1}`}
             >
               {urls[c] && <img src={urls[c]} alt="" loading="lazy" className="h-full w-full object-cover" />}
@@ -144,9 +179,11 @@ export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: A
             ? `Envoi ${envoi.fait}/${envoi.total}…`
             : camera
               ? '🖼️ Galerie'
-              : photos.length
-                ? '📷 Ajouter des photos'
-                : '📷 Ajouter des photos (captures de l’annonce, visite…)'}
+              : libelle
+                ? libelle
+                : photos.length
+                  ? '📷 Ajouter des photos'
+                  : '📷 Ajouter des photos (captures de l’annonce, visite…)'}
         </label>
       </div>
       {erreur && <p className="mt-2 text-sm text-wrong">{erreur}</p>}
@@ -158,7 +195,7 @@ export function Galerie({ ctx, annonce, camera = false }: { ctx: Ctx; annonce: A
           onIndex={setOuverte}
           onFermer={() => setOuverte(null)}
           onSupprimer={() => void retirer(photos[ouverte])}
-          onCouverture={ouverte > 0 ? () => void enCouverture(photos[ouverte]) : undefined}
+          onCouverture={couverture && ouverte > 0 ? () => void enCouverture(photos[ouverte]) : undefined}
         />
       )}
     </div>

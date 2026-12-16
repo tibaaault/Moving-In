@@ -375,3 +375,10 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ============================================================================
+--  État des lieux d'entrée relevé par le couple (pièces, compteurs, clés).
+--  Format décrit côté application (src/appart/types.ts, type Edl).
+-- ============================================================================
+alter table public.appart_annonces
+  add column if not exists edl jsonb not null default '{}'::jsonb;

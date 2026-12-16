@@ -4,6 +4,33 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import type { Alerte } from '../calcul'
 
+/**
+ * Copie un texte. Repli pour les navigateurs qui refusent l'accès au
+ * presse-papiers (anciens Safari, pages non sécurisées).
+ */
+export async function copier(texte: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texte)
+    return true
+  } catch {
+    const zone = document.createElement('textarea')
+    zone.value = texte
+    zone.setAttribute('readonly', '')
+    zone.style.position = 'fixed'
+    zone.style.opacity = '0'
+    document.body.appendChild(zone)
+    zone.select()
+    let ok = false
+    try {
+      ok = document.execCommand('copy')
+    } catch {
+      ok = false
+    }
+    zone.remove()
+    return ok
+  }
+}
+
 export function euros(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—'
   return `${Math.round(n).toLocaleString('fr-FR')} €`

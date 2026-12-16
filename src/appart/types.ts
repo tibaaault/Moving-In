@@ -111,6 +111,8 @@ export interface Annonce {
   ascenseur: boolean | null
   /** Date du dernier changement de statut (remplie par la base). */
   statut_le: string
+  /** État des lieux d'entrée, une fois le bail signé. */
+  edl: Edl
   created_by: string | null
   created_at: string
   updated_at: string
@@ -147,4 +149,22 @@ export interface Achat {
   created_by: string | null
   created_at: string
   updated_at: string
+}
+
+export type EtatElement = 'bon' | 'use' | 'abime'
+
+export interface EdlPiece {
+  elements?: Record<string, { etat?: EtatElement; note?: string }>
+  photos?: string[]
+  /** La pièce n'existe pas dans ce logement. */
+  absente?: boolean
+}
+
+/** Ce que l'on relève soi-même pendant l'état des lieux d'entrée. */
+export interface Edl {
+  pieces?: Record<string, EdlPiece>
+  compteurs?: Record<string, string>
+  cles?: string
+  /** Date de l'état des lieux officiel (AAAA-MM-JJ). */
+  fait_le?: string
 }

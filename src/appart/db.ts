@@ -5,7 +5,8 @@
 // aussi ici. Les tables vivent dans le schéma « public » (préfixe appart_).
 
 import { createClient, type User } from '@supabase/supabase-js'
-import type { Achat, Annonce, AnnonceSaisie, Avis, Foyer, Lieu, Membre, Reglages } from './types'
+import { photosEdl } from './edl'
+import type { Achat, Annonce, AnnonceSaisie, Avis, Edl, Foyer, Lieu, Membre, Reglages } from './types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -110,7 +111,7 @@ export async function charger(foyerId: string): Promise<Donnees> {
     foyer: verifie(f) as Foyer,
     // Colonnes ajoutées après coup : valeurs par défaut si elles manquent.
     membres: (verifie(m) as Membre[]).map((x) => ({ ...x, situation: x.situation ?? {}, dossier: x.dossier ?? {} })),
-    annonces: (verifie(a) as Annonce[]).map((x) => ({ ...x, photos: Array.isArray(x.photos) ? x.photos : [] })),
+    annonces: (verifie(a) as Annonce[]).map((x) => ({ ...x, photos: Array.isArray(x.photos) ? x.photos : [], edl: x.edl ?? {} })),
     avis: verifie(v) as Avis[],
     // Si la table manque (base pas encore migrée), on continue sans elle.
     achats: h.error ? [] : ((h.data ?? []) as Achat[]),
@@ -130,7 +131,7 @@ export function lireCache(userId: string): Donnees | null {
     const brut = localStorage.getItem(CLE_CACHE + userId)
     if (!brut) return null
     const d = JSON.parse(brut) as Donnees
-    return { ...d, achats: d.achats ?? [], annonces: d.annonces.map((x) => ({ ...x, photos: x.photos ?? [] })) }
+    return { ...d, achats: d.achats ?? [], annonces: d.annonces.map((x) => ({ ...x, photos: x.photos ?? [], edl: x.edl ?? {} })) }
   } catch {
     return null
   }
@@ -196,8 +197,9 @@ export async function majAnnonce(id: string, patch: AnnonceSaisie) {
   verifie(await db().from('appart_annonces').update(patch).eq('id', id))
 }
 
-export async function supprimerAnnonce(a: Pick<Annonce, 'id' | 'photos'>) {
-  if (a.photos?.length) await supprimerPhotos(a.photos)
+export async function supprimerAnnonce(a: Pick<Annonce, 'id' | 'photos' | 'edl'>) {
+  const chemins = [...(a.photos ?? []), ...photosEdl(a.edl)]
+  if (chemins.length) await supprimerPhotos(chemins)
   verifie(await db().from('appart_annonces').delete().eq('id', a.id))
 }
 
@@ -253,6 +255,16 @@ export async function photosActuelles(annonceId: string): Promise<string[]> {
   const r = await db().from('appart_annonces').select('photos').eq('id', annonceId).single()
   const p = (verifie(r) as { photos: unknown }).photos
   return Array.isArray(p) ? (p as string[]) : []
+}
+
+/**
+ * Modifie l'état des lieux à partir de sa version en base, relue juste
+ * avant : on peut le remplir à deux, chacun sa pièce, sans s'écraser.
+ */
+export async function majEdl(annonceId: string, modifier: (e: Edl) => Edl) {
+  const r = await db().from('appart_annonces').select('edl').eq('id', annonceId).single()
+  const actuel = ((verifie(r) as { edl: Edl | null }).edl ?? {}) as Edl
+  verifie(await db().from('appart_annonces').update({ edl: modifier(actuel) }).eq('id', annonceId))
 }
 
 const urls = new Map<string, { url: string; expire: number }>()

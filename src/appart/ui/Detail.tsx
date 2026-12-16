@@ -18,7 +18,7 @@ import { majAnnonce, supprimerAnnonce } from '../db'
 import { CRITERES, CUISINES, PARKINGS, STATUTS } from '../regles'
 import type { Annonce, Statut } from '../types'
 import type { Ctx } from './contexte'
-import { euros, ListeAlertes, PastilleScore, Titre } from './kit'
+import { copier, euros, ListeAlertes, PastilleScore, Titre } from './kit'
 import { Galerie } from './Photos'
 import { ChecklistVisite, MesuresRelevees, MonAvis, NotesCommunes } from './Visite'
 
@@ -37,12 +37,14 @@ export function Detail({
   onModifier,
   onRetour,
   onVisite,
+  onEdl,
 }: {
   ctx: Ctx
   annonce: Annonce
   onModifier: () => void
   onRetour: () => void
   onVisite: () => void
+  onEdl: () => void
 }) {
   const { membres, foyer, avis: tousAvis } = ctx.donnees
   // L'annonce à jour depuis les données rechargées, sinon celle reçue.
@@ -117,6 +119,19 @@ export function Detail({
             onChange={(e) => void sauver(() => majAnnonce(a.id, { visite_le: e.target.value || null }))}
           />
         </label>
+      )}
+
+      {a.statut === 'accepte' && (
+        <div className="mt-4 rounded-2xl border border-accent/40 bg-accent-soft p-4">
+          <div className="font-semibold text-accent">🎉 C’est le bon !</div>
+          <p className="mt-1 text-sm">
+            Le jour de la remise des clés, relevez l’état des lieux pièce par pièce, avec photos : c’est ce qui protège votre
+            dépôt de garantie au départ.
+          </p>
+          <Button className="mt-3 w-full !min-h-11" onClick={onEdl}>
+            📝 État des lieux d’entrée
+          </Button>
+        </div>
       )}
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
@@ -287,7 +302,7 @@ function BoutonPartager({ annonce: a }: { annonce: Annonce }) {
             // Partage annulé : on copie à la place.
           }
         }
-        void navigator.clipboard?.writeText(texte)
+        void copier(texte)
         setCopie(true)
         setTimeout(() => setCopie(false), 2000)
       }}
@@ -340,7 +355,7 @@ function Contacter({ ctx, annonce, onEnvoye }: { ctx: Ctx; annonce: Annonce; onE
               variant="ghost"
               className="flex-1 !min-h-11"
               onClick={() => {
-                void navigator.clipboard?.writeText(texte)
+                void copier(texte)
                 signaler()
                 setCopie(true)
                 setTimeout(() => setCopie(false), 2000)

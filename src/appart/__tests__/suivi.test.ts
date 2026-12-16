@@ -3,7 +3,8 @@ import { alertes, aRelancer, disponibilite, joursDepuis, numeroEtage, scoreAtout
 import { messageRelance, texteEntree, texteFenetre } from '../conseils'
 import { lireAnnonce } from '../parse'
 import { bilanAchats, LISTE_DE_BASE, manquants } from '../meubler'
-import type { Achat, Annonce, Membre } from '../types'
+import { avancementEdl, defauts, lettreComplement, limiteComplement, photosEdl, PIECES_EDL, recapitulatif } from '../edl'
+import type { Achat, Annonce, Edl, Membre } from '../types'
 
 function annonce(p: Partial<Annonce> = {}): Annonce {
   return {
@@ -13,7 +14,7 @@ function annonce(p: Partial<Annonce> = {}): Annonce {
     etage: null, dpe: 'D', chauffage: null, frais_agence: null, depot: null,
     loyer_ref_majore: null, disponible_le: null, statut: 'a_contacter',
     visite_le: null, contact: null, notes: null, checklist: {}, texte_source: null,
-    photos: [], cuisine: null, ascenseur: null, statut_le: '',
+    photos: [], cuisine: null, ascenseur: null, statut_le: '', edl: {},
     created_by: null, created_at: '', updated_at: '',
     ...p,
   }
@@ -122,5 +123,49 @@ describe('fenêtre d’emménagement', () => {
     expect(tot.texte).toContain('450 €')
     expect(disponibilite(annonce({ disponible_le: '2026-10-01' }), r)?.niveau).toBe('attention')
     expect(disponibilite(annonce(), r)).toBeNull()
+  })
+})
+
+describe('état des lieux', () => {
+  const edl: Edl = {
+    fait_le: '2027-01-30',
+    cles: '3 clés, 1 badge',
+    compteurs: { elec: '012345' },
+    pieces: {
+      sejour: { elements: { sol: { etat: 'bon' }, murs: { etat: 'abime', note: 'trou près de la fenêtre' } } },
+      cuisine: { elements: { evier: { etat: 'use' } }, photos: ['f/a/1.jpg'] },
+      balcon: { absente: true, elements: { sol: { etat: 'abime' } } },
+    },
+  }
+
+  it('liste les défauts sans les pièces absentes', () => {
+    const d = defauts(edl)
+    expect(d.map((x) => x.element)).toEqual(['Murs', 'Évier, robinet'])
+    expect(d[0].note).toBe('trou près de la fenêtre')
+  })
+
+  it('compte l’avancement hors pièces absentes', () => {
+    const [faits, total] = avancementEdl(edl)
+    expect(faits).toBe(3)
+    expect(total).toBe(PIECES_EDL.filter((p) => p.id !== 'balcon').reduce((s, p) => s + p.elements.length, 0))
+  })
+
+  it('donne la date limite de complément (10 jours)', () => {
+    expect(limiteComplement('2027-01-30')).toBe('2027-02-09')
+    expect(limiteComplement(undefined)).toBeNull()
+  })
+
+  it('rassemble les photos et rédige récapitulatif et lettre', () => {
+    expect(photosEdl(edl)).toEqual(['f/a/1.jpg'])
+    const a = annonce({ edl, adresse: '12 rue de la Monnaie', contact: 'Agence du Vieux-Lille' })
+    const r = recapitulatif(a)
+    expect(r).toContain('Séjour · Murs : abîmé (trou près de la fenêtre)')
+    expect(r).toContain('Électricité : 012345')
+    expect(r).toContain('3 clés, 1 badge')
+    const l = lettreComplement(a, [moi])
+    expect(l).toContain('article 3-2')
+    expect(l).toContain('30 janvier 2027')
+    expect(l).toContain('Agence du Vieux-Lille')
+    expect(l).toContain('- Cuisine, évier, robinet : usé')
   })
 })
