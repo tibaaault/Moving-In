@@ -86,3 +86,20 @@ describe('placement automatique', () => {
     expect(trouverPlace(vide(), m)).toEqual(trouverPlace(vide(), m))
   })
 })
+
+describe('radiateurs', () => {
+  it('signale un meuble haut devant un radiateur, et le placement le laisse libre', () => {
+    const p = exemple()
+    const rad = liste(p.meubles).find((m) => m.type === 'radiateur' && m.y < 50)!
+    const devant = { ...nouveauMeuble('bibliotheque', rad.x, rad.y + 25), id: 'bib' }
+    expect(verifier({ ...p, meubles: { ...p.meubles, bib: devant } }).some((r) => r.texte.includes('devant le radiateur'))).toBe(true)
+    const vide2: Plan = { ...p, meubles: Object.fromEntries(liste(p.meubles).filter((m) => estFixe(m.type)).map((m) => [m.id, m])) }
+    const poses = placerTous(vide2, (['canape3', 'bibliotheque', 'buffet', 'armoire', 'commode', 'lit160'] as TypeMeuble[]).map((t, i) => ({ meuble: { ...nouveauMeuble(t, 0, 0), id: `${t}-${i}` } })))
+    const q = { ...vide2, meubles: { ...vide2.meubles, ...Object.fromEntries(poses.map((m) => [m.id, m])) } }
+    expect(verifier(q).filter((r) => r.texte.includes('radiateur'))).toEqual([])
+  })
+
+  it('reconnaît les plaques de cuisson', () => {
+    expect(meublesDepuisNom('Plaques de cuisson')).toEqual(['cuisiniere'])
+  })
+})

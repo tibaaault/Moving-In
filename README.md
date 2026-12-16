@@ -59,6 +59,7 @@ les données.
   d'été comprise), avec une boussole sur le plan.
   L'application signale ce qui coince :
   passage de moins de 60 cm, porte qui heurte un meuble, fenêtre masquée,
+  meuble haut collé au radiateur,
   lit accessible d'un seul côté, meuble qui ne passera pas la porte d'entrée
   ou l'escalier (d'après la largeur notée en visite). Le plan est partagé et modifiable à deux.
   **📐 Essayer nos meubles** (onglet Préparer › Meubler) : sans attendre

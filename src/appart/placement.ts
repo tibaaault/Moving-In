@@ -36,11 +36,13 @@ const LEGERS = new Set<string>(['chaise', 'table_basse', 'pouf', 'tapis', 'lampa
 const CANAPES = new Set<string>(['canape3', 'canape2', 'canape_angle'])
 const LITS = new Set<string>(['lit160', 'lit140', 'lit90'])
 const TABLES = new Set<string>(['table4', 'table6', 'table_ronde'])
-const CUISINE = new Set<string>(['plan_travail', 'frigo', 'lave_vaisselle', 'lave_linge', 'seche_linge'])
+const CUISINE = new Set<string>(['plan_travail', 'evier', 'cuisiniere', 'frigo', 'lave_vaisselle', 'lave_linge', 'seche_linge'])
 
 /** La place à laisser devant le meuble (cm) : ouvrir l'armoire, s'asseoir, cuisiner, se coucher. */
 function degagement(type: string): number {
   if (CUISINE.has(type)) return 80
+  // Que la chaleur circule.
+  if (type === 'radiateur') return 25
   if (CANAPES.has(type) || type === 'fauteuil' || type === 'bureau') return 70
   if (['armoire', 'dressing', 'commode', 'buffet', 'bibliotheque', 'chaussures', 'console'].includes(type)) return 60
   if (LITS.has(type)) return 50
@@ -384,7 +386,7 @@ function dansLaPiece(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
   if (CUISINE.has(type) && cuisine.length)
     return meilleur(ctx, m, pb, murs, (_p, b) => Math.min(...cuisine.map((r) => ecart(b, r))))
 
-  if (type === 'bureau') {
+  if (type === 'bureau' || type === 'radiateur') {
     const vitres = liste(ctx.plan.ouvertures)
       .filter((o) => o.piece === pc.id && (o.type === 'fenetre' || o.type === 'porte_fenetre'))
       .map((o) => {
@@ -468,7 +470,7 @@ export function trouverPlace(plan: Plan, m: Meuble, voulues: TypePiece[] = [], d
 
 /** Les plus encombrants d'abord, puis ce qui se place par rapport à eux. */
 const ORDRE: string[] = [
-  'lit160', 'lit140', 'canape_angle', 'canape3', 'canape2', 'table_basse', 'meuble_tv', 'armoire', 'dressing', 'plan_travail', 'frigo', 'lave_vaisselle',
+  'lit160', 'lit140', 'canape_angle', 'canape3', 'canape2', 'table_basse', 'meuble_tv', 'armoire', 'dressing', 'plan_travail', 'evier', 'cuisiniere', 'frigo', 'lave_vaisselle',
   'lave_linge', 'seche_linge', 'table6', 'table4', 'table_ronde', 'buffet', 'bureau', 'bibliotheque', 'commode', 'lit90',
   'fauteuil', 'velo', 'console', 'chaussures', 'banc', 'bloc', 'chevet', 'chaise', 'tapis', 'pouf',
   'lampadaire', 'plante',

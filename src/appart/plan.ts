@@ -249,6 +249,8 @@ export const CATALOGUE = {
   commode: { nom: 'Commode', categorie: 'Chambre', l: 80, p: 45, h: 85, mots: ['commode'] },
   lit90: { nom: 'Lit 90×190 (amis)', categorie: 'Chambre', l: 95, p: 200, h: 55, mots: ['lit d’appoint', 'lit 90'] },
   plan_travail: { nom: 'Meuble de cuisine', categorie: 'Cuisine', l: 120, p: 60, h: 90 },
+  evier: { nom: 'Évier', categorie: 'Cuisine', l: 120, p: 60, h: 90 },
+  cuisiniere: { nom: 'Plaques et four', categorie: 'Cuisine', l: 60, p: 60, h: 90, mots: ['plaques', 'cuisinière', 'cuisiniere', 'gazinière'] },
   frigo: { nom: 'Réfrigérateur', categorie: 'Cuisine', l: 60, p: 65, h: 180, mots: ['réfrigérateur', 'frigo'] },
   lave_linge: { nom: 'Lave-linge', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-linge'] },
   lave_vaisselle: { nom: 'Lave-vaisselle', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-vaisselle'] },
@@ -262,6 +264,7 @@ export const CATALOGUE = {
   chaussures: { nom: 'Meuble à chaussures', categorie: 'Divers', l: 80, p: 30, h: 100, mots: ['chaussures'] },
   banc: { nom: 'Banc', categorie: 'Divers', l: 110, p: 35, h: 45, mots: ['banc'] },
   plante: { nom: 'Plante', categorie: 'Divers', l: 45, p: 45, h: 120, mots: ['plante'] },
+  radiateur: { nom: 'Radiateur', categorie: 'Divers', l: 80, p: 10, h: 75 },
   bloc: { nom: 'Autre meuble', categorie: 'Divers', l: 60, p: 60, h: 80 },
 } satisfies Record<string, ModeleMeuble>
 
@@ -585,6 +588,15 @@ export function verifier(plan: Plan, options: { acces?: number | null } = {}): R
     }
   }
 
+  // Un meuble haut collé au radiateur garde la chaleur pour lui.
+  for (const rad of meubles.filter((m) => m.type === 'radiateur')) {
+    // 25 cm devant (et derrière, contre le mur : sans effet).
+    const devant = boite({ ...rad, p: rad.p + 50 })
+    const legers = ['chaise', 'pouf', 'lampadaire', 'plante', 'table_basse']
+    const gene = pleins.find((m) => m.id !== rad.id && m.h >= 40 && !FIXES.has(m.type) && !legers.includes(m.type) && emprises(m).some((e) => recouvre(e, devant)))
+    if (gene) r.push({ texte: `${gene.nom} est devant le radiateur : la chaleur passe mal, laissez-lui 25 cm.`, ids: [gene.id, rad.id] })
+  }
+
   // Deux portes qui balaient la même zone se cognent.
   const portes = liste(plan.ouvertures)
     .map((o) => ({ o, p: plan.pieces?.[o.piece] }))
@@ -675,7 +687,7 @@ function nomPorte(plan: Plan, o: Ouverture, p: Piece): string {
 }
 
 /** Posés par le bailleur ou montés sur place : pas à faire passer par la porte. */
-const FIXES = new Set<string>(['douche', 'baignoire', 'wc', 'lavabo', 'plan_travail'])
+const FIXES = new Set<string>(['douche', 'baignoire', 'wc', 'lavabo', 'plan_travail', 'evier', 'radiateur'])
 
 /** Fait partie du logement (douche, WC, évier…) plutôt que de nos meubles. */
 export function estFixe(type: string): boolean {
@@ -1003,7 +1015,7 @@ export function exemple(): Plan {
     m('tapis', 150, 250),
     m('frigo', 567, 110, 90),
     m('plan_travail', 570, 200, 90),
-    m('plan_travail', 570, 320, 90),
+    m('evier', 570, 320, 90),
     m('table4', 420, 280, 90),
     m('chaise', 375, 255, 270),
     m('chaise', 375, 305, 270),
@@ -1017,6 +1029,9 @@ export function exemple(): Plan {
     m('lavabo', 555, 607, 180),
     m('lave_linge', 490, 595, 270),
     m('wc', 567, 690, 270),
+    // Sous les fenêtres du séjour et de la chambre.
+    m('radiateur', 460, 5),
+    m('radiateur', 5, 580, 270),
   ]
   return {
     hauteur: HAUTEUR,

@@ -345,6 +345,35 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       boite(g, m, l - 2, 0.8, 1, '#d8d8d4', 0, 60, p / 2 - 1.5)
       break
     }
+    case 'evier': {
+      boite(g, m, l, 86, p - 2, k ?? C.blanc, 0, 43, -1)
+      boite(g, m, l, 4, p, C.plan, 0, 88, 0)
+      boite(g, m, l - 2, 0.8, 1, '#d8d8d4', 0, 60, p / 2 - 1.5)
+      // La cuve en inox, creusée dans le plan, et le robinet derrière.
+      boite(g, m, Math.min(l - 20, 50), 1, p - 22, '#b7bcc1', -l / 6, 90.2, 2)
+      boite(g, m, Math.min(l - 20, 46), 1, p - 26, '#8f959b', -l / 6, 90.5, 2)
+      cylindre(g, m, 1.6, 24, C.metal, -l / 6, 102, arriere + 7)
+      const bec = boite(g, m, 3, 3, 16, C.metal, -l / 6, 113, arriere + 14)
+      bec.rotation.x = 0.2
+      break
+    }
+    case 'cuisiniere': {
+      boite(g, m, l, 86, p - 2, k ?? C.blanc, 0, 43, -1)
+      // La porte vitrée du four et sa poignée.
+      boite(g, m, l - 8, 40, 1, '#2b2d30', 0, 42, p / 2 - 1.5)
+      boite(g, m, l - 16, 2, 2, C.metal, 0, 66, p / 2)
+      // Les plaques : verre noir et quatre foyers.
+      boite(g, m, l, 4, p, '#1f2023', 0, 88, 0)
+      for (const [dx, dz, r] of [[-1, -1, 9], [1, -1, 7], [-1, 1, 7], [1, 1, 9]] as const)
+        cylindre(g, m, r, 0.6, '#3a3c40', (dx * l) / 4.5, 90.3, (dz * p) / 4.5)
+      break
+    }
+    case 'radiateur': {
+      // Accroché au mur, 12 cm au-dessus du sol, avec ses ailettes.
+      boite(g, m, l, h - 12, p - 4, '#f3f3f0', 0, 12 + (h - 12) / 2, arriere + (p - 4) / 2)
+      for (let x = -l / 2 + 5; x <= l / 2 - 5; x += 6) boite(g, m, 2.2, h - 16, 2, '#e8e8e4', x, 12 + (h - 12) / 2, arriere + p - 4 + 1)
+      break
+    }
     case 'frigo': {
       boite(g, m, l, h, p, '#e6e7e8')
       boite(g, m, l - 2, 0.8, 1, '#b9bcc0', 0, h * 0.62, p / 2 + 0.2)
