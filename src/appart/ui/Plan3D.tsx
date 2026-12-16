@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
+  assiseAngle,
   battant,
-  boite as boiteMeuble,
   bornes,
+  emprises,
   HAUTEUR,
   liste,
   ligneOuverture,
@@ -99,7 +100,7 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
     }
     case 'canape_angle': {
       const assise = 42
-      const a = Math.min(92, p - 30, l - 30)
+      const a = assiseAngle(l, p)
       const tissu = k ?? C.tissu
       const coussin = k ? eclaircir(k) : C.tissuClair
       // Partie le long du dossier, puis méridienne à droite.
@@ -430,7 +431,7 @@ function coinDeVue(plan: Plan, piece: Piece): { x: number; y: number; vx: number
   const porte = porteDe(plan, piece) ?? { x: piece.x, y: piece.y + piece.p }
   const grands = liste(plan.meubles)
     .filter((m) => m.h > 120)
-    .map(boiteMeuble)
+    .flatMap(emprises)
   const coins = [
     { x: piece.x + R, y: piece.y + R },
     { x: piece.x + piece.l - R, y: piece.y + R },

@@ -11,6 +11,7 @@ import {
   changer,
   cotes,
   deplacerPiece,
+  emprises,
   exemple,
   forme,
   modeleDepuisNom,
@@ -188,6 +189,23 @@ describe('plan : formes vues de dessus', () => {
     const tourne = forme({ ...angle, rot: 90 }) as { chemin: string }
     expect(tourne.chemin.startsWith('M 80 -125 L 80 125 L -80 125')).toBe(true)
     expect(modeleDepuisNom('Canapé d’angle convertible')).toBe('canape_angle')
+  })
+
+  it('laisse glisser une table basse dans le creux du canapé d’angle', () => {
+    const angle = { ...nouveauMeuble('canape_angle', 200, 150), id: 'angle', l: 250, p: 160 }
+    // Le dossier et ses assises en haut (y 70 à 162), la méridienne à droite (x 233 à 325).
+    expect(emprises(angle)).toEqual([
+      { x1: 75, y1: 70, x2: 325, y2: 162 },
+      { x1: 233, y1: 162, x2: 325, y2: 230 },
+    ])
+    expect(emprises({ ...angle, x: 0, y: 0, rot: 90 })).toEqual([
+      { x1: -12, y1: -125, x2: 80, y2: 125 },
+      { x1: -80, y1: 33, x2: -12, y2: 125 },
+    ])
+    const table = { ...nouveauMeuble('table_basse', 150, 200), id: 'table', l: 100, p: 50 }
+    const plan = (t: typeof table): Plan => ({ ...deuxPieces(), meubles: { angle, table: t } })
+    expect(verifier(plan(table)).filter((r) => r.texte.includes('chevauchent'))).toEqual([])
+    expect(verifier(plan({ ...table, x: 250 })).some((r) => r.texte.includes('se chevauchent'))).toBe(true)
   })
 })
 

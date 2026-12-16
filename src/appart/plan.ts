@@ -283,6 +283,31 @@ export function boite(m: Pick<Meuble, 'x' | 'y' | 'l' | 'p' | 'rot'>): Boite {
   return { x1: m.x - l / 2, y1: m.y - p / 2, x2: m.x + l / 2, y2: m.y + p / 2 }
 }
 
+/** Profondeur d'assise du canapé d'angle, en cm : celle du L dessiné et modélisé. */
+export const assiseAngle = (l: number, p: number) => Math.min(92, p - 30, l - 30)
+
+/**
+ * Ce que le meuble occupe vraiment au sol, en rectangles : deux pour le L du
+ * canapé d'angle (une table basse se glisse dans son creux), un sinon.
+ */
+export function emprises(m: Pick<Meuble, 'type' | 'x' | 'y' | 'l' | 'p' | 'rot'>): Boite[] {
+  if (m.type !== 'canape_angle') return [boite(m)]
+  const { l, p } = m
+  const a = assiseAngle(l, p)
+  const angle = (m.rot * Math.PI) / 180
+  const [c, s] = [Math.round(Math.cos(angle)), Math.round(Math.sin(angle))]
+  // Sans rotation : le dossier et ses assises en haut, la méridienne à droite.
+  const locales: Boite[] = [
+    { x1: -l / 2, y1: -p / 2, x2: l / 2, y2: -p / 2 + a },
+    { x1: l / 2 - a, y1: -p / 2 + a, x2: l / 2, y2: p / 2 },
+  ]
+  return locales.map((b) => {
+    const xs = [b.x1 * c - b.y1 * s, b.x2 * c - b.y2 * s]
+    const ys = [b.x1 * s + b.y1 * c, b.x2 * s + b.y2 * c]
+    return { x1: m.x + Math.min(...xs), y1: m.y + Math.min(...ys), x2: m.x + Math.max(...xs), y2: m.y + Math.max(...ys) }
+  })
+}
+
 export const boitePiece = (p: Piece): Boite => ({ x1: p.x, y1: p.y, x2: p.x + p.l, y2: p.y + p.p })
 
 export const liste = <T>(r: Record<string, T> | undefined): T[] => Object.values(r ?? {})
@@ -512,9 +537,9 @@ export function verifier(plan: Plan): Remarque[] {
     for (let j = i + 1; j < pleins.length; j++) {
       const a = pleins[i]
       const b = pleins[j]
-      const ba = boite(a)
-      const bb = boite(b)
-      if (recouvre(ba, bb)) {
+      const ea = emprises(a)
+      const eb = emprises(b)
+      if (ea.some((x) => eb.some((y) => recouvre(x, y)))) {
         // Chaises glissées sous la table, chevets contre le lit : rien d'anormal.
         const sous = (x: Meuble, y: Meuble) => x.type === 'chaise' && (y.type === 'table4' || y.type === 'table6' || y.type === 'table_ronde' || y.type === 'bureau')
         if (!sous(a, b) && !sous(b, a)) r.push({ texte: `${a.nom} et ${article(b.nom)} se chevauchent.`, ids: [a.id, b.id] })
@@ -523,7 +548,8 @@ export function verifier(plan: Plan): Remarque[] {
       // Un passage se mesure dans une même pièce : pas à travers un mur.
       const ia = pieceEn(plan, a.x, a.y)?.id
       const memePiece = ia !== undefined && ia === pieceEn(plan, b.x, b.y)?.id
-      const e = memePiece ? ecartFace(ba, bb) : null
+      const ecarts = memePiece ? ea.flatMap((x) => eb.map((y) => ecartFace(x, y))).filter((v): v is number => v != null) : []
+      const e = ecarts.length ? Math.min(...ecarts) : null
       const assis = (x: Meuble) => ['chaise', 'table_basse', 'chevet', 'pouf', 'lampadaire', 'plante'].includes(x.type)
       if (e != null && e > 2 && e < PASSAGE && !assis(a) && !assis(b))
         r.push({ texte: `Passage de ${Math.round(e)} cm entre ${article(a.nom)} et ${article(b.nom)} (${PASSAGE} cm conseillés).`, ids: [a.id, b.id] })
@@ -535,14 +561,14 @@ export function verifier(plan: Plan): Remarque[] {
     if (!p) continue
     const z = zonePorte(o, p)
     if (z) {
-      const gene = pleins.find((m) => recouvre(boite(m), z))
+      const gene = pleins.find((m) => emprises(m).some((e) => recouvre(e, z)))
       if (gene) r.push({ texte: `La porte ${nomPorte(plan, o, p)} heurte ${article(gene.nom)}.`, ids: [o.id, gene.id] })
     }
     if (o.type === 'fenetre') {
       const l = ligneOuverture(o, p)
       const devant: Boite =
         l.o === 'h' ? { x1: l.a, y1: l.c - 30, x2: l.b, y2: l.c + 30 } : { x1: l.c - 30, y1: l.a, x2: l.c + 30, y2: l.b }
-      const cache = pleins.find((m) => m.h > OUVERTURES.fenetre.bas + 10 && recouvre(boite(m), devant))
+      const cache = pleins.find((m) => m.h > OUVERTURES.fenetre.bas + 10 && emprises(m).some((e) => recouvre(e, devant)))
       if (cache) r.push({ texte: `${cache.nom} masque une fenêtre.`, ids: [o.id, cache.id] })
     }
   }
@@ -566,7 +592,7 @@ export function verifier(plan: Plan): Remarque[] {
     const piece = pieceEn(plan, lit.x, lit.y)
     if (!piece) continue
     const pb = boitePiece(piece)
-    const obstacles = pleins.filter((m) => m.id !== lit.id && m.type !== 'chevet').map(boite)
+    const obstacles = pleins.filter((m) => m.id !== lit.id && m.type !== 'chevet').flatMap(emprises)
     const libre = (cote: Boite) => cote.x1 >= pb.x1 - 1 && cote.x2 <= pb.x2 + 1 && cote.y1 >= pb.y1 - 1 && cote.y2 <= pb.y2 + 1 && !obstacles.some((x) => recouvre(x, cote))
     // Les côtés longs du lit, sur 50 cm.
     const cotes: Boite[] = tourne(lit.rot)
@@ -633,7 +659,7 @@ export function forme(m: Meuble): { cercle: { cx: number; cy: number; r: number 
   if (RONDS.has(m.type)) return { cercle: { cx: m.x, cy: m.y, r: Math.min(m.l, m.p) / 2 } }
   if (m.type !== 'canape_angle') return null
   const { l, p } = m
-  const assise = Math.min(92, p - 30, l - 30)
+  const assise = assiseAngle(l, p)
   // Le L vu sans rotation (façade vers le bas), méridienne à droite.
   const points = [
     [-l / 2, -p / 2],
@@ -670,7 +696,7 @@ export function cotes(plan: Plan, m: Meuble): Cote2[] {
   const b = boite(m)
   const autres = liste(plan.meubles)
     .filter((x) => x.id !== m.id && !modele(x.type).plat)
-    .map(boite)
+    .flatMap(emprises)
   const cy = (b.y1 + b.y2) / 2
   const cx = (b.x1 + b.x2) / 2
   // On mesure sur l'axe du meuble : là où l'on passe (à côté d'un lit, pas au niveau des chevets).
