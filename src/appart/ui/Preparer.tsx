@@ -291,7 +291,10 @@ function CarteSecteur({ s, membres, max }: { s: Secteur; membres: Membre[]; max:
       {trajets.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted">
           {trajets.map(({ m, t }) => (
-            <span key={m.user_id}>🚗 {m.prenom} ≈ {t.voiture} min</span>
+            <span key={m.user_id}>
+              🚗 {m.prenom} {t.reel ? '' : '≈ '}
+              {t.voiture} min · 🚲 {t.velo} min
+            </span>
           ))}
         </div>
       )}

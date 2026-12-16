@@ -230,14 +230,21 @@ export function Detail({
             <div key={membre.user_id} className="flex items-center justify-between py-1.5 text-sm">
               <span>
                 <span className="font-medium">{membre.prenom}</span>{' '}
-                <span className="text-muted">≈ {trajet.km} km · 🚗 {trajet.voiture} min · 🚲 {trajet.velo} min</span>
+                <span className="text-muted">
+                  {trajet.reel ? '' : '≈ '}
+                  {trajet.km} km · 🚗 {trajet.voiture} min · 🚲 {trajet.velo} min
+                </span>
               </span>
               <a className="text-accent underline" target="_blank" rel="noreferrer" href={lienItineraire(lieu, membre.travail!)}>
                 Itinéraire
               </a>
             </div>
           ))}
-          <p className="mt-1 text-xs text-muted">Estimation à vol d’oiseau ; l’itinéraire donne le temps réel avec le trafic.</p>
+          <p className="mt-1 text-xs text-muted">
+            {trajets.every((t) => t.trajet.reel)
+              ? 'Par la route, sans trafic (OpenStreetMap), 2 min comprises pour se garer. Aux heures de pointe, l’itinéraire donne le temps avec le trafic.'
+              : 'Estimation à vol d’oiseau, en attendant le calcul par la route ; l’itinéraire donne le temps réel avec le trafic.'}
+          </p>
         </Card>
       )}
 

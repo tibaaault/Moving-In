@@ -41,6 +41,10 @@ les données.
   appareil) : l'autre est prévenu d'une nouvelle annonce, d'un changement
   de statut, d'une date de visite, d'une visite terminée ou d'un avis. Sur
   iPhone, il faut d'abord ajouter l'application à l'écran d'accueil.
+- **Trajets par la route** jusqu'aux deux lieux de travail, en voiture et
+  à vélo, calculés par les serveurs d'itinéraires d'OpenStreetMap (sans
+  trafic) et gardés sur le téléphone ; estimation à vol d'oiseau en
+  attendant ou hors ligne.
 - **Fiche** : alertes, coût réel, trajets, **ce qu'il y a autour** (métro,
   tram, gare, V'Lille, bus, courses, boulangerie, pharmacie, parc, d'après
   OpenStreetMap), score, avis de chacun, checklist

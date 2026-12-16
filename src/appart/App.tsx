@@ -4,6 +4,8 @@ import { Screen } from '../ui/components'
 import { charger, configure, ecouterFoyer, ecrireCache, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
 import { lireVues, marquerVue } from './vues'
 import type { Section } from './etapes'
+import { chercherRoutes } from './routes'
+import { SECTEURS } from './guide'
 import { notifier as notifierFoyer, type Message } from './notifications'
 import type { Annonce } from './types'
 import { Annonces } from './ui/Annonces'
@@ -133,6 +135,34 @@ export default function App() {
     setVues(marquerVue(user.id, a.id))
     setVue({ type: 'detail', annonce: a })
   }, [donnees, user])
+
+  // Trajets par la route : demandés une fois pour chaque logement localisé,
+  // puis gardés sur l'appareil. Une fois connus, on redessine les écrans
+  // (nouvelle liste d'annonces, mêmes données) pour mettre scores et temps à jour.
+  const clesTrajets = donnees
+    ? [
+        ...donnees.annonces.filter((a) => a.lat != null && a.lon != null).map((a) => `${a.lat},${a.lon}`),
+        ...SECTEURS.map((x) => `${x.lat},${x.lon}`),
+        '|',
+        ...donnees.membres.filter((m) => m.travail).map((m) => `${m.travail!.lat},${m.travail!.lon}`),
+      ].join(';')
+    : ''
+  useEffect(() => {
+    if (!clesTrajets) return
+    const [logements, travails] = clesTrajets.split('|').map((x) =>
+      x
+        .split(';')
+        .filter(Boolean)
+        .map((c) => ({ lat: Number(c.split(',')[0]), lon: Number(c.split(',')[1]) })),
+    )
+    if (!logements.length || !travails.length) return
+    // Pas d'annulation : un résultat arrivé après un changement de données
+    // reste bon à prendre (le cache est le même pour tous).
+    chercherRoutes(logements, travails).then(
+      (n) => n > 0 && setDonnees((d) => d && { ...d, annonces: [...d.annonces] }),
+      () => {},
+    )
+  }, [clesTrajets])
 
   // Accolades obligatoires : les navigateurs récents font renvoyer une
   // promesse à scrollTo, que React prendrait pour une fonction de nettoyage.

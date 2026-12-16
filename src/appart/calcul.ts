@@ -11,6 +11,7 @@ import {
   VILLES_ZONE_TENDUE,
 } from './regles'
 import type { Annonce, Avis, Lieu, Membre, Poids, Reglages } from './types'
+import { routeConnue } from './routes'
 
 /** « Villeneuve d'Ascq » → « villeneuve-d-ascq », pour comparer des noms de ville. */
 export function slugVille(ville: string | null | undefined): string {
@@ -72,19 +73,25 @@ export interface Trajet {
   km: number
   voiture: number
   velo: number
+  /** Temps calculés par la route (OpenStreetMap), et non estimés à vol d'oiseau. */
+  reel: boolean
 }
 
 /**
- * Estimation à vol d'oiseau, corrigée d'un facteur 1,35 pour le détour des
- * routes. Voiture à 30 km/h de moyenne en agglomération, plus 4 minutes pour
- * sortir et se garer ; vélo à 15 km/h. Le lien « itinéraire » donne le vrai temps.
+ * Trajet entre un logement et un lieu de travail : par la route quand il a
+ * déjà été calculé (voir routes.ts), sinon estimé à vol d'oiseau (× 1,35 pour
+ * les détours, 30 km/h de moyenne en voiture avec 4 min pour se garer,
+ * 15 km/h à vélo).
  */
 export function trajet(depuis: { lat: number; lon: number }, vers: Lieu): Trajet {
   const km = distanceKm(depuis, vers) * 1.35
+  const voiture = routeConnue(depuis, vers, 'voiture')
+  const velo = routeConnue(depuis, vers, 'velo')
   return {
-    km: Math.round(km * 10) / 10,
-    voiture: Math.round(4 + (km / 30) * 60),
-    velo: Math.round((km / 15) * 60),
+    km: voiture?.km || Math.round(km * 10) / 10,
+    voiture: voiture ? voiture.min + 2 : Math.round(4 + (km / 30) * 60),
+    velo: velo?.min ?? Math.round((km / 15) * 60),
+    reel: voiture != null,
   }
 }
 
