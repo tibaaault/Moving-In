@@ -57,7 +57,9 @@ les données.
   trafic) et gardés sur le téléphone ; estimation à vol d'oiseau en
   attendant ou hors ligne.
 - **Fiche** : alertes, coût réel (et prix au m² comparé à nos annonces de
-  taille proche), trajets, **ce qu'il y a autour** (métro,
+  taille proche), **carburant pour aller travailler** (aller-retour de
+  chacun, 19 jours par mois : le Vieux-Lille et la Pévèle se comparent
+  enfin à coût égal, aussi dans « Comparer » et « Budget »), trajets, **ce qu'il y a autour** (métro,
   tram, gare, V'Lille, bus, courses, boulangerie, pharmacie, parc, d'après
   OpenStreetMap), score, avis de chacun, checklist
   de visite, **message prêt à envoyer à l'annonceur** (avec les questions

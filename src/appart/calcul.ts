@@ -264,6 +264,37 @@ export function trajetsMembres(a: Annonce, membres: Membre[]): { membre: Membre;
     .map((m) => ({ membre: m, trajet: trajet(depuis, m.travail!) }))
 }
 
+// --- Coût des trajets ---------------------------------------------------------
+
+/** Jours au travail par mois : 5 semaines de congés et les jours fériés déduits. */
+export const JOURS_TRAVAIL_MOIS = 19
+/** Carburant seulement (la voiture, on l'a de toute façon) : 6,5 L/100 km à 1,80 €/L. */
+export const EUROS_PAR_KM = 0.117
+
+export interface CoutTrajets {
+  /** Chacun avec sa voiture. */
+  total: number
+  /** À deux dans la même voiture : le plus long des deux trajets. */
+  ensemble: number
+  parMembre: { membre: Membre; km: number; euros: number }[]
+  /** Distances calculées par la route pour tout le monde. */
+  reel: boolean
+}
+
+/** Le carburant pour aller travailler, aller et retour, chaque mois. */
+export function coutTrajets(a: Annonce, membres: Membre[]): CoutTrajets | null {
+  const t = trajetsMembres(a, membres)
+  if (!t.length) return null
+  const mois = (km: number) => Math.round(km * 2 * JOURS_TRAVAIL_MOIS * EUROS_PAR_KM)
+  const parMembre = t.map(({ membre, trajet }) => ({ membre, km: trajet.km, euros: mois(trajet.km) }))
+  return {
+    total: parMembre.reduce((s, m) => s + m.euros, 0),
+    ensemble: mois(Math.max(...parMembre.map((m) => m.km))),
+    parMembre,
+    reel: t.every((x) => x.trajet.reel),
+  }
+}
+
 /**
  * Score sur 100. Une composante inconnue (pas encore visité, adresse non
  * localisée) est ignorée et son poids réparti sur les autres, plutôt que de

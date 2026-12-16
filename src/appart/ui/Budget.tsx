@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Card } from '../../ui/components'
-import { coutEntree, coutMensuel, estElimine, loyerCC, loyerMaxRevenus } from '../calcul'
+import { coutEntree, coutMensuel, coutTrajets, estElimine, loyerCC, loyerMaxRevenus } from '../calcul'
 import { majMembre, majReglages } from '../db'
 import { bilanAchats } from '../meubler'
 import { BUDGET_IDEAL, BUDGET_MAX, STATUTS_ACTIFS } from '../regles'
@@ -144,6 +144,7 @@ export function Budget({ ctx }: { ctx: Ctx }) {
             {actives.map((a) => {
               const mensuel = coutMensuel(a)!
               const entree = coutEntree(a, r.demenagement ?? 300)
+              const carburant = coutTrajets(a, membres)
               return (
                 <Card key={a.id} className="!p-4">
                   <div className="font-semibold">{a.titre || 'Sans titre'}</div>
@@ -151,6 +152,12 @@ export function Budget({ ctx }: { ctx: Ctx }) {
                     <span className="text-muted">Par mois</span>
                     <span className="font-semibold tabular-nums">{euros(mensuel)}</span>
                   </div>
+                  {carburant && (
+                    <div className="mt-1 flex justify-between text-sm">
+                      <span className="text-muted">Avec le carburant pour le travail</span>
+                      <span className="tabular-nums">{euros(mensuel + carburant.total)}</span>
+                    </div>
+                  )}
                   <div className="mt-1 flex justify-between text-sm">
                     <span className="text-muted">À l’entrée</span>
                     <span className="font-semibold tabular-nums">{euros(entree.total)}</span>
@@ -166,7 +173,8 @@ export function Budget({ ctx }: { ctx: Ctx }) {
             })}
           </div>
           <p className="mt-2 text-xs text-muted">
-            Par mois : loyer, charges, énergie estimée selon le DPE et assurance habitation.
+            Par mois : loyer, charges, énergie estimée selon le DPE et assurance habitation. Le carburant compte
+            l’aller-retour de chacun jusqu’au travail, 19 jours par mois.
           </p>
         </>
       )}

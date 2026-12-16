@@ -6,6 +6,9 @@ import {
   ASSURANCE_MENSUELLE,
   coutEntree,
   coutMensuel,
+  coutTrajets,
+  EUROS_PAR_KM,
+  JOURS_TRAVAIL_MOIS,
   energieMensuelle,
   joursDepuis,
   lienItineraire,
@@ -66,6 +69,7 @@ export function Detail({
   const entree = coutEntree(a, foyer.reglages.demenagement ?? 300)
   const cc = loyerCC(a)
   const energie = energieMensuelle(a)
+  const carburant = coutTrajets(a, membres)
 
   const [erreur, setErreur] = useState<string | null>(null)
 
@@ -199,6 +203,23 @@ export function Detail({
               : `${Math.abs(repere.ecart)} % ${repere.ecart > 0 ? 'plus cher' : 'moins cher'}`}{' '}
             que nos {repere.n} annonces de taille proche ({repere.mediane.toFixed(2).replace('.', ',')} €/m² en médiane).
           </p>
+        )}
+        {carburant && coutMensuel(a) != null && (
+          <>
+            {carburant.parMembre.map((m) => (
+              <Ligne
+                key={m.membre.user_id}
+                label={`Carburant ${m.membre.prenom} (2 × ${m.km.toFixed(1).replace('.', ',')} km)`}
+                valeur={`≈ ${euros(m.euros)}`}
+              />
+            ))}
+            <Ligne label="Avec les trajets" valeur={euros(coutMensuel(a)! + carburant.total)} fort />
+            <p className="mt-1 text-xs text-muted">
+              Carburant seulement ({String(EUROS_PAR_KM).replace('.', ',')} €/km, {JOURS_TRAVAIL_MOIS} jours de travail par mois),
+              distances {carburant.reel ? 'par la route' : 'estimées à vol d’oiseau'}.
+              {carburant.parMembre.length > 1 && ` Dans la même voiture : ≈\u00a0${euros(carburant.ensemble)} à deux.`}
+            </p>
+          </>
         )}
       </Card>
 

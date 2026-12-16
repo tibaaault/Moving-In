@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { coutEntree, coutMensuel, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
+import { coutEntree, coutMensuel, coutTrajets, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
 import { CRITERES, CUISINES, PARKINGS, STATUTS, STATUTS_ACTIFS } from '../regles'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
@@ -32,9 +32,22 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
     return notes.length ? notes.reduce((s, n) => s + n, 0) / notes.length : null
   }
 
+  // Ce qui sort chaque mois, carburant pour aller travailler compris.
+  const avecTrajets = (a: Annonce) => {
+    const m = coutMensuel(a)
+    const t = coutTrajets(a, membres)
+    return m == null || !t ? null : m + t.total
+  }
+
   const lignes: LigneTableau[] = [
     { label: 'Loyer CC', valeur: (a) => euros(loyerCC(a)), nombre: loyerCC, meilleur: 'min' },
     { label: 'Coût réel / mois', valeur: (a) => euros(coutMensuel(a)), nombre: coutMensuel, meilleur: 'min' },
+    {
+      label: '+ carburant',
+      valeur: (a) => euros(avecTrajets(a)),
+      nombre: avecTrajets,
+      meilleur: 'min',
+    },
     { label: 'Surface', valeur: (a) => (a.surface ? `${a.surface} m²` : '—'), nombre: (a) => a.surface, meilleur: 'max' },
     {
       label: '€/m² HC',

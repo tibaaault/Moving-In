@@ -3,6 +3,7 @@ import { lireAnnonce } from '../parse'
 import {
   alertes,
   coutEntree,
+  coutTrajets,
   depasseEncadrement,
   energieMensuelle,
   loyerMaxRevenus,
@@ -157,5 +158,27 @@ describe('calculs', () => {
     expect(coutEntree(annonce({ frais_agence: 500 }), 300)).toEqual({
       depot: 750, agence: 500, premierLoyer: 800, demenagement: 300, total: 2350,
     })
+  })
+})
+
+describe('coût des trajets', () => {
+  const membre = (prenom: string, lat: number, lon: number): Membre =>
+    ({ foyer_id: 'f', user_id: prenom, prenom, travail: { label: prenom, lat, lon }, revenu: null, dossier: {}, created_at: '' }) as unknown as Membre
+
+  it('compte le carburant aller-retour de chacun, et le trajet commun', () => {
+    const a = annonce({ lat: 50.6405, lon: 3.0635 })
+    const c = coutTrajets(a, [membre('Thibault', 50.6466, 3.1443), membre('Lou', 50.6224, 3.1397)])!
+    expect(c.parMembre).toHaveLength(2)
+    // 5,8 km à vol d'oiseau, × 1,35 : 7,8 km, aller-retour 19 jours à 0,117 €/km ≈ 34 €.
+    expect(c.parMembre[0].km).toBeCloseTo(7.8, 0)
+    expect(c.parMembre[0].euros).toBe(34)
+    expect(c.total).toBe(c.parMembre[0].euros + c.parMembre[1].euros)
+    expect(c.ensemble).toBe(Math.max(...c.parMembre.map((m) => m.euros)))
+    expect(c.reel).toBe(false)
+  })
+
+  it('ne dit rien sans adresse ni lieu de travail', () => {
+    expect(coutTrajets(annonce(), [membre('Lou', 50.6, 3.1)])).toBeNull()
+    expect(coutTrajets(annonce({ lat: 50.6, lon: 3 }), [])).toBeNull()
   })
 })
