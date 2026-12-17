@@ -83,6 +83,7 @@ describe('export', async () => {
     annonces: [annonce({ titre: 'T2 "lumineux"; calme', loyer_hc: 790.5, lat: 50.6405, lon: 3.0635, url: 'https://x' })],
     avis: [],
     achats: [],
+    cartons: [],
   }
 
   it('produit un CSV lisible par Excel en français', () => {

@@ -201,3 +201,23 @@ export interface Edl {
   /** Date de l'état des lieux officiel (AAAA-MM-JJ). */
   fait_le?: string
 }
+
+export type StatutCarton = 'pret' | 'arrive' | 'deballe'
+
+/** Un carton du déménagement, numéroté, avec la pièce où il va. */
+export interface Carton {
+  id: string
+  foyer_id: string
+  numero: number
+  piece: string
+  contenu: string
+  /** Prénom de celui ou celle chez qui il a été fait. */
+  chez: string | null
+  fragile: boolean
+  /** À ouvrir en premier. */
+  urgent: boolean
+  statut: StatutCarton
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}

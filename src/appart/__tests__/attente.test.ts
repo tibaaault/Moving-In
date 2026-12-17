@@ -10,6 +10,7 @@ const donnees = {
   annonces: [annonce, { ...annonce, id: 'b' }],
   avis: [{ annonce_id: 'a', user_id: 'u', foyer_id: 'f', notes: { calme: 2 }, commentaire: null }],
   achats: [],
+  cartons: [],
 } as Donnees
 
 describe('file d’attente hors ligne', () => {

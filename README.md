@@ -121,7 +121,11 @@ les données.
   sites), arnaques, guide des
   secteurs avec les trajets, **bail** (ce qu'il doit contenir, clauses sans
   effet, lettre de congé avec le préavis calculé : 1 mois en zone tendue),
-  rétroplanning du déménagement avec les dates, et **liste pour
+  rétroplanning du déménagement avec les dates, **cartons** numérotés
+  (pièce d'arrivée avec sa couleur de scotch, contenu, fragile, à ouvrir en
+  premier, fait chez qui ; « où est la bouilloire ? » les retrouve, ils
+  passent de prêt à arrivé puis déballé, et les étiquettes s'impriment en
+  A4), et **liste pour
   meubler** le logement vide : objets de base par pièce, priorités (premier
   soir, premier mois, plus tard), budget estimé et dépensé, où acheter.
   Les **dimensions** notées pour un objet (le canapé qu'on a déjà, l'armoire

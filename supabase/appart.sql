@@ -14,7 +14,7 @@
 --  Pour tout retirer :
 --    select cron.unschedule('appart-rappels-visites');
 --    drop table if exists public.appart_rappels, public.appart_abonnements, public.appart_vapid,
---      public.appart_achats, public.appart_avis,
+--      public.appart_cartons, public.appart_achats, public.appart_avis,
 --      public.appart_annonces, public.appart_membres, public.appart_foyers cascade;
 --    drop function if exists public.appart_est_membre(uuid),
 --      public.appart_creer_foyer(text, text), public.appart_rejoindre(text, text),
@@ -486,3 +486,45 @@ alter table public.appart_foyers add column if not exists essai jsonb;
 alter table public.appart_foyers drop constraint if exists appart_foyers_essai_objet;
 alter table public.appart_foyers add constraint appart_foyers_essai_objet
   check (essai is null or jsonb_typeof(essai) = 'object');
+
+-- ============================================================================
+--  Cartons du déménagement : numérotés, avec la pièce où ils vont et ce
+--  qu'ils contiennent (« où est la bouilloire ? »).
+-- ============================================================================
+create table if not exists public.appart_cartons (
+  id         uuid primary key default gen_random_uuid(),
+  foyer_id   uuid not null references public.appart_foyers on delete cascade,
+  numero     integer not null check (numero between 1 and 9999),
+  piece      text not null default 'Divers' check (char_length(piece) between 1 and 40),
+  contenu    text not null default '' check (char_length(contenu) <= 500),
+  -- D'où il part : le prénom de celui ou celle chez qui il a été fait.
+  chez       text check (chez is null or char_length(chez) <= 40),
+  fragile    boolean not null default false,
+  -- À ouvrir en premier (draps, bouilloire, papier toilette…).
+  urgent     boolean not null default false,
+  statut     text not null default 'pret' check (statut in ('pret', 'arrive', 'deballe')),
+  created_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (foyer_id, numero)
+);
+revoke all on public.appart_cartons from anon;
+grant select, insert, update, delete on public.appart_cartons to authenticated;
+alter table public.appart_cartons enable row level security;
+drop policy if exists "appart cartons du foyer" on public.appart_cartons;
+create policy "appart cartons du foyer" on public.appart_cartons
+  for all to authenticated
+  using (public.appart_est_membre(foyer_id))
+  with check (public.appart_est_membre(foyer_id));
+drop trigger if exists appart_cartons_touch on public.appart_cartons;
+create trigger appart_cartons_touch before update on public.appart_cartons
+  for each row execute function public.appart_touch();
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'appart_cartons'
+  ) then
+    alter publication supabase_realtime add table public.appart_cartons;
+  end if;
+end $$;

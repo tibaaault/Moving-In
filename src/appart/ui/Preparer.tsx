@@ -9,6 +9,7 @@ import type { Membre } from '../types'
 import type { Ctx } from './contexte'
 import { Case, copier, Titre } from './kit'
 import { Bail } from './Bail'
+import { Cartons } from './Cartons'
 import { Meubler } from './Meubler'
 
 import { dateCourte, echeanceTache, entreeVisee, dateMoyenne, aujourdhui, type Section } from '../etapes'
@@ -20,6 +21,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'secteurs', label: 'Secteurs' },
   { id: 'bail', label: 'Bail' },
   { id: 'demenagement', label: 'Déménagement' },
+  { id: 'cartons', label: 'Cartons' },
   { id: 'meubler', label: 'Meubler' },
 ]
 
@@ -46,6 +48,7 @@ export function Preparer({ ctx, section, onSection, onEssai }: { ctx: Ctx; secti
       {section === 'secteurs' && <Secteurs ctx={ctx} />}
       {section === 'bail' && <Bail ctx={ctx} />}
       {section === 'demenagement' && <Demenagement ctx={ctx} />}
+      {section === 'cartons' && <Cartons ctx={ctx} />}
       {section === 'meubler' && <Meubler ctx={ctx} onEssai={onEssai} />}
     </div>
   )

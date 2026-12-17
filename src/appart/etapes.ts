@@ -8,7 +8,7 @@ import { piecesDossier } from './conseils'
 import { TACHES } from './regles'
 import type { Annonce, Membre, Reglages } from './types'
 
-export type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'bail' | 'demenagement' | 'meubler'
+export type Section = 'dossier' | 'aides' | 'chercher' | 'secteurs' | 'bail' | 'demenagement' | 'cartons' | 'meubler'
 
 const JOUR = 86_400_000
 

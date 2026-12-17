@@ -11,7 +11,7 @@ import { photosEdl } from './edl'
 import { oublierFiles, type Operation } from './attente'
 import { oublierPlanEssai } from './essai'
 import { oublierPhoto, oublierToutesPhotos, photoGardee } from './photosAttente'
-import type { Achat, Annonce, AnnonceSaisie, Avis, Edl, Foyer, Lieu, Membre, Reglages } from './types'
+import type { Achat, Annonce, Carton, AnnonceSaisie, Avis, Edl, Foyer, Lieu, Membre, Reglages } from './types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -90,6 +90,7 @@ export interface Donnees {
   annonces: Annonce[]
   avis: Avis[]
   achats: Achat[]
+  cartons: Carton[]
 }
 
 export async function monFoyer(userId: string): Promise<string | null> {
@@ -111,12 +112,13 @@ export async function rejoindre(code: string, prenom: string): Promise<string> {
 }
 
 export async function charger(foyerId: string): Promise<Donnees> {
-  const [f, m, a, v, h] = await Promise.all([
+  const [f, m, a, v, h, c] = await Promise.all([
     db().from('appart_foyers').select('id, nom, code, reglages, essai').eq('id', foyerId).single(),
     db().from('appart_membres').select('*').eq('foyer_id', foyerId).order('created_at'),
     db().from('appart_annonces').select('*').eq('foyer_id', foyerId).order('created_at', { ascending: false }),
     db().from('appart_avis').select('*').eq('foyer_id', foyerId),
     db().from('appart_achats').select('*').eq('foyer_id', foyerId).order('created_at'),
+    db().from('appart_cartons').select('*').eq('foyer_id', foyerId).order('numero'),
   ])
   return {
     foyer: verifie(f) as Foyer,
@@ -132,6 +134,7 @@ export async function charger(foyerId: string): Promise<Donnees> {
     avis: verifie(v) as Avis[],
     // Si la table manque (base pas encore migrée), on continue sans elle.
     achats: h.error ? [] : ((h.data ?? []) as Achat[]),
+    cartons: c.error ? [] : ((c.data ?? []) as Carton[]),
   }
 }
 
@@ -148,7 +151,7 @@ export function lireCache(userId: string): Donnees | null {
     const brut = localStorage.getItem(CLE_CACHE + userId)
     if (!brut) return null
     const d = JSON.parse(brut) as Donnees
-    return { ...d, achats: d.achats ?? [], annonces: d.annonces.map((x) => ({ ...x, photos: x.photos ?? [], edl: x.edl ?? {} })) }
+    return { ...d, achats: d.achats ?? [], cartons: d.cartons ?? [], annonces: d.annonces.map((x) => ({ ...x, photos: x.photos ?? [], edl: x.edl ?? {} })) }
   } catch {
     return null
   }
@@ -179,7 +182,7 @@ function oublierCache() {
  */
 export function ecouterFoyer(foyerId: string, surChangement: () => void): () => void {
   const canal = db().channel(`foyer-${foyerId}`)
-  for (const table of ['appart_annonces', 'appart_avis', 'appart_membres', 'appart_achats'])
+  for (const table of ['appart_annonces', 'appart_avis', 'appart_membres', 'appart_achats', 'appart_cartons'])
     canal.on('postgres_changes', { event: '*', schema: 'public', table, filter: `foyer_id=eq.${foyerId}` }, surChangement)
   canal.on('postgres_changes', { event: '*', schema: 'public', table: 'appart_foyers', filter: `id=eq.${foyerId}` }, surChangement)
   canal.subscribe()
@@ -390,6 +393,34 @@ export async function majAchat(id: string, patch: Partial<Achat>) {
 
 export async function supprimerAchat(id: string) {
   verifie(await db().from('appart_achats').delete().eq('id', id))
+}
+
+// --- Cartons ---------------------------------------------------------------
+
+/**
+ * Un carton de plus, avec le numéro suivant. Si l'autre vient d'en créer un
+ * au même moment avec ce numéro, on prend le suivant.
+ */
+export async function creerCarton(foyerId: string, userId: string, c: Partial<Carton>): Promise<Carton> {
+  for (let essai = 0; ; essai++) {
+    const r = await db().from('appart_cartons').select('numero').eq('foyer_id', foyerId).order('numero', { ascending: false }).limit(1)
+    const numero = ((verifie(r) as { numero: number }[])[0]?.numero ?? 0) + 1
+    const res = await db()
+      .from('appart_cartons')
+      .insert({ ...c, numero, foyer_id: foyerId, created_by: userId })
+      .select()
+      .single()
+    if (res.error?.code === '23505' && essai < 3) continue
+    return verifie(res) as Carton
+  }
+}
+
+export async function majCarton(id: string, patch: Partial<Carton>) {
+  verifie(await db().from('appart_cartons').update(patch).eq('id', id))
+}
+
+export async function supprimerCarton(id: string) {
+  verifie(await db().from('appart_cartons').delete().eq('id', id))
 }
 
 // --- Géocodage -------------------------------------------------------------
