@@ -27,6 +27,7 @@ export const PARKINGS: { id: Parking; label: string }[] = [
   { id: 'box', label: 'Box / garage fermé' },
   { id: 'souterrain', label: 'Place en sous-sol' },
   { id: 'exterieur', label: 'Place extérieure privée' },
+  { id: 'a_cote', label: 'Box loué à côté' },
   { id: 'aucun', label: 'Aucun' },
 ]
 

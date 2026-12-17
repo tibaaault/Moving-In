@@ -82,7 +82,8 @@ export interface Foyer {
   essai?: Plan | null
 }
 
-export type Parking = 'aucun' | 'exterieur' | 'souterrain' | 'box'
+/** `a_cote` : pas de place avec le logement, mais un box ou une place louée à part tout près. */
+export type Parking = 'aucun' | 'exterieur' | 'souterrain' | 'box' | 'a_cote'
 export type Stationnement = 'facile' | 'moyen' | 'difficile'
 export type Cuisine = 'equipee' | 'amenagee' | 'nue'
 export type Statut =

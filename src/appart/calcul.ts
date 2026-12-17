@@ -204,6 +204,15 @@ export function alertes(a: Annonce, reglages: Reglages = {}): Alerte[] {
   if (d) out.push(d)
   if (a.parking == null)
     out.push({ niveau: 'info', texte: 'Parking à vérifier' })
+  if (a.parking === 'aucun')
+    out.push({ niveau: 'info', texte: 'Un box à louer tout près ? Choisissez « Box loué à côté » dans la fiche, avec son prix.' })
+  if (a.parking === 'a_cote')
+    out.push({
+      niveau: a.parking_prix ? 'info' : 'attention',
+      texte: a.parking_prix
+        ? 'Box loué à part : à réserver avant de signer le bail'
+        : 'Box loué à part : notez son prix dans la fiche pour le compter dans le budget',
+    })
   if (a.meuble == null) out.push({ niveau: 'info', texte: 'Meublé ou non ? À vérifier' })
   if (estEncadree(a.ville) && !a.loyer_ref_majore)
     out.push({ niveau: 'info', texte: 'Loyer de référence majoré absent de l’annonce' })
@@ -249,6 +258,7 @@ export function scoreAtouts(a: Annonce): number {
   let s = 0
   if (a.balcon) s += 35
   if (a.parking === 'box' || a.parking === 'souterrain') s += 35
+  else if (a.parking === 'a_cote') s += 25
   else if (a.parking === 'exterieur') s += 20
   if (a.stationnement === 'facile') s += 20
   else if (a.stationnement === 'moyen') s += 10

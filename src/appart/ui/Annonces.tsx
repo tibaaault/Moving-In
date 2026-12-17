@@ -212,7 +212,7 @@ export function Annonces({
                       {euros(loyerCC(a))} CC
                       {a.surface ? ` · ${a.surface} m²` : ''}
                       {a.balcon ? ' · balcon' : ''}
-                      {a.parking && a.parking !== 'aucun' ? (a.parking_prix ? ` · parking +${euros(a.parking_prix)}` : ' · parking') : ''}
+                      {a.parking && a.parking !== 'aucun' ? ` · ${a.parking === 'a_cote' ? 'box à côté' : 'parking'}${a.parking_prix ? ` +${euros(a.parking_prix)}` : ''}` : ''}
                     </div>
                   </div>
                   <PastilleScore score={s.total} />

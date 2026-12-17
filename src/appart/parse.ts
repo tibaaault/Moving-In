@@ -195,6 +195,7 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
 
   let parking: Parking | undefined
   if (/(?:pas|sans)\s+(?:de\s+)?(?:parking|garage|stationnement\s+priv)|places?\s+de\s+parking\s*:?\s*0\b/i.test(t)) parking = 'aucun'
+  else if (/(?:location|louer|lou[ée]e?|possibilit[ée])[^.\n]{0,30}(?:parking|\bbox\b|garage|place)[^.\n]{0,30}(?:[àa] proximit[ée]|[àa] c[ôo]t[ée]|dans la rue|voisin|tout proche)|(?:parking|\bbox\b|garage)\s+(?:[àa] louer\s+)?(?:[àa] proximit[ée]|[àa] c[ôo]t[ée]|dans la rue)/i.test(t)) parking = 'a_cote'
   else if (/\bbox\b|garage/i.test(t)) parking = 'box'
   else if (/parking\s+(?:en\s+)?(?:souterrain|sous[\s-]sol)|sous[\s-]sol/i.test(t)) parking = 'souterrain'
   else if (/place\s+de\s+parking|\bparking\b|stationnement\s+priv/i.test(t)) parking = 'exterieur'

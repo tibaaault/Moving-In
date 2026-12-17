@@ -109,6 +109,15 @@ describe('calculs', () => {
     expect(coutEntree(avec).total - coutEntree(sans).total).toBe(70)
   })
 
+  it('accepte un box loué à côté, compté dans le budget', () => {
+    const box = annonce({ parking: 'a_cote', parking_prix: 80 })
+    expect(alertes(box).filter((x) => x.niveau === 'bloquant')).toEqual([])
+    expect(alertes(annonce({ parking: 'a_cote' })).find((x) => x.texte.startsWith('Box loué à part'))?.niveau).toBe('attention')
+    expect(score(box, [], [], {}).atouts).toBeGreaterThan(score(annonce({ parking: 'exterieur' }), [], [], {}).atouts)
+    expect(score(box, [], [], {}).atouts).toBeLessThan(score(annonce({ parking: 'box' }), [], [], {}).atouts)
+    expect(alertes(annonce({ parking: 'aucun' })).some((x) => x.niveau === 'info' && x.texte.includes('Box loué à côté'))).toBe(true)
+  })
+
   it('signale les critères éliminatoires', () => {
     const textes = alertes(annonce({ meuble: true, pieces: 1, parking: 'aucun', loyer_hc: 900 }))
       .filter((x) => x.niveau === 'bloquant')

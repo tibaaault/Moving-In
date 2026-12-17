@@ -34,7 +34,7 @@ export const SECTEURS: Secteur[] = [
       'Animé le soir près des bars',
     ],
     transports: 'Métro et tram à la gare Lille-Flandres ou Rihour, puis ligne 1 vers Villeneuve-d’Ascq. V’Lille partout.',
-    stationnement: 'Difficile : stationnement payant, rues étroites. Exiger une place privée ou un box dans l’annonce.',
+    stationnement: 'Difficile : stationnement payant, rues étroites. Exiger une place privée ou un box dans l’annonce, ou louer un box à part dans la rue (à compter dans le budget).',
     encadre: true,
     communes: ['Lille_59000'],
   },

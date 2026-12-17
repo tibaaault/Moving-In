@@ -290,6 +290,8 @@ export function questionsManquantes(a: Annonce): string[] {
   const q: string[] = []
   if (a.parking == null) q.push('Une place de parking (box ou place privée) est-elle incluse ou louable avec le logement ?')
   else if (a.parking === 'exterieur') q.push('La place de parking est-elle dans une résidence fermée ou sécurisée ?')
+  else if (a.parking === 'aucun' || (a.parking === 'a_cote' && !a.parking_prix))
+    q.push('Connaissez-vous un box ou une place à louer dans l’immeuble ou la rue, et à quel prix ?')
   if (a.charges == null) q.push('À combien s’élèvent les charges, et que comprennent-elles ?')
   if (!a.dpe) q.push('Quelle est la classe énergétique (DPE) du logement ?')
   if (!a.chauffage) q.push('Quel est le mode de chauffage ?')

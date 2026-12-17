@@ -66,7 +66,7 @@ create table if not exists public.appart_annonces (
   surface          numeric,
   pieces           integer,
   meuble           boolean,
-  -- aucun | exterieur | souterrain | box
+  -- aucun | exterieur | souterrain | box | a_cote (box loué à part, tout près)
   parking          text,
   -- facile | moyen | difficile
   stationnement    text,

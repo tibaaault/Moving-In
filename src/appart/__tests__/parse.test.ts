@@ -175,6 +175,14 @@ describe('parking loué en plus', () => {
     expect(prix('Loyer 790 € CC + 60 € pour la place de parking.')).toBe(60)
     expect(prix('Parking en sous-sol en sus : 75,50 € mensuels.')).toBe(75.5)
   })
+  it('reconnaît un box à louer à part, tout près', () => {
+    const a = lireAnnonce('T2 Vieux-Lille 45 m², 780 € CC. Possibilité de louer un box à proximité : 85 € par mois.', JOUR)
+    expect(a.parking).toBe('a_cote')
+    expect(a.parking_prix).toBe(85)
+    expect(lireAnnonce('Garage à louer dans la rue, 90 €/mois en supplément.', JOUR).parking).toBe('a_cote')
+    expect(lireAnnonce('Box fermé au sous-sol de la résidence.', JOUR).parking).toBe('box')
+  })
+
   it('ne prend ni le loyer ni un nombre de places', () => {
     expect(prix(exemples.leboncoin)).toBeUndefined()
     expect(prix(exemples.seloger)).toBeUndefined()
