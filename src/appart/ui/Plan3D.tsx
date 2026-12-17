@@ -654,6 +654,8 @@ export default function Plan3D({
 }) {
   const hote = useRef<HTMLDivElement>(null)
   const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
+  /** À hauteur d'yeux : la pièce où se placer (n : pour s'y replacer en la touchant à nouveau). */
+  const [ou, setOu] = useState<{ id: string; n: number } | null>(null)
   const [mursBas, setMursBas] = useState(true)
   // Suivre le soleil : le jour choisi et l'heure (décimale, heure de Paris).
   const [soleil, setSoleil] = useState<{ saison: Saison; heure: number } | null>(null)
@@ -956,9 +958,9 @@ export default function Plan3D({
       const recul = 1.15 * Math.max((largeur / 2) / (Math.tan(demi) * camera.aspect), (profondeur * 0.85 + 1.5) / 2 / Math.tan(demi))
       camera.position.copy(new THREE.Vector3(0.12, 1.15, 0.85).normalize().multiplyScalar(recul).add(new THREE.Vector3(cx, 0, cz)))
     } else {
-      // Comme une photo d'agence : dans un coin de la plus grande pièce (celui le plus
-      // près de sa porte), regard vers le coin opposé.
-      const grande = liste(plan.pieces).sort((a, c) => c.l * c.p - a.l * a.p)[0]
+      // Comme une photo d'agence : dans un coin de la pièce choisie (la plus grande au
+      // départ), celui le plus près de sa porte, regard vers le coin opposé.
+      const grande = (ou && plan.pieces?.[ou.id]) || liste(plan.pieces).sort((a, c) => c.l * c.p - a.l * a.p)[0]
       const vue3 = grande ? coinDeVue(plan, grande) : null
       const [px, pz, vx, vz] = vue3 ? [vue3.x / 100, vue3.y / 100, vue3.vx, vue3.vy] : [cx, cz + 2, 0, -1]
       controls.minPolarAngle = 0.35
@@ -974,8 +976,8 @@ export default function Plan3D({
     }
     controls.update()
     e.rendre()
-    // Recentrer seulement quand on change de vue ou de pièces, pas à chaque meuble déplacé.
-  }, [vue, clePieces])
+    // Recentrer seulement quand on change de vue, de pièce ou de pièces, pas à chaque meuble déplacé.
+  }, [vue, clePieces, ou])
 
   // Lumière : un soleil d'atelier par défaut, ou le vrai soleil de Lille au jour et à l'heure choisis.
   useEffect(() => {
@@ -1066,6 +1068,12 @@ export default function Plan3D({
 
   if (erreur) return <p className="rounded-2xl border border-line p-4 text-sm text-muted">{erreur}</p>
 
+  // Les pièces où l'on tient debout, de la plus grande à la plus petite.
+  const pieces = liste(plan.pieces)
+    .filter((p) => p.l >= 100 && p.p >= 100)
+    .sort((a, c) => c.l * c.p - a.l * a.p)
+  const dansPiece = (ou && plan.pieces?.[ou.id] ? ou.id : pieces[0]?.id) ?? null
+
   /** L'image de la vue, envoyée par le partage du téléphone, ou téléchargée. */
   async function photo() {
     const e = moteur.current
@@ -1133,6 +1141,21 @@ export default function Plan3D({
           ☀️ Soleil
         </button>
       </div>
+      {vue === 'yeux' && pieces.length > 1 && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-sm" role="group" aria-label="Se placer dans une pièce">
+          <span className="text-muted">Se placer :</span>
+          {pieces.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setOu((o) => ({ id: p.id, n: (o?.n ?? 0) + 1 }))}
+              className={`rounded-full border px-2.5 py-1 ${p.id === dansPiece ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line text-muted'}`}
+              aria-pressed={p.id === dansPiece}
+            >
+              {p.nom}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="relative">
         <div ref={hote} className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line" />
         <button
