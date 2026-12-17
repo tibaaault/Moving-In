@@ -832,6 +832,51 @@ export function deplacerPiece(id: string, dx: number, dy: number, meubles: strin
 }
 
 /**
+ * Agrandit (d > 0) ou réduit le logement d'une bande à la ligne x = a (ou
+ * y = a) : ce qui est au-delà se décale de d, ce qui touche la ligne par
+ * devant s'allonge d'autant. Une pièce change ainsi de largeur et ses
+ * voisines suivent, sans trou ni chevauchement ; portes, fenêtres et
+ * meubles au-delà de la ligne suivent aussi. Un balcon à cheval ne bouge pas.
+ */
+export function etirer(axe: 'x' | 'y', a: number, d: number): Modif {
+  return (p) => {
+    const L = axe === 'x' ? 'l' : 'p'
+    const E = 0.5
+    const tous = liste(p.pieces)
+    const etiree = (pc: Piece) => pc[axe] < a - E && pc[axe] + pc[L] >= a - E && pc.type !== 'balcon'
+    // On ne réduit pas une pièce sous 50 cm.
+    const min = Math.max(...tous.filter(etiree).map((pc) => 50 - pc[L]), -Infinity)
+    const dd = Math.round(Math.max(d, min))
+    if (!dd || !tous.length) return p
+    const pieces = Object.fromEntries(
+      tous.map((pc) => [pc.id, pc[axe] >= a - E ? { ...pc, [axe]: pc[axe] + dd } : etiree(pc) ? { ...pc, [L]: pc[L] + dd } : pc]),
+    )
+    // Sur les murs parallèles à l'axe d'une pièce étirée, ce qui est au-delà de la ligne suit.
+    const long: Cote[] = axe === 'x' ? ['n', 's'] : ['o', 'e']
+    const ouvertures = Object.fromEntries(
+      liste(p.ouvertures).map((o) => {
+        const pc = p.pieces?.[o.piece]
+        if (!pc || !etiree(pc) || !long.includes(o.cote)) return [o.id, o]
+        const pos = pc[axe] + o.pos >= a - E ? o.pos + dd : o.pos
+        return [o.id, { ...o, pos: Math.max(0, Math.min(pos, pieces[pc.id][L] - o.largeur)) }]
+      }),
+    )
+    const suivre = (m: Record<string, Meuble> | undefined) =>
+      m && Object.fromEntries(Object.entries(m).map(([k, x]) => [k, x[axe] >= a - E ? { ...x, [axe]: x[axe] + dd } : x]))
+    const dispositions = p.dispositions && Object.fromEntries(Object.entries(p.dispositions).map(([k, v]) => [k, { ...v, meubles: suivre(v.meubles)! }]))
+    return { ...p, pieces, ...(p.ouvertures ? { ouvertures } : {}), ...(p.meubles ? { meubles: suivre(p.meubles) } : {}), ...(dispositions ? { dispositions } : {}) }
+  }
+}
+
+/** Les paires de pièces qui se chevauchent. */
+export function chevauchements(plan: Plan): [string, string][] {
+  const ps = liste(plan.pieces)
+  const out: [string, string][] = []
+  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if (recouvre(boitePiece(ps[i]), boitePiece(ps[j]))) out.push([ps[i].id, ps[j].id])
+  return out
+}
+
+/**
  * Les meubles d'un autre plan, copiés à droite de celui-ci en gardant leur
  * disposition : on les fait ensuite glisser dans les pièces.
  */

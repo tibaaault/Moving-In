@@ -21,6 +21,7 @@ import {
   COULEURS_CATEGORIE,
   COULEURS_MEUBLE,
   changer,
+  chevauchements,
   cotes,
   COTES,
   deplacerPiece,
@@ -28,6 +29,7 @@ import {
   effacerMeubles,
   estFixe,
   etalonner,
+  etirer,
   forme,
   garderDisposition,
   largeurNotee,
@@ -207,6 +209,8 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
   const [points, setPoints] = useState<{ x: number; y: number }[]>([])
   const [longueur, setLongueur] = useState('')
   const [opacite, setOpacite] = useState(0.6)
+  /** Quand une pièce change de taille, les pièces autour suivent (voir etirer). */
+  const [suivre, setSuivre] = useState(true)
   const envois = useRef(0)
   const file = useRef<Promise<void>>(Promise.resolve())
   const geste = useRef<Geste | null>(null)
@@ -276,6 +280,18 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
     memoriser(plan)
     setPlan((p) => modif(p))
     envoyer(modif)
+  }
+  /** Nouvelle largeur (x) ou longueur (y) d'une pièce ; les voisines suivent si on l'a demandé et si rien ne se chevauche. */
+  function redimensionner(pc: Piece, axe: 'x' | 'y', valeur: number) {
+    const seule = changer('pieces', pc.id, axe === 'x' ? { l: valeur } : { p: valeur })
+    if (!suivre) return appliquer(seule)
+    const avec = etirer(axe, axe === 'x' ? pc.x + pc.l : pc.y + pc.p, valeur - (axe === 'x' ? pc.l : pc.p))
+    if (chevauchements(avec(plan)).length > chevauchements(plan).length) {
+      setErreur('Les pièces autour ne peuvent pas suivre sans se chevaucher : seule cette pièce a changé.')
+      return appliquer(seule)
+    }
+    setErreur(null)
+    appliquer(avec)
   }
   function annuler() {
     const avant = historique.current.pop()
@@ -1281,9 +1297,17 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
               options={(Object.keys(TYPES_PIECE) as TypePiece[]).map((t) => [t, TYPES_PIECE[t].label])}
               onChange={(type) => appliquer(changer('pieces', piece.id, { type }))}
             />
-            <ChampCm label="Largeur" valeur={piece.l} min={50} onValide={(l) => appliquer(changer('pieces', piece.id, { l }))} />
-            <ChampCm label="Longueur" valeur={piece.p} min={50} onValide={(p) => appliquer(changer('pieces', piece.id, { p }))} />
+            <ChampCm label="Largeur" valeur={piece.l} min={50} onValide={(l) => redimensionner(piece, 'x', l)} />
+            <ChampCm label="Longueur" valeur={piece.p} min={50} onValide={(p) => redimensionner(piece, 'y', p)} />
           </div>
+          {liste(plan.pieces).length > 1 && (
+            <label className="flex min-h-10 items-center gap-2 text-sm">
+              <input type="checkbox" checked={suivre} onChange={(e) => setSuivre(e.target.checked)} className="h-5 w-5 accent-[var(--color-accent)]" />
+              <span>
+                Les pièces autour suivent <span className="text-muted">(à droite et en dessous, portes et meubles compris)</span>
+              </span>
+            </label>
+          )}
           <Liste
             label="Sol"
             valeur={piece.revetement ?? ''}
