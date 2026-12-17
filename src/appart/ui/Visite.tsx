@@ -8,6 +8,7 @@ import { Case, Champ, Etoiles, Titre, Zone } from './kit'
 import { Galerie } from './Photos'
 import { BoutonBoussole } from './Boussole'
 import { nomCap } from '../soleil'
+import { bruits, quartierGarde } from '../quartier'
 
 function fraiche(ctx: Ctx, a: Annonce): Annonce {
   return ctx.donnees.annonces.find((x) => x.id === a.id) ?? a
@@ -226,6 +227,26 @@ export function NotesCommunes({ ctx, annonce }: { ctx: Ctx; annonce: Annonce }) 
  * Pendant la visite, sur le téléphone : photos, questions, cases à cocher,
  * mesures et avis, sans rien d'autre à l'écran.
  */
+/** Ce qui peut faire du bruit près du logement (vu dans « Autour ») : à écouter sur place. */
+function AEcouter({ annonce: a }: { annonce: Annonce }) {
+  const q = a.lat != null && a.lon != null ? quartierGarde(a.lat, a.lon) : null
+  const liste = q ? bruits(q) : []
+  if (!liste.length) return null
+  return (
+    <Card className="mt-3 !p-4">
+      <div className="text-sm font-medium">À écouter sur place</div>
+      <ul className="mt-1 space-y-1.5">
+        {liste.map((b) => (
+          <li key={b.texte} className="text-sm">
+            <span aria-hidden>{b.icone}</span> {b.texte}
+            <div className="text-xs text-muted">{b.conseil}</div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 export function Visite({ ctx, annonce, onFini }: { ctx: Ctx; annonce: Annonce; onFini: () => void }) {
   const a = fraiche(ctx, annonce)
   const lieu = [a.adresse, a.ville].filter(Boolean).join(', ')
@@ -258,6 +279,8 @@ export function Visite({ ctx, annonce, onFini }: { ctx: Ctx; annonce: Annonce; o
         </a>
       )}
       {a.contact && <p className="mt-1 text-sm text-muted">Contact : {a.contact}</p>}
+
+      <AEcouter annonce={a} />
 
       <Galerie ctx={ctx} annonce={a} camera />
 
