@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { esquisser, gabaritDe, nomType, type Gabarit } from '../esquisse'
+import { esquisser, gabaritDe, lireMesure, nomType, type Gabarit } from '../esquisse'
 import { LISTE_DE_BASE } from '../meubler'
 import { placerTous } from '../placement'
 import { boitePiece, liste, ligneOuverture, meublesDepuisNom, nouveauMeuble, pieceEn, recouvre, surface, verifier, type Plan, type TypePiece } from '../plan'
@@ -89,6 +89,37 @@ describe('esquisse d’après l’annonce', () => {
     const poses = placerTous(plan, items)
     const p = { ...plan, meubles: { ...plan.meubles, ...Object.fromEntries(poses.map((m) => [m.id, m])) } }
     expect(verifier(p).filter((r) => /chevauchent|heurte|masque|dépasse|à côté du plan|aucun côté/.test(r.texte)).map((r) => r.texte)).toEqual([])
+  })
+
+  it('lit une mesure notée en visite', () => {
+    expect(lireMesure('3,2 × 3,8')).toEqual({ a: 320, b: 380 })
+    expect(lireMesure('3.20 x 3.80 m')).toEqual({ a: 320, b: 380 })
+    expect(lireMesure('320 × 410 cm')).toEqual({ a: 320, b: 410 })
+    expect(lireMesure('3m20 sur 3m85')).toEqual({ a: 320, b: 385 })
+    expect(lireMesure('environ 3 m')).toBeNull()
+    expect(lireMesure('12 x 30')).toBeNull()
+    expect(lireMesure('')).toBeNull()
+    expect(gabaritDe({ pieces: 2, surface: 45, balcon: null, cuisine: null, chauffage: null, checklist: { m_chambre: '3,2 × 3,8' } }).chambre).toEqual({ a: 320, b: 380 })
+    // Seulement pour un T2 : une chambre parmi plusieurs, on ne sait pas laquelle.
+    expect(gabaritDe({ pieces: 3, surface: 63, balcon: null, cuisine: null, chauffage: null, checklist: { m_chambre: '3,2 × 3,8' } }).chambre).toBeUndefined()
+  })
+
+  it.each([
+    [{ a: 320, b: 380 }, true],
+    [{ a: 420, b: 290 }, true],
+    [{ a: 250, b: 270 }, false],
+  ])('dessine la chambre mesurée %o', (chambre, wcSepare) => {
+    const gab = g(2, 46, { chambre, wcSepare })
+    const plan = esquisser(gab)
+    const pieces = liste(plan.pieces)
+    const ch = pieces.find((p) => p.type === 'chambre')!
+    expect([ch.l, ch.p].sort()).toEqual([chambre.a, chambre.b].sort())
+    for (let i = 0; i < pieces.length; i++)
+      for (let j = i + 1; j < pieces.length; j++) expect(recouvre(boitePiece(pieces[i]), boitePiece(pieces[j]))).toBe(false)
+    const vus = accessibles(plan)
+    expect(pieces.filter((p) => !vus.has(p.id)).map((p) => p.nom)).toEqual([])
+    expect(verifier(plan).map((r) => r.texte)).toEqual([])
+    expect(Math.abs(surface(plan) - 46) / 46).toBeLessThan(0.15)
   })
 
   it('toujours la même esquisse pour la même annonce', () => {

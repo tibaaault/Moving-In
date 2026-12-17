@@ -105,7 +105,7 @@ export const CHECKLIST: { groupe: string; items: { id: string; label: string }[]
 /** À mesurer pendant la visite : c'est ce qui manque toujours au moment d'acheter les meubles. */
 export const MESURES: { id: string; label: string; aide?: string; exemple?: string }[] = [
   { id: 'm_salon', label: 'Salon : le plus grand mur libre', aide: 'Pour le canapé et le meuble TV' },
-  { id: 'm_chambre', label: 'Chambre : largeur × longueur', aide: 'Un lit 160×200 demande environ 60 cm de passage de chaque côté' },
+  { id: 'm_chambre', label: 'Chambre : largeur × longueur', aide: 'Un lit 160×200 demande environ 60 cm de passage de chaque côté. Pour un T2, l’esquisse du plan reprend ces mesures.', exemple: 'ex. 3,2 × 3,8' },
   { id: 'm_fenetres', label: 'Fenêtres : largeur × hauteur', aide: 'Pour les rideaux et les tringles' },
   { id: 'm_frigo', label: 'Cuisine : place du frigo (l × h)' },
   { id: 'm_lavelinge', label: 'Emplacement du lave-linge (largeur)' },

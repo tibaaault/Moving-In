@@ -1720,6 +1720,11 @@ function FormEsquisse({ depart, onEsquisser }: { depart: Gabarit; onEsquisser: (
             </button>
           )
         })}
+        {depart.chambre && g.pieces === 2 && (
+          <button type="button" className={pastille(!!g.chambre)} aria-pressed={!!g.chambre} onClick={() => maj({ chambre: g.chambre ? null : depart.chambre })}>
+            Chambre mesurée : {(depart.chambre.a / 100).toLocaleString('fr-FR')} × {(depart.chambre.b / 100).toLocaleString('fr-FR')} m
+          </button>
+        )}
       </div>
       <Button className="w-full" disabled={!valide} onClick={() => onEsquisser(g)}>
         Esquisser {g.pieces > 1 ? `ce ${nomType(g.pieces)}` : 'ce studio'} de {g.surface} m²
@@ -1727,6 +1732,7 @@ function FormEsquisse({ depart, onEsquisser }: { depart: Gabarit; onEsquisser: (
       <p className="text-xs text-muted">
         Les pièces sont réparties d’après la surface, avec cuisine, salle de bain et radiateurs déjà posés. Il restera à les
         mettre aux vraies mesures, mais on peut tout de suite y poser nos meubles et regarder en 3D.
+        {g.pieces === 2 && !depart.chambre && ' Notez les mesures de la chambre pendant la visite : l’esquisse les reprendra.'}
       </p>
     </div>
   )

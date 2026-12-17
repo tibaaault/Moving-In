@@ -21,16 +21,31 @@ export interface Gabarit {
   radiateurs: boolean
   /** Cuisine « nue » : l'évier seulement. */
   cuisineNue: boolean
+  /** La chambre mesurée en visite (cm), pour un T2 : elle est dessinée à ces mesures. */
+  chambre?: { a: number; b: number } | null
+}
+
+/**
+ * Deux longueurs notées en visite : « 3,2 × 3,8 », « 3.20 x 3.80 m »,
+ * « 320 × 380 », « 3m20 sur 3m80 ». En centimètres, ou null.
+ */
+export function lireMesure(texte: string | null | undefined): { a: number; b: number } | null {
+  if (!texte) return null
+  const nombres = [...texte.replace(/(\d)\s*m\s*(\d{2})\b/gi, '$1.$2').matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(',', '.')))
+  if (nombres.length < 2) return null
+  const cm = nombres.slice(0, 2).map((v) => Math.round(v < 20 ? v * 100 : v))
+  return cm.every((v) => v >= 150 && v <= 800) ? { a: cm[0], b: cm[1] } : null
 }
 
 /** Une surface habituelle pour un nombre de pièces, quand l'annonce n'en donne pas. */
 const SURFACE_TYPE = [28, 28, 45, 63, 80, 95, 110]
 
-export function gabaritDe(a: Pick<Annonce, 'surface' | 'pieces' | 'balcon' | 'cuisine' | 'chauffage'>): Gabarit {
+export function gabaritDe(a: Pick<Annonce, 'surface' | 'pieces' | 'balcon' | 'cuisine' | 'chauffage'> & { checklist?: Annonce['checklist'] | null }): Gabarit {
   const s = a.surface && a.surface > 0 ? a.surface : null
   const pieces =
     a.pieces && a.pieces > 0 ? Math.min(6, Math.round(a.pieces)) : s ? (s < 32 ? 1 : s < 52 ? 2 : s < 72 ? 3 : s < 90 ? 4 : 5) : 2
   const surface = Math.round(Math.min(200, Math.max(12, s ?? SURFACE_TYPE[pieces])))
+  const chambre = typeof a.checklist?.m_chambre === 'string' ? lireMesure(a.checklist.m_chambre) : null
   return {
     surface,
     pieces,
@@ -39,6 +54,7 @@ export function gabaritDe(a: Pick<Annonce, 'surface' | 'pieces' | 'balcon' | 'cu
     wcSepare: pieces >= 2 && surface >= 35,
     radiateurs: !/\bsol\b|plancher/i.test(a.chauffage ?? ''),
     cuisineNue: a.cuisine === 'nue',
+    ...(chambre && pieces === 2 ? { chambre } : {}),
   }
 }
 
@@ -88,11 +104,19 @@ export function esquisser(g: Gabarit): Plan {
     }
   } else if (n === 1) {
     // Comme le T2 d'exemple : chambre, couloir, salle de bain et WC côte à côte.
-    const Db = g.wcSepare ? 330 : 300
+    let Db = g.wcSepare ? 330 : 300
     let lc = borne(arrondi((borne(9 + g.surface * 0.06, 9, 14) * 1e4) / Db), 270, 450)
     const reste = 110 + 160
-    while (profondeur(S, lc + reste, Db) < 320 && lc > 260) lc -= 10
-    while (profondeur(S, lc + reste, Db) > 520 && lc < 450) lc += 10
+    if (g.chambre) {
+      // Mesurée en visite : la longueur la plus proche de la profondeur habituelle va en profondeur.
+      const { a, b } = g.chambre
+      const [profond, large] = Math.abs(a - Db) <= Math.abs(b - Db) ? [a, b] : [b, a]
+      Db = borne(profond, g.wcSepare ? 280 : 240, 500)
+      lc = borne(large, 200, 600)
+    } else {
+      while (profondeur(S, lc + reste, Db) < 320 && lc > 260) lc -= 10
+      while (profondeur(S, lc + reste, Db) > 520 && lc < 450) lc += 10
+    }
     W = lc + reste
     Ds = Math.max(250, profondeur(S, W, Db))
     arriere = (y) => {
