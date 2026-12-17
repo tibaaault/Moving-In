@@ -1037,6 +1037,8 @@ export default function Plan3D({
       ciel.intensity = 1.6
     }
     e.scene.background = new THREE.Color(soir ? '#1b1f29' : e.fond)
+    // Soleil éteint : inutile de calculer ses ombres.
+    lumiere.castShadow = !soir
     lumiere.position.set(cx + dir.x * taille * 2, Math.max(0.2, dir.y) * taille * 2, cz + dir.z * taille * 2)
     lumiere.target.position.set(cx, 0, cz)
     const ombre = lumiere.shadow.camera
