@@ -109,6 +109,32 @@ describe('détails', () => {
     expect(dateDisponible('dispo mi-décembre', JOUR)).toBe('2026-12-15')
     expect(dateDisponible('Logement libre de suite', JOUR)).toBe(JOUR)
     expect(dateDisponible('Appartement lumineux', JOUR)).toBeUndefined()
+    expect(dateDisponible('Disponibilité immédiate', JOUR)).toBe(JOUR)
+    // « entrée » la pièce, puis la vraie date plus loin.
+    expect(dateDisponible('Comprenant entrée, séjour et chambre. Libre au 1er février 2027.', JOUR)).toBe('2027-02-01')
+  })
+
+  it('lit la cuisine quelle que soit sa forme', () => {
+    expect(lireAnnonce('séjour avec cuisine ouverte équipée (plaque, four)').cuisine).toBe('equipee')
+    expect(lireAnnonce('cuisine américaine entièrement équipée').cuisine).toBe('equipee')
+    expect(lireAnnonce('Cuisine séparée aménagée').cuisine).toBe('amenagee')
+    expect(lireAnnonce('cuisine non équipée').cuisine).toBe('nue')
+    expect(lireAnnonce('Cuisine à équiper, grand séjour').cuisine).toBe('nue')
+  })
+
+  it('lit les fiches d’agence et les annonces de particuliers', () => {
+    const bienici = lireAnnonce('Lille (59000)\n850 € par mois charges comprises\nLoyer : 800 €/mois\nCharges : 50 €/mois')
+    expect([bienici.loyer_hc, bienici.charges]).toEqual([800, 50])
+    const agence = lireAnnonce('Appartement T2 · 47 m² · Lille 59000\nLoyer charges comprises 812 €\ndont charges 52 €\nmeublé : non')
+    expect([agence.ville, agence.loyer_hc, agence.charges, agence.meuble]).toEqual(['Lille', 760, 52, false])
+    const particulier = lireAnnonce('je loue mon 2 pièces de 42m2 à Baisieux, 750e/mois + 30e charges, garage fermé, 2e étage')
+    expect([particulier.loyer_hc, particulier.charges, particulier.etage]).toEqual([750, 30, '2e'])
+  })
+
+  it('lit les charges forfaitaires de SeLoger', () => {
+    const a = lireAnnonce('Lille (59000) Vieux Lille\n890 € CC/mois\nCharges forfaitaires : 50 €/mois\nNon meublé')
+    expect(a.charges).toBe(50)
+    expect(a.loyer_hc).toBe(840)
   })
 
   it('trouve la rue sans prendre « dans la rue le soir »', () => {

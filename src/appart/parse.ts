@@ -59,10 +59,17 @@ const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '
  */
 export function dateDisponible(texte: string, jour = jourLocal()): string | undefined {
   const n = normalise(texte)
-  const cle = n.match(/\b(?:disponible|disponibilite|dispo|libre|liberation|entree)\b/)
-  if (!cle || cle.index == null) return undefined
-  const fenetre = n.slice(cle.index, cle.index + 60)
-  if (/\b(?:immediatement|de suite|tout de suite|des maintenant|maintenant)\b/.test(fenetre)) return jour
+  // « Entrée » est aussi une pièce (« comprenant entrée, séjour… ») : on
+  // essaie chaque mot-clé jusqu'à en trouver un suivi d'une date.
+  for (const cle of n.matchAll(/\b(?:disponible|disponibilite|dispo|libre|liberation|entree)\b/g)) {
+    const d = dateApres(n.slice(cle.index, cle.index + 60), jour)
+    if (d) return d
+  }
+  return undefined
+}
+
+function dateApres(fenetre: string, jour: string): string | undefined {
+  if (/\b(?:immediate(?:ment)?|de suite|tout de suite|des maintenant|maintenant)\b/.test(fenetre)) return jour
   const [ay, am] = jour.split('-').map(Number)
   const annee = (mois: number, y?: string) => {
     if (y) return y.length === 2 ? 2000 + Number(y) : Number(y)
@@ -95,7 +102,8 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
   // Espaces insécables et fines : très fréquentes dans les prix copiés.
   const t = brut.replace(/[   ]/g, ' ')
   const out: AnnonceSaisie = { texte_source: brut.trim() || null }
-  const EUR = String.raw`\s*(?:€|euros?|eur\b)`
+  // « 750e/mois » chez les particuliers : un « e » collé au nombre.
+  const EUR = String.raw`\s*(?:€|euros?|eur\b|(?<=\d)e(?![a-zà-ÿ]))`
 
   const url = t.match(/https?:\/\/[^\s<>"]+/)
   if (url) out.url = url[0].replace(/[).,]+$/, '')
@@ -127,7 +135,7 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
   // Charges mensuelles (jamais « hors charges : 790 € » ni « 690 € charges comprises »).
   const charges = cherche(
     t,
-    new RegExp(String.raw`(?:provisions?\s+(?:sur|pour)\s+charges?|(?<!hors\s)(?<!dont\s)\bcharges(?:\s+mensuelles)?(?:\s+locatives)?)\s*:?\s*` + MONTANT + EUR, 'i'),
+    new RegExp(String.raw`(?:provisions?\s+(?:sur|pour)\s+charges?|(?<!hors\s)(?<!dont\s)\bcharges(?:\s+(?:mensuelles|locatives|forfaitaires|r[ée]cup[ée]rables))*)\s*:?\s*` + MONTANT + EUR, 'i'),
     new RegExp(String.raw`dont\s+charges\s*:?\s*` + MONTANT + EUR, 'i'),
     new RegExp(MONTANT + EUR + String.raw`\s*(?:/\s*mois\s*)?(?:de\s+)?(?:provisions?\s+(?:sur|pour)\s+)?charges(?!\s*(?:comprises|incluses|cc\b))`, 'i'),
   )
@@ -138,12 +146,12 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
   const hc = cherche(
     t,
     new RegExp(String.raw`loyer\s+(?:mensuel\s+)?(?:hors\s+charges?|hc)\s*:?\s*` + MONTANT + EUR, 'i'),
-    new RegExp(MONTANT + EUR + String.raw`\s*(?:/\s*mois\s*)?(?:hc\b|hors\s+charges?)`, 'i'),
+    new RegExp(MONTANT + EUR + String.raw`\s*(?:(?:/|par)\s*mois\s*)?(?:hc\b|hors\s+charges?)`, 'i'),
   )
   const cc = cherche(
     t,
     new RegExp(String.raw`loyer\s+(?:mensuel\s+)?(?:charges\s+comprises|cc)\s*:?\s*` + MONTANT + EUR, 'i'),
-    new RegExp(MONTANT + EUR + String.raw`\s*(?:/\s*mois\s*)?(?:cc\b|charges\s+(?:comprises|incluses)|c\.c\.)`, 'i'),
+    new RegExp(MONTANT + EUR + String.raw`\s*(?:(?:/|par)\s*mois\s*)?(?:cc\b|charges\s+(?:comprises|incluses)|c\.c\.)`, 'i'),
     new RegExp(String.raw`(?<!de\s)\bloyer\s*(?:mensuel)?\s*:?\s*` + MONTANT + EUR, 'i'),
     new RegExp(String.raw`\btotal\s*(?:mensuel)?\s*:?\s*` + MONTANT + EUR, 'i'),
     new RegExp(MONTANT + EUR + String.raw`\s*(?:/|par)\s*mois`, 'i'),
@@ -190,7 +198,10 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
 
   // Leboncoin écrit « Meublé / Non meublé » avant la valeur : on retire l'intitulé.
   const sansIntitule = t.replace(/meubl[ée]\s*\/\s*non[\s-]meubl[ée]/gi, '')
-  if (/non[\s-]meubl/i.test(sansIntitule) || /\b(?:location|logement|appartement)\s+vide\b/i.test(sansIntitule)) out.meuble = false
+  // Fiche d'agence : « Meublé : non ».
+  const fiche = sansIntitule.match(/\bmeubl[ée]\s*:\s*(oui|non)\b/i)
+  if (fiche) out.meuble = fiche[1].toLowerCase() === 'oui'
+  else if (/non[\s-]meubl/i.test(sansIntitule) || /\b(?:location|logement|appartement)\s+vide\b/i.test(sansIntitule)) out.meuble = false
   else if (/\bmeubl[ée]e?s?(?![a-zà-ÿ])/i.test(sansIntitule)) out.meuble = true
 
   let parking: Parking | undefined
@@ -216,8 +227,12 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
 
   if (/balcon|terrasse|loggia|jardinet|jardin\s+privatif/i.test(t)) out.balcon = true
 
-  if (/cuisine\s+(?:enti[èe]rement\s+|toute\s+)?[ée]quip[ée]e|cuisine\s+us\s+[ée]quip/i.test(t)) out.cuisine = 'equipee'
-  else if (/cuisine\s+(?:enti[èe]rement\s+)?am[ée]nag[ée]e/i.test(t)) out.cuisine = 'amenagee'
+  // « cuisine ouverte équipée », « cuisine américaine entièrement équipée »…
+  const genre = String.raw`(?:\s+(?:ouverte|am[ée]ricaine|us|s[ée]par[ée]e|ind[ée]pendante|ferm[ée]e|neuve|moderne|r[ée]cente))?`
+  const adverbe = String.raw`\s+(?:enti[èe]rement\s+|toute\s+|bien\s+|tout\s+)?`
+  if (new RegExp(String.raw`cuisine${genre}\s+(?:non\s+[ée]quip|[àa]\s+[ée]quiper|nue\b|vide\b)`, 'i').test(t)) out.cuisine = 'nue'
+  else if (new RegExp(String.raw`cuisine${genre}${adverbe}[ée]quip[ée]e`, 'i').test(t)) out.cuisine = 'equipee'
+  else if (new RegExp(String.raw`cuisine${genre}${adverbe}am[ée]nag[ée]e`, 'i').test(t)) out.cuisine = 'amenagee'
 
   if (/sans\s+ascenseur|pas\s+d['’]ascenseur|ascenseur\s*:?\s*non\b/i.test(t)) out.ascenseur = false
   else if (/\bascenseur\b/i.test(t)) out.ascenseur = true
@@ -238,7 +253,7 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
   // Ville : d'abord un code postal du Nord suivi du nom, sinon un nom connu.
   const n = normalise(t)
   const motif = (v: string) => new RegExp(`\\b${normalise(v).replace(/[-' ]/g, "[\\s\\-']")}\\b`)
-  const cp = t.match(/\b59\d{3}\s+([A-ZÀ-Ÿa-zà-ÿ][A-Za-zÀ-ÿœŒ'’\- ]{1,40}?)(?=\s*(?:[\n,.;()|]|\d|$))/)
+  const cp = t.match(/\b59\d{3}[^\S\n]+([A-ZÀ-Ÿa-zà-ÿ][A-Za-zÀ-ÿœŒ'’\- ]{1,40}?)(?=\s*(?:[\n,.;()|]|\d|$))/)
   if (cp) {
     const nom = normalise(cp[1].trim())
     // « Hellemmes-Lille », « Villeneuve d'Ascq » : on retombe sur le nom connu.
