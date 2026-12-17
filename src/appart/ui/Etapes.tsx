@@ -1,10 +1,23 @@
 import { useMemo, useState } from 'react'
 import { fenetre } from '../calcul'
-import { bilan, dateCourte, dateMoyenne, type Etape, type Section } from '../etapes'
+import { agendaEtapes, bilan, dateCourte, dateMoyenne, type Etape, type Section } from '../etapes'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 
 const MAX = 3
+
+/** Un fichier .ics à ouvrir : le téléphone propose de l'ajouter à l'agenda. */
+function telecharger(ics: string | null, nom: string) {
+  if (!ics) return
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
+  const lien = document.createElement('a')
+  lien.href = url
+  lien.download = nom
+  document.body.appendChild(lien)
+  lien.click()
+  lien.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 function dans(jours: number): string {
   if (jours === 0) return 'aujourd’hui'
@@ -113,6 +126,11 @@ export function OuOnEnEst({
       {b.etapes.length > MAX && (
         <button className="mt-1 text-sm text-accent" onClick={() => setTout(!tout)} aria-expanded={tout}>
           {tout ? 'Réduire' : `+ ${reste} autre${reste > 1 ? 's' : ''} à faire`}
+        </button>
+      )}
+      {b.phase !== 'recherche' && b.etapes.some((e) => e.echeance && !e.retard) && (
+        <button className="mt-1 block text-sm text-accent" onClick={() => telecharger(agendaEtapes(b.etapes), 'demenagement.ics')}>
+          📅 Mettre ces dates dans mon agenda
         </button>
       )}
       {b.conseil && <p className="mt-3 text-xs leading-relaxed text-muted">💡 {b.conseil}</p>}

@@ -25,7 +25,8 @@ les données.
   fenêtre d'emménagement, prochaines étapes (dossiers à finir, alerte à
   créer, simulations d'aides), puis, une fois une annonce acceptée, les
   tâches datées par rapport au jour d'entrée (congé selon le préavis de
-  chacun, déménageurs, box internet, assurance…), en retard en rouge.
+  chacun, déménageurs, box internet, assurance…), en retard en rouge, à
+  mettre d'un geste dans l'agenda du téléphone (rappel la veille à 9 h).
 - **Prochaines visites** jour par jour, avec l'itinéraire de la journée
   et une alerte quand deux visites sont trop rapprochées pour la route.
 - **Mode visite** sur le téléphone : photo directe, questions à poser, cases

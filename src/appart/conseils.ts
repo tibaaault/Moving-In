@@ -338,7 +338,7 @@ function ics2(n: number) {
   return String(n).padStart(2, '0')
 }
 
-function echappe(s: string): string {
+export function echappe(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (c) => `\\${c}`)
 }
 

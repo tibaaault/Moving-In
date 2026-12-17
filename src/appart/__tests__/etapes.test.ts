@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ajouterJours, bilan, echeanceConge, echeanceTache, ecartJours, entreeVisee } from '../etapes'
+import { agendaEtapes, ajouterJours, bilan, echeanceConge, echeanceTache, ecartJours, entreeVisee } from '../etapes'
 import type { Annonce, Membre } from '../types'
 
 function annonce(p: Partial<Annonce> = {}): Annonce {
@@ -100,6 +100,20 @@ describe('bilan', () => {
     expect(b.etapes.map((e) => e.id)).not.toContain('bail')
     expect(b.etapes.map((e) => e.id)).not.toContain('preavis')
     expect(b.etapes.find((e) => e.id === 'edl')?.annonceId).toBe('a')
+  })
+
+  it('met les échéances à venir dans un agenda (.ics), sans celles en retard', () => {
+    const a = annonce({ statut: 'accepte', disponible_le: '2027-02-01' })
+    const b = bilan([a], [membre({ dossier: complet, situation: { contrat: 'cdi', conge: { aucun: true } } })], {}, '2027-01-14')
+    const ics = agendaEtapes(b.etapes, new Date('2027-01-14T10:00:00Z'))!
+    expect(ics.startsWith('BEGIN:VCALENDAR')).toBe(true)
+    expect(ics).toContain('UID:etape-edl@moving-in')
+    expect(ics).toContain('DTSTART;VALUE=DATE:20270201')
+    expect(ics).toContain('DTEND;VALUE=DATE:20270202')
+    expect(ics).not.toContain('etape-demenageurs')
+    expect(ics.split('BEGIN:VEVENT').length - 1).toBe(b.etapes.filter((e) => e.echeance && !e.retard).length)
+    expect(ics).toContain('\r\n')
+    expect(agendaEtapes([])).toBeNull()
   })
 
   it('après l’entrée : ce qu’il reste à faire chez nous', () => {

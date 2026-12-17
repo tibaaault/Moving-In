@@ -4,7 +4,7 @@
 
 import { envoiAuPlusTard, moisPreavis } from './bail'
 import { fenetre } from './calcul'
-import { piecesDossier } from './conseils'
+import { echappe, piecesDossier } from './conseils'
 import { TACHES } from './regles'
 import type { Annonce, Membre, Reglages } from './types'
 
@@ -196,4 +196,37 @@ export function bilan(annonces: Annonce[], membres: Membre[], reglages: Reglages
     conseil =
       'En zone tendue, le locataire sortant ne donne qu’un mois de préavis : les logements libres à une date donnée sont surtout annoncés 3 à 6 semaines avant. Mieux vaut répondre dans la journée.'
   return { phase, entree, jours, dansFenetre, fenetreDepassee, etapes, conseil }
+}
+
+/**
+ * Les échéances à venir, pour l'agenda du téléphone (.ics) : un événement sur
+ * la journée, avec un rappel la veille à 9 h. Le même identifiant d'une fois
+ * sur l'autre : réimporter met à jour au lieu de dupliquer.
+ */
+export function agendaEtapes(etapes: Etape[], maintenant = new Date()): string | null {
+  const datees = etapes.filter((e) => e.echeance && !e.retard)
+  if (!datees.length) return null
+  const stamp = maintenant.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const jour = (iso: string) => iso.slice(0, 10).replace(/-/g, '')
+  const lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Moving In//FR', 'X-WR-CALNAME:Notre déménagement']
+  for (const e of datees) {
+    lignes.push(
+      'BEGIN:VEVENT',
+      `UID:etape-${e.id}@moving-in`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${jour(e.echeance!)}`,
+      `DTEND;VALUE=DATE:${jour(ajouterJours(e.echeance!, 1))}`,
+      `SUMMARY:${echappe(e.texte)}`,
+      ...(e.detail ? [`DESCRIPTION:${echappe(e.detail)}`] : []),
+      'TRANSP:TRANSPARENT',
+      'BEGIN:VALARM',
+      'TRIGGER:-PT15H',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${echappe(`Demain : ${e.texte}`)}`,
+      'END:VALARM',
+      'END:VEVENT',
+    )
+  }
+  lignes.push('END:VCALENDAR')
+  return lignes.join('\r\n')
 }
