@@ -3,7 +3,7 @@ import { Button, Card } from '../../ui/components'
 import { couleurPiece, texteSur } from '../cartons'
 import { majReglages } from '../db'
 import { entreeVisee } from '../etapes'
-import { CHARGEMENT, KIT, m3, pagePanneaux, panneaux, volumeDemenagement, VOLUME_CARTON, VRAC } from '../jourj'
+import { CARTONS_PAR_PERSONNE, CHARGEMENT, KIT, m3, pagePanneaux, panneaux, volumeDemenagement, VOLUME_CARTON, VRAC } from '../jourj'
 import type { Ctx } from './contexte'
 import { Case, Titre } from './kit'
 
@@ -51,19 +51,19 @@ export function JourJ({ ctx }: { ctx: Ctx }) {
         <dl className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           <div className="flex justify-between gap-3">
             <dt>
-              {v.cartons} cartons{v.cartonsEstimes ? ' (estimés)' : ''} × {VOLUME_CARTON.toLocaleString('fr-FR')} m³
+              {v.cartons} cartons{v.cartonsEstimes ? (v.numerotes ? ` (dont ${v.numerotes} numérotés)` : ' (estimés)') : ''} × {VOLUME_CARTON.toLocaleString('fr-FR')}{'\u00a0'}m³
             </dt>
-            <dd className="tabular-nums">{m3(v.volumeCartons)}</dd>
+            <dd className="whitespace-nowrap tabular-nums">{m3(v.volumeCartons)}</dd>
           </div>
           <div className="flex justify-between gap-3">
             <dt>
               {v.meubles.length ? `${v.meubles.length} meuble${v.meubles.length > 1 ? 's' : ''} et appareils` : 'Meubles'}
             </dt>
-            <dd className="tabular-nums">{m3(v.volumeMeubles)}</dd>
+            <dd className="whitespace-nowrap tabular-nums">{m3(v.volumeMeubles)}</dd>
           </div>
           <div className="flex justify-between gap-3 text-muted">
-            <dt>Vrac : sacs, plantes, vélo (+{Math.round(VRAC * 100)} %)</dt>
-            <dd className="tabular-nums">{m3(v.vrac)}</dd>
+            <dt>Vrac : sacs, plantes, vélo (+{Math.round(VRAC * 100)}{'\u00a0'}%)</dt>
+            <dd className="whitespace-nowrap tabular-nums">{m3(v.vrac)}</dd>
           </div>
         </dl>
         {v.meubles.length > 0 && (
@@ -83,7 +83,7 @@ export function JourJ({ ctx }: { ctx: Ctx }) {
           </details>
         )}
         <p className="mt-2 text-xs leading-relaxed text-muted">
-          {v.cartonsEstimes ? 'Aucun carton numéroté pour l’instant : on compte 15 cartons chacun. ' : ''}
+          {v.cartonsEstimes ? `Tant que moins de ${v.cartons} cartons sont numérotés, on en compte ${CARTONS_PAR_PERSONNE} chacun. ` : ''}
           {v.meubles.length ? '' : 'Aucun meuble marqué « On l’a déjà » ou « Acheté » dans « Meubler ». '}
           Un camion ne se remplit jamais à fond : on garde 20 % de marge. Dans le Vieux-Lille, les rues sont étroites : un 12 m³ s’y faufile mieux qu’un 20 m³.
         </p>

@@ -61,6 +61,13 @@ describe('jour J', () => {
     expect(enorme.voyages).toBe(2)
   })
 
+  it('compte au moins l’estimation tant que tout n’est pas numéroté', () => {
+    const debut = volumeDemenagement([{ chez: 'Lou' }, { chez: null }, { chez: null }], [])
+    expect(debut.cartons).toBe(2 * CARTONS_PAR_PERSONNE)
+    expect(debut.numerotes).toBe(3)
+    expect(debut.cartonsEstimes).toBe(true)
+  })
+
   it('compte les cartons par lieu de départ', () => {
     const v = volumeDemenagement([{ chez: 'Lou' }, { chez: 'Thibault' }, { chez: 'Lou' }, { chez: null }], [])
     expect(v.parLieu).toEqual([

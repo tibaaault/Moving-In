@@ -66,8 +66,10 @@ export const CAMIONS: Camion[] = [
 
 export interface Volume {
   cartons: number
-  /** Les cartons sont-ils estimés (aucun n'est encore numéroté) ? */
+  /** Les cartons sont-ils estimés (moins de numérotés que l'estimation) ? */
   cartonsEstimes: boolean
+  /** Combien sont déjà numérotés. */
+  numerotes: number
   volumeCartons: number
   meubles: { nom: string; v: number; dimensions: boolean }[]
   volumeMeubles: number
@@ -86,8 +88,10 @@ export interface Volume {
  * plus une part de vrac ; et le plus petit camion où cela tient.
  */
 export function volumeDemenagement(cartons: Pick<Carton, 'chez'>[], achats: Pick<Achat, 'nom' | 'statut' | 'dimensions'>[], personnes = 2): Volume {
-  const cartonsEstimes = cartons.length === 0
-  const n = cartonsEstimes ? CARTONS_PAR_PERSONNE * Math.max(1, personnes) : cartons.length
+  // On réserve le camion avant d'avoir tout emballé : au moins l'estimation.
+  const estimation = CARTONS_PAR_PERSONNE * Math.max(1, personnes)
+  const cartonsEstimes = cartons.length < estimation
+  const n = Math.max(cartons.length, estimation)
   const volumeCartons = n * VOLUME_CARTON
   const meubles = achats
     .filter((a) => a.statut === 'deja' || a.statut === 'achete')
@@ -105,6 +109,7 @@ export function volumeDemenagement(cartons: Pick<Carton, 'chez'>[], achats: Pick
   return {
     cartons: n,
     cartonsEstimes,
+    numerotes: cartons.length,
     volumeCartons: arrondi1(volumeCartons),
     meubles: meubles.map((m) => ({ ...m, v: arrondi1(m.v) })),
     volumeMeubles: arrondi1(volumeMeubles),
@@ -117,7 +122,7 @@ export function volumeDemenagement(cartons: Pick<Carton, 'chez'>[], achats: Pick
 }
 
 /** « 1,9 m³ » */
-export const m3 = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m³`
+export const m3 = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}\u00a0m³`
 
 // --- Le kit du premier soir et le camion --------------------------------------------
 
