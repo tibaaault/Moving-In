@@ -163,6 +163,8 @@ export const TACHES: { groupe: string; items: { id: string; label: string; jours
     items: [
       { id: 'adresse', label: 'Changement d’adresse (service-public.fr), La Poste', jours: 7 },
       { id: 'caf', label: 'Demande d’APL à la CAF (simulation avant)', jours: 7, aide: 'Dès l’entrée dans le logement' },
+      { id: 'sortie', label: 'Rendre nos anciens logements : ménage, état des lieux de sortie', jours: 10, aide: 'À faire avant, pas à pas : « Préparer › Bail »' },
+      { id: 'depots', label: 'Dépôts de garantie des anciens logements revenus ?', jours: 42, aide: '1 mois après la remise des clés (2 si l’état des lieux diffère) ; sinon, mise en demeure prête dans « Préparer › Bail »' },
       { id: 'mobili', label: 'Demande Mobili-Jeune et Loca-Pass sur actionlogement.fr', jours: 45, aide: 'Avance Loca-Pass : au plus tard 2 mois après l’entrée' },
       { id: 'carte_grise', label: 'Changer l’adresse de la carte grise (1 mois)', jours: 30 },
       { id: 'banques', label: 'Banque, employeur, mutuelle, impôts', jours: 30 },
