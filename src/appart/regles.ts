@@ -144,7 +144,8 @@ export const TACHES: { groupe: string; items: { id: string; label: string; jours
       { id: 'bail', label: 'Relire le bail : loyer, charges, durée, dépôt', jours: -10, aide: 'Liste dans « Préparer › Bail »' },
       { id: 'preavis', label: 'Donner congé de nos logements actuels (1 mois en zone tendue)' },
       { id: 'assurance', label: 'Souscrire l’assurance habitation (exigée à la remise des clés)', jours: -3 },
-      { id: 'demenageurs', label: 'Réserver camion, déménageurs ou amis', jours: -21, aide: 'Les week-ends de début de mois partent vite' },
+      { id: 'demenageurs', label: 'Réserver camion, déménageurs ou amis', jours: -21, aide: 'Les week-ends de début de mois partent vite. Taille du camion : « Préparer › Jour J »' },
+      { id: 'stationnement', label: 'Réserver la place du camion devant l’immeuble', jours: -14, aide: 'Demande à la mairie (occupation du domaine public), à faire tôt' },
     ],
   },
   {

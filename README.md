@@ -125,7 +125,10 @@ les données.
   (pièce d'arrivée avec sa couleur de scotch, contenu, fragile, à ouvrir en
   premier, fait chez qui ; « où est la bouilloire ? » les retrouve, ils
   passent de prêt à arrivé puis déballé, et les étiquettes s'impriment en
-  A4), et **liste pour
+  A4), **jour J** (le volume à transporter d'après les cartons et les
+  meubles que l'on a, et le camion qu'il faut ; des panneaux de porte de la
+  couleur des cartons à imprimer, avec le plan du logement en couleurs ; le
+  kit du premier soir et l'ordre de chargement), et **liste pour
   meubler** le logement vide : objets de base par pièce, priorités (premier
   soir, premier mois, plus tard), budget estimé et dépensé, où acheter.
   Les **dimensions** notées pour un objet (le canapé qu'on a déjà, l'armoire
