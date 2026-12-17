@@ -6,7 +6,7 @@
 // poser la liste « Meubler » et voir en 3D ce qui tient.
 
 import { trouverPlace } from './placement'
-import { HAUTEUR, nouveauMeuble, OUVERTURES, pieceEn, type Cote, type Ouverture, type Piece, type Plan, type TypeMeuble, type TypeOuverture, type TypePiece } from './plan'
+import { boite, HAUTEUR, liste, nouveauMeuble, OUVERTURES, pieceEn, recouvre, type Cote, type Ouverture, type Piece, type Plan, type Rotation, type TypeMeuble, type TypeOuverture, type TypePiece } from './plan'
 import type { Annonce } from './types'
 
 export interface Gabarit {
@@ -187,9 +187,11 @@ export function esquisser(g: Gabarit): Plan {
   const balcon = g.balcon ? Math.min(sejour.l - 40, 450) : 0
   const debutBalcon = (sejour.l - balcon) / 2
   for (let i = 0; i < nb; i++) {
-    const c = (sejour.l * (i + 0.5)) / nb
+    let c = (sejour.l * (i + 0.5)) / nb
     const pf = OUVERTURES.porte_fenetre.largeur
-    const surBalcon = balcon > 0 && c - pf / 2 >= debutBalcon && c + pf / 2 <= debutBalcon + balcon
+    // Une fenêtre qui donne sur le balcon devient porte-fenêtre, ramenée au besoin juste devant lui.
+    const surBalcon = balcon >= pf && c >= debutBalcon && c <= debutBalcon + balcon
+    if (surBalcon) c = borne(c, debutBalcon + pf / 2, debutBalcon + balcon - pf / 2)
     const type: TypeOuverture = surBalcon ? 'porte_fenetre' : 'fenetre'
     ouvrir(type, sejour, 'n', c - OUVERTURES[type].largeur / 2)
   }
@@ -226,9 +228,29 @@ export function esquisser(g: Gabarit): Plan {
   poser('lavabo', sdb)
   poser('wc', wc ?? sdb)
   if (g.radiateurs) {
-    for (let i = 0; i < nb; i++) poser('radiateur', sejour)
-    for (const c of chambres) poser('radiateur', c)
-    if (cuisine) poser('radiateur', cuisine)
+    // Contre un mur, centré à `milieu` le long de ce mur : sous une fenêtre, ou à côté d'une
+    // porte-fenêtre ; jamais devant une porte, ni sur un autre meuble.
+    const radiateur = (pc: Piece, cote: Cote, milieu: number) => {
+      const long = cote === 'n' || cote === 's' ? pc.l : pc.p
+      if (milieu < 50 || milieu > long - 50) return false
+      if (ouvertures.some((o) => o.piece === pc.id && o.cote === cote && o.type !== 'fenetre' && o.pos < milieu + 50 && o.pos + o.largeur > milieu - 50)) return false
+      const [x, y, rot]: [number, number, Rotation] =
+        cote === 'n' ? [pc.x + milieu, pc.y + 5, 0] : cote === 's' ? [pc.x + milieu, pc.y + pc.p - 5, 180] : cote === 'o' ? [pc.x + 5, pc.y + milieu, 270] : [pc.x + pc.l - 5, pc.y + milieu, 90]
+      const m = { ...nouveauMeuble('radiateur', x, y), id: `radiateur-${k + 1}`, rot }
+      if (liste(plan.meubles).some((autre) => recouvre(boite(autre), boite(m)))) return false
+      k++
+      plan = { ...plan, meubles: { ...plan.meubles, [m.id]: m } }
+      return true
+    }
+    const pres = (pc: Piece, o: Ouverture | undefined) =>
+      !!o &&
+      (o.type === 'fenetre'
+        ? radiateur(pc, o.cote, o.pos + o.largeur / 2)
+        : radiateur(pc, o.cote, o.pos - 70) || radiateur(pc, o.cote, o.pos + o.largeur + 70))
+    const fenetre = (pc: Piece) => ouvertures.find((o) => o.piece === pc.id && o.type === 'fenetre')
+    for (const o of ouvertures.filter((x) => x.piece === sejour.id && x.cote === 'n')) if (!pres(sejour, o)) poser('radiateur', sejour)
+    for (const c of chambres) if (!pres(c, fenetre(c))) poser('radiateur', c)
+    if (cuisine && !pres(cuisine, fenetre(cuisine))) poser('radiateur', cuisine)
   }
   return plan
 }

@@ -122,6 +122,25 @@ describe('esquisse d’après l’annonce', () => {
     expect(Math.abs(surface(plan) - 46) / 46).toBeLessThan(0.15)
   })
 
+  it('un balcon toujours accessible, des radiateurs sous les fenêtres, quelle que soit la surface', () => {
+    const rates: string[] = []
+    for (const avecBalcon of [true, false])
+    for (const pieces of [1, 2, 3, 4])
+      for (let surf = 22 + pieces * 8; surf <= 100; surf += 3) {
+        const plan = esquisser(g(pieces, surf, { balcon: avecBalcon }))
+        const vus = accessibles(plan)
+        for (const p of liste(plan.pieces)) if (!vus.has(p.id)) rates.push(`${pieces} pièces, ${surf} m² : ${p.nom} inaccessible`)
+        const remarques = verifier(plan).map((r) => r.texte)
+        if (remarques.length) rates.push(`${pieces} pièces, ${surf} m² : ${remarques.join(' ; ')}`)
+        // Deux radiateurs ne se touchent pas.
+        const rads = liste(plan.meubles).filter((m) => m.type === 'radiateur')
+        for (let i = 0; i < rads.length; i++)
+          for (let j = i + 1; j < rads.length; j++)
+            if (Math.hypot(rads[i].x - rads[j].x, rads[i].y - rads[j].y) < 100) rates.push(`${pieces} pièces, ${surf} m² : radiateurs collés`)
+      }
+    expect(rates).toEqual([])
+  })
+
   it('toujours la même esquisse pour la même annonce', () => {
     const gab = g(3, 63, { balcon: true, cuisineSeparee: true })
     expect(JSON.stringify(esquisser(gab))).toBe(JSON.stringify(esquisser(gab)))
