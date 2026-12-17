@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Card } from '../../ui/components'
-import { chercherQuartier, minutesAPied, quartierGarde, type Proche, type Quartier } from '../quartier'
+import { bruits, chercherQuartier, minutesAPied, quartierGarde, type Proche, type Quartier } from '../quartier'
 import type { Annonce } from '../types'
 import { Titre } from './kit'
 
@@ -19,6 +19,29 @@ function Ligne({ icone, label, p }: { icone: string; label: string; p?: Proche }
       <span className="shrink-0 text-muted tabular-nums">
         {distance(p.m)} · {minutesAPied(p.m)} min
       </span>
+    </div>
+  )
+}
+
+function Bruits({ q }: { q: Quartier }) {
+  const liste = bruits(q)
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <div className="text-sm font-medium">Bruit</div>
+      {liste.length === 0 ? (
+        <p className="mt-1 text-sm text-muted">
+          <span aria-hidden>🤫</span> Ni autoroute, ni voie ferrée, ni grande rue, ni bar tout près.
+        </p>
+      ) : (
+        <ul className="mt-1 space-y-1.5">
+          {liste.map((b) => (
+            <li key={b.texte} className="text-sm">
+              <span aria-hidden>{b.icone}</span> {b.texte}
+              <div className="text-xs text-muted">{b.conseil}</div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -52,7 +75,7 @@ export function Autour({ annonce: a }: { annonce: Annonce }) {
     <>
       <Titre>Autour</Titre>
       <Card className="!p-4">
-        {etat === 'attente' && !q && <p className="text-sm text-muted">Recherche des transports et commerces…</p>}
+        {etat === 'attente' && !q && <p className="text-sm text-muted">Recherche des transports, commerces et sources de bruit…</p>}
         {etat === 'erreur' && !q && (
           <p className="text-sm text-muted">Le service OpenStreetMap ne répond pas pour l’instant : réessayez plus tard.</p>
         )}
@@ -72,6 +95,7 @@ export function Autour({ annonce: a }: { annonce: Annonce }) {
             <Ligne icone="🥖" label="Boulangerie" p={q.boulangerie} />
             <Ligne icone="💊" label="Pharmacie" p={q.pharmacie} />
             <Ligne icone="🌳" label="Parc" p={q.parc} />
+            <Bruits q={q} />
             <p className="mt-2 text-xs text-muted">
               D’après OpenStreetMap, à pied et à vol d’oiseau
               {a.adresse ? '' : ' ; sans rue précise, la distance est comptée depuis le centre de la commune'}.

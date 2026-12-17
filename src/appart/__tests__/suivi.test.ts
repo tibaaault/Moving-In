@@ -6,7 +6,7 @@ import { bilanAchats, cuisineAEquiper, dimensionsValides, LISTE_DE_BASE, manquan
 import { avancementEdl, defauts, lettreComplement, limiteComplement, photosEdl, PIECES_EDL, recapitulatif } from '../edl'
 import { envoiAuPlusTard, finPreavis, lettreConge, moisPreavis } from '../bail'
 import { lienBienici, lienLeboncoin, SECTEURS, slugBienici } from '../guide'
-import { analyser, minutesAPied, requete } from '../quartier'
+import { analyser, bruits, distanceALigne, minutesAPied, requete } from '../quartier'
 import type { Achat, Annonce, Edl, Membre } from '../types'
 
 function annonce(p: Partial<Annonce> = {}): Annonce {
@@ -231,6 +231,47 @@ describe('autour du logement', () => {
     expect(q.pharmacie).toBeUndefined()
   })
 
+  it('repère autoroute, voie ferrée, grande rue et bars', () => {
+    // Une ligne est-ouest qui passe à 0,002° (≈ 220 m) au nord du logement.
+    const ligne = (dLat: number, tags: Record<string, string>) => ({
+      type: 'way',
+      tags,
+      geometry: [{ lat: ici.lat + dLat, lon: ici.lon - 0.01 }, null, { lat: ici.lat + dLat, lon: ici.lon + 0.01 }],
+    })
+    const q = analyser(
+      [
+        ligne(0.002, { highway: 'motorway', ref: 'A 27' }),
+        ligne(0.0009, { railway: 'rail', name: 'Ligne de Lille à Tournai' }),
+        ligne(0.004, { railway: 'rail' }),
+        ligne(0.0003, { highway: 'primary', name: 'Boulevard Carnot' }),
+        el(0.0005, { amenity: 'bar' }),
+        el(0.0007, { amenity: 'pub' }),
+        el(0.003, { amenity: 'bar' }),
+      ],
+      ici.lat,
+      ici.lon,
+    )
+    expect(q.autoroute?.nom).toBe('A27')
+    expect(q.autoroute?.m).toBeGreaterThan(210)
+    expect(q.autoroute?.m).toBeLessThan(235)
+    expect(q.rail?.nom).toBe('Ligne de Lille à Tournai')
+    expect(q.rail?.m).toBeLessThan(110)
+    expect(q.axe?.nom).toBe('Boulevard Carnot')
+    expect(q.bars).toBe(2)
+    const b = bruits(q)
+    expect(b.map((x) => x.icone)).toEqual(['🛣️', '🚆', '🚗', '🍻'])
+    expect(b[0].texte).toBe('A27 à 220 m')
+    expect(b[3].texte).toBe('2 bars à moins de 100 m')
+    expect(bruits(analyser([], ici.lat, ici.lon))).toEqual([])
+  })
+
+  it('mesure la distance au plus près d’une ligne', () => {
+    const l = [{ lat: 50, lon: 3 }, { lat: 50, lon: 3.01 }]
+    expect(distanceALigne(50.001, 3.005, l)).toBeCloseTo(110.5, 0)
+    // Au-delà du bout de la ligne : distance au point final.
+    expect(Math.round(distanceALigne(50, 3.02, l))).toBe(716)
+  })
+
   it('compte les minutes à pied', () => {
     expect(minutesAPied(400)).toBe(7)
     expect(minutesAPied(10)).toBe(1)
@@ -240,6 +281,8 @@ describe('autour du logement', () => {
     const r = requete(50.64, 3.06)
     expect(r).toContain('around:1500,50.64,3.06')
     expect(r).toContain('[out:json]')
+    expect(r).toContain('out tags geom;')
+    expect(r).toContain('[railway=rail][!service]')
   })
 })
 

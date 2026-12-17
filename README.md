@@ -98,7 +98,8 @@ les données.
   chacun, 19 jours par mois : le Vieux-Lille et la Pévèle se comparent
   enfin à coût égal, aussi dans « Comparer » et « Budget »), trajets, **ce qu'il y a autour** (métro,
   tram, gare, V'Lille, bus, courses, boulangerie, pharmacie, parc, d'après
-  OpenStreetMap), score, avis de chacun, checklist
+  OpenStreetMap) et **ce qui peut faire du bruit** (autoroute, voie ferrée,
+  rue passante, bars juste à côté, avec quoi vérifier en visite), score, avis de chacun, checklist
   de visite, **message prêt à envoyer à l'annonceur** (avec les questions
   sur ce qui manque à l'annonce), lettre de dossier adaptée, visite à
   ajouter à l'agenda (.ics).
