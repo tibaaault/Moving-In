@@ -41,7 +41,8 @@ les données.
   d'un mur dont on connaît la cote) ou à partir d'une **esquisse** tirée de
   l'annonce (T2 de 46 m² avec balcon → séjour, chambre, entrée, salle de bain,
   WC et balcon répartis sur la bonne surface, cuisine et radiateurs déjà là,
-  à remettre ensuite aux vraies mesures), on ajoute
+  la chambre aux mesures notées en visite, le reste à remettre ensuite aux
+  vraies mesures), on ajoute
   portes et fenêtres, puis les meubles du
   catalogue ou directement ceux de notre liste « Meubler », que l'application
   place d'elle-même (🪄 : contre un mur, hors du battant des portes, sans
