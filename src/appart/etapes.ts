@@ -185,7 +185,14 @@ export function bilan(annonces: Annonce[], membres: Membre[], reglages: Reglages
   const dansFenetre = phase === 'recherche' && jour >= du && jour <= au
   const fenetreDepassee = phase === 'recherche' && jour > au
   let conseil: string | undefined
-  if (phase === 'recherche' && !fenetreDepassee && ecartJours(jour, au) <= 75)
+  const mmjj = jour.slice(5, 10)
+  if (phase === 'recherche' && !fenetreDepassee && (mmjj >= '12-15' || mmjj <= '01-03'))
+    // Les fêtes : agences fermées ou au ralenti, puis les annonces de février arrivent d'un coup.
+    conseil =
+      mmjj >= '12-15' && mmjj <= '12-23'
+        ? 'Beaucoup d’agences ferment entre Noël et le Nouvel An : appelez celles du Vieux-Lille avant le 24 décembre pour laisser nos critères. Début janvier, les logements libres en février arrivent vite.'
+        : 'Agences au ralenti jusqu’au 2 janvier : relancez-les dès la rentrée. Les logements libres en février sont annoncés courant janvier : alertes activées, dossier prêt.'
+  else if (phase === 'recherche' && !fenetreDepassee && ecartJours(jour, au) <= 75)
     conseil =
       'En zone tendue, le locataire sortant ne donne qu’un mois de préavis : les logements libres à une date donnée sont surtout annoncés 3 à 6 semaines avant. Mieux vaut répondre dans la journée.'
   return { phase, entree, jours, dansFenetre, fenetreDepassee, etapes, conseil }

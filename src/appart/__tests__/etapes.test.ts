@@ -69,7 +69,10 @@ describe('bilan', () => {
     expect(b.jours).toBe(16)
     expect(b.etapes.map((e) => e.id)).toEqual(['dossier-u', 'alertes', 'simulations'])
     expect(b.etapes[0].texte).toBe('Dossier de Thibault : 1/8')
-    expect(b.conseil).toBeDefined()
+    expect(b.conseil).toContain('avant le 24 décembre')
+    // Après les fêtes, le conseil général revient.
+    expect(bilan([annonce()], [lou], {}, '2027-01-10').conseil).toContain('zone tendue')
+    expect(bilan([annonce()], [lou], {}, '2026-12-28').conseil).toContain('2 janvier')
   })
 
   it('signale l’invitation et les lieux de travail manquants', () => {
