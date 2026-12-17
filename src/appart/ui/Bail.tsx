@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Button, Card, ProgressBar } from '../../ui/components'
-import { A_VERIFIER, CLAUSES_INTERDITES, envoiAuPlusTard, finPreavis, lettreConge, moisPreavis } from '../bail'
+import { A_VERIFIER, AVANT_SORTIE, CLAUSES_INTERDITES, envoiAuPlusTard, finPreavis, lettreConge, lettreDepot, limiteDepot, majoration, moisDeRetard, moisPreavis } from '../bail'
 import { majMembre, majReglages } from '../db'
 import type { Conge } from '../types'
 import type { Ctx } from './contexte'
-import { Case, Champ, Choix, copier, Titre } from './kit'
+import { Case, Champ, ChampNombre, Choix, copier, euros, Titre } from './kit'
 
 function dateLongue(iso: string) {
   return new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -68,6 +68,7 @@ export function Bail({ ctx }: { ctx: Ctx }) {
             </p>
           )
         })}
+      {!ctx.moi.situation?.conge?.aucun && <MonDepot ctx={ctx} />}
     </div>
   )
 }
@@ -85,7 +86,10 @@ function MonConge({ ctx }: { ctx: Ctx }) {
   async function sauver() {
     setEtat('Enregistrement…')
     try {
-      await majMembre(ctx.donnees.foyer.id, ctx.user.id, { situation: { ...ctx.moi.situation, conge: c } })
+      // Seulement le congé : le dépôt (MonDepot) s'enregistre à part, sur la même fiche.
+      const { adresse, bailleur, meuble, zoneTendue, depart, aucun } = c
+      const conge = { ...ctx.moi.situation?.conge, adresse, bailleur, meuble, zoneTendue, depart, aucun }
+      await majMembre(ctx.donnees.foyer.id, ctx.user.id, { situation: { ...ctx.moi.situation, conge } })
       await ctx.recharger()
       setEtat('Enregistré ✓')
     } catch (e) {
@@ -163,5 +167,103 @@ function MonConge({ ctx }: { ctx: Ctx }) {
         </p>
       )}
     </Card>
+  )
+}
+
+/** Rendre l'ancien logement et récupérer le dépôt de garantie (article 22 de la loi de 1989). */
+function MonDepot({ ctx }: { ctx: Ctx }) {
+  const [c, setC] = useState<Conge>(ctx.moi.situation?.conge ?? {})
+  const [etat, setEtat] = useState<string | null>(null)
+  const [copie, setCopie] = useState(false)
+  const aujourdhui = new Date().toISOString().slice(0, 10)
+  const sortie = c.sortie ?? {}
+  const faits = AVANT_SORTIE.filter((x) => sortie[x.id]).length
+  const limite = c.cles ? limiteDepot(c.cles, c.conforme !== false) : null
+  const retard = limite && !c.rendu ? moisDeRetard(limite, aujourdhui) : 0
+  const plus = majoration(c.loyerHc, retard)
+
+  async function enregistrer(suivant: Conge) {
+    setC(suivant)
+    setEtat('Enregistrement…')
+    try {
+      // On repart de la fiche à jour : la lettre de congé s'enregistre à part.
+      const actuel = ctx.moi.situation?.conge ?? {}
+      const { cles, conforme, depot, loyerHc, rendu, sortie: s } = suivant
+      await majMembre(ctx.donnees.foyer.id, ctx.user.id, {
+        situation: { ...ctx.moi.situation, conge: { ...actuel, cles, conforme, depot, loyerHc, rendu, sortie: s } },
+      })
+      await ctx.recharger()
+      setEtat(null)
+    } catch (e) {
+      setEtat((e as Error).message)
+    }
+  }
+  const maj = (p: Partial<Conge>) => setC((x) => ({ ...x, ...p }))
+
+  return (
+    <>
+      <Titre droite={<span className="text-xs text-muted">{faits}/{AVANT_SORTIE.length}</span>}>Rendre mon logement</Titre>
+      <Card className="!px-4 !py-2">
+        {AVANT_SORTIE.map((x) => (
+          <Case key={x.id} coche={sortie[x.id] === true} aide={x.aide} onChange={(v) => void enregistrer({ ...c, sortie: { ...sortie, [x.id]: v } })}>
+            {x.label}
+          </Case>
+        ))}
+      </Card>
+
+      <Titre>Récupérer mon dépôt de garantie</Titre>
+      <Card className="space-y-3 !p-4">
+        <Champ label="Remise des clés" type="date" value={c.cles ?? ''} onChange={(e) => maj({ cles: e.target.value || undefined })} />
+        <Choix
+          label="L’état des lieux de sortie est"
+          options={[
+            { id: true, label: 'Conforme à l’entrée' },
+            { id: false, label: 'Avec des différences' },
+          ]}
+          valeur={c.conforme ?? true}
+          onChange={(v) => maj({ conforme: v ?? true })}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <ChampNombre label="Dépôt versé" suffixe="€" valeur={c.depot} onChange={(v) => maj({ depot: v })} />
+          <ChampNombre label="Loyer hors charges" suffixe="€" valeur={c.loyerHc} onChange={(v) => maj({ loyerHc: v })} />
+        </div>
+        {limite && (
+          <p className={`rounded-xl p-3 text-sm ${retard > 0 ? 'bg-wrong-soft text-wrong' : 'bg-accent-soft text-accent'}`}>
+            {c.rendu
+              ? 'Dépôt revenu ✓'
+              : retard > 0
+                ? `Le bailleur devait le rendre au plus tard le ${dateLongue(limite)} : ${retard} mois de retard commencé${retard > 1 ? 's' : ''}${
+                    plus ? `, il doit ${euros(plus)} de plus (10 % du loyer par mois commencé)` : ' : 10 % du loyer hors charges en plus par mois commencé'
+                  }.`
+                : `Le bailleur a jusqu’au ${dateLongue(limite)} pour le rendre${c.depot ? ` (${euros(c.depot)})` : ''}, moins les seules retenues justifiées (devis, factures).`}
+          </p>
+        )}
+        {limite && <Case coche={!!c.rendu} onChange={(v) => void enregistrer({ ...c, rendu: v })}>Le dépôt est revenu</Case>}
+        <div className="flex gap-2">
+          <Button variant="ghost" className="flex-1 !min-h-11" onClick={() => void enregistrer(c)}>
+            Enregistrer
+          </Button>
+          {retard > 0 && (
+            <Button
+              variant="ghost"
+              className="flex-1 !min-h-11"
+              onClick={() => {
+                void copier(lettreDepot(ctx.moi, c, aujourdhui))
+                setCopie(true)
+                setTimeout(() => setCopie(false), 2000)
+              }}
+            >
+              {copie ? 'Copié ✓' : 'Copier la mise en demeure'}
+            </Button>
+          )}
+        </div>
+        {etat && <p className="text-sm text-muted">{etat}</p>}
+        <ul className="list-disc space-y-1 pl-5 text-xs text-muted">
+          <li>L’usure normale (peinture passée, parquet un peu terni) ne se retient pas.</li>
+          <li>En immeuble, le bailleur peut garder au plus 20 % jusqu’à la régularisation annuelle des charges, justificatif à l’appui.</li>
+          <li>Litige : la commission départementale de conciliation du Nord est gratuite, avant le tribunal.</li>
+        </ul>
+      </Card>
+    </>
   )
 }

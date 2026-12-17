@@ -130,7 +130,10 @@ les données.
   parking, à appeler avant que leurs biens n'arrivent sur les grands
   sites), arnaques, guide des
   secteurs avec les trajets, **bail** (ce qu'il doit contenir, clauses sans
-  effet, lettre de congé avec le préavis calculé : 1 mois en zone tendue),
+  effet, lettre de congé avec le préavis calculé : 1 mois en zone tendue ;
+  puis rendre l'ancien logement : ce qu'il faut faire avant l'état des lieux
+  de sortie, la date limite du dépôt de garantie, la majoration de 10 % par
+  mois de retard et la mise en demeure prête à envoyer),
   rétroplanning du déménagement avec les dates, **cartons** numérotés
   (pièce d'arrivée avec sa couleur de scotch, contenu, fragile, à ouvrir en
   premier, fait chez qui ; « où est la bouilloire ? » les retrouve, ils

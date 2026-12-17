@@ -4,7 +4,7 @@ import { messageRelance, texteEntree, texteFenetre } from '../conseils'
 import { lireAnnonce } from '../parse'
 import { bilanAchats, cuisineAEquiper, dimensionsValides, LISTE_DE_BASE, manquants, resteHorsCuisine, texteDimensions } from '../meubler'
 import { avancementEdl, defauts, lettreComplement, limiteComplement, photosEdl, PIECES_EDL, recapitulatif } from '../edl'
-import { envoiAuPlusTard, finPreavis, lettreConge, moisPreavis } from '../bail'
+import { AVANT_SORTIE, envoiAuPlusTard, finPreavis, lettreConge, lettreDepot, limiteDepot, majoration, moisDeRetard, moisPreavis } from '../bail'
 import { lienBienici, lienLeboncoin, SECTEURS, slugBienici } from '../guide'
 import { analyser, bruits, distanceALigne, minutesAPied, requete } from '../quartier'
 import type { Achat, Annonce, Edl, Membre } from '../types'
@@ -332,5 +332,36 @@ describe('Bien’ici', () => {
     expect(slugBienici('Camphin-en-Pévèle_59780')).toBe('camphin-en-pevele-59780')
     expect(slugBienici('Villeneuve-d\'Ascq_59650')).toBe('villeneuve-d-ascq-59650')
     expect(lienBienici('Lille_59000', 900)).toBe('https://www.bienici.com/recherche/location/lille-59000/appartement?prix-max=900')
+  })
+})
+
+describe('dépôt de garantie', () => {
+  it('donne un mois, ou deux si l’état des lieux diffère', () => {
+    expect(limiteDepot('2027-02-01', true)).toBe('2027-03-01')
+    expect(limiteDepot('2027-01-31', true)).toBe('2027-02-28')
+    expect(limiteDepot('2027-02-01', false)).toBe('2027-04-01')
+  })
+
+  it('compte les mois de retard commencés et la majoration', () => {
+    expect(moisDeRetard('2027-03-01', '2027-03-01')).toBe(0)
+    expect(moisDeRetard('2027-03-01', '2027-03-02')).toBe(1)
+    expect(moisDeRetard('2027-03-01', '2027-04-01')).toBe(1)
+    expect(moisDeRetard('2027-03-01', '2027-04-02')).toBe(2)
+    expect(majoration(620, 2)).toBe(124)
+    expect(majoration(null, 2)).toBeNull()
+    expect(majoration(620, 0)).toBe(0)
+  })
+
+  it('écrit la mise en demeure avec les montants', () => {
+    const l = lettreDepot(moi, { adresse: '3 rue Solférino, Lille', cles: '2027-02-01', conforme: true, depot: 620, loyerHc: 620 }, '2027-04-10')
+    expect(l).toContain('1 mars 2027')
+    expect(l).toContain('2 × 62 € = 124 €')
+    expect(l).toContain('soit 744 € au total')
+    expect(l).toContain('article 22')
+    expect(l).not.toContain('undefined')
+  })
+
+  it('a une liste avant l’état des lieux de sortie aux identifiants uniques', () => {
+    expect(new Set(AVANT_SORTIE.map((x) => x.id)).size).toBe(AVANT_SORTIE.length)
   })
 })

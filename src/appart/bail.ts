@@ -1,7 +1,9 @@
-// Le bail : ce qu'il doit contenir, ce qu'il ne peut pas imposer, et la
-// lettre de congé pour quitter nos logements actuels.
-// Références : loi n° 89-462 du 6 juillet 1989 (articles 3, 3-3, 4, 15),
-// décret n° 2015-587 (bail type), décret n° 2013-392 (zones tendues).
+// Le bail : ce qu'il doit contenir, ce qu'il ne peut pas imposer, la
+// lettre de congé pour quitter nos logements actuels, puis le dépôt de
+// garantie à récupérer.
+// Références : loi n° 89-462 du 6 juillet 1989 (articles 3, 3-3, 4, 15, 22),
+// décret n° 2015-587 (bail type), décret n° 2013-392 (zones tendues),
+// décret n° 87-712 (réparations locatives).
 
 import type { Conge, Membre } from './types'
 
@@ -89,6 +91,85 @@ export function lettreConge(m: Membre, c: Conge): string {
     `Il commencera à courir à la réception de cette lettre. Je vous propose de convenir d’une date pour l’état des lieux de sortie et la remise des clés.`,
     '',
     'Je vous remercie de me restituer le dépôt de garantie dans le délai légal : un mois après la remise des clés si l’état des lieux de sortie est conforme à celui d’entrée, deux mois dans le cas contraire.',
+    '',
+    'Je vous prie d’agréer, Madame, Monsieur, mes salutations distinguées.',
+    '',
+    m.prenom,
+  ].join('\n')
+}
+
+/** À faire avant l'état des lieux de sortie, pour récupérer tout le dépôt. */
+export const AVANT_SORTIE: { id: string; label: string; aide?: string }[] = [
+  { id: 'photos', label: 'Ressortir l’état des lieux d’entrée, et photographier chaque pièce la veille', aide: 'On ne doit rendre le logement que dans l’état décrit à l’entrée, usure normale en plus.' },
+  { id: 'trous', label: 'Reboucher les trous de chevilles, petits raccords de peinture', aide: 'Menues réparations à la charge du locataire (décret n° 87-712).' },
+  { id: 'calcaire', label: 'Détartrer robinets, douche et WC ; nettoyer les joints' },
+  { id: 'cuisine', label: 'Dégraisser four, plaques et filtre de hotte ; dégivrer et laver le frigo s’il est fourni' },
+  { id: 'menage', label: 'Sols, vitres, plinthes, intérieur des placards' },
+  { id: 'ampoules', label: 'Ampoules qui marchent, pile du détecteur de fumée' },
+  { id: 'chaudiere', label: 'Attestation d’entretien annuel de la chaudière (chaudière individuelle)', aide: 'L’entretien annuel est à la charge de l’occupant : gardez la facture.' },
+  { id: 'cles', label: 'Toutes les clés et badges : porte, boîte aux lettres, cave, parking' },
+  { id: 'compteurs', label: 'Relever les compteurs ce jour-là, résilier électricité, gaz et internet à cette date' },
+  { id: 'adresse', label: 'Écrire notre nouvelle adresse sur l’état des lieux de sortie', aide: 'Sans elle, le bailleur en retard ne doit pas la majoration de 10 % par mois.' },
+  { id: 'reserves', label: 'Ne signer l’état des lieux qu’en étant d’accord, sinon écrire ses réserves dessus' },
+  { id: 'assurance', label: 'Résilier l’assurance de l’ancien logement', aide: 'Un déménagement permet de la résilier à tout moment, une fois le nouveau logement assuré.' },
+]
+
+/** Date limite pour rendre le dépôt : un mois après la remise des clés, deux si l'état des lieux diffère. */
+export function limiteDepot(cles: string, conforme: boolean): string | null {
+  return finPreavis(cles, conforme ? 1 : 2)
+}
+
+/** Périodes mensuelles commencées depuis la date limite (0 si elle n'est pas passée). */
+export function moisDeRetard(limite: string, jour: string): number {
+  if (jour <= limite) return 0
+  let k = 1
+  while (k < 120) {
+    const fin = finPreavis(limite, k)
+    if (!fin || jour <= fin) break
+    k++
+  }
+  return k
+}
+
+/** Majoration due par le bailleur en retard : 10 % du loyer hors charges par mois commencé (article 22). */
+export function majoration(loyerHc: number | null | undefined, mois: number): number | null {
+  if (!loyerHc || mois <= 0) return mois <= 0 ? 0 : null
+  return Math.round(loyerHc * 0.1 * mois * 100) / 100
+}
+
+const eur = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`
+const dateLettre = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/** Mise en demeure de rendre le dépôt de garantie, une fois la date limite passée. */
+export function lettreDepot(m: Membre, c: Conge, jour: string): string {
+  const limite = c.cles ? limiteDepot(c.cles, c.conforme !== false) : null
+  const mois = limite ? moisDeRetard(limite, jour) : 0
+  const plus = majoration(c.loyerHc, mois)
+  const depot = c.depot ? eur(c.depot) : '[montant] €'
+  const total = c.depot != null && plus != null ? ` soit ${eur(c.depot + plus)} au total` : ''
+  return [
+    `${m.prenom} [nom]`,
+    '[notre nouvelle adresse]',
+    '',
+    c.bailleur || '[nom et adresse du propriétaire ou de l’agence]',
+    '',
+    'Lettre recommandée avec accusé de réception',
+    '',
+    'Objet : mise en demeure de restituer le dépôt de garantie',
+    '',
+    'Madame, Monsieur,',
+    '',
+    `J’ai quitté le logement situé au ${c.adresse || '[adresse]'} et vous en ai remis les clés le ${c.cles ? dateLettre(c.cles) : '[date]'}. ${
+      c.conforme === false ? 'L’état des lieux de sortie a été établi le même jour.' : 'L’état des lieux de sortie est conforme à celui d’entrée.'
+    }`,
+    '',
+    `En application de l’article 22 de la loi n° 89-462 du 6 juillet 1989, le dépôt de garantie de ${depot} devait m’être restitué au plus tard le ${limite ? dateLettre(limite) : '[date limite]'}, déduction faite des seules sommes dûment justifiées. Je ne l’ai pas reçu à ce jour.`,
+    '',
+    plus != null && mois > 0
+      ? `Ce même article prévoit que le dépôt restant dû est majoré de 10 % du loyer mensuel hors charges pour chaque période mensuelle commencée en retard, soit à ce jour ${mois} × ${eur(Math.round((c.loyerHc ?? 0) * 10) / 100)} = ${eur(plus)}.`
+      : 'Ce même article prévoit que le dépôt restant dû est majoré de 10 % du loyer mensuel hors charges pour chaque période mensuelle commencée en retard.',
+    '',
+    `Je vous mets donc en demeure de me verser ces sommes${total} sous huit jours, par virement (RIB joint). À défaut, je saisirai la commission départementale de conciliation du Nord, puis le tribunal judiciaire.`,
     '',
     'Je vous prie d’agréer, Madame, Monsieur, mes salutations distinguées.',
     '',

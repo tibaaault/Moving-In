@@ -38,6 +38,17 @@ export interface Conge {
   depart?: string
   /** Pas de logement à quitter (chez ses parents, par exemple). */
   aucun?: boolean
+  /** Remise des clés à l'ancien bailleur (AAAA-MM-JJ). */
+  cles?: string
+  /** État des lieux de sortie conforme à celui d'entrée (sinon : deux mois pour rendre le dépôt). */
+  conforme?: boolean
+  /** Dépôt de garantie versé à l'entrée, et loyer hors charges (pour la majoration de retard). */
+  depot?: number | null
+  loyerHc?: number | null
+  /** Le dépôt est revenu. */
+  rendu?: boolean
+  /** Ce qui est fait avant l'état des lieux de sortie (voir AVANT_SORTIE). */
+  sortie?: Record<string, boolean>
 }
 
 export interface Membre {
