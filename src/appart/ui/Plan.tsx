@@ -8,6 +8,7 @@ import { Button, Card } from '../../ui/components'
 import { creerAchats, majAchat, majEssai, majPlan, urlsPhotos } from '../db'
 import { dimensionsValides, texteDimensions } from '../meubler'
 import { ID_ESSAI, oublierPlanEssai, planEssaiNeuf } from '../essai'
+import { esquisser, gabaritDe, nomType, type Gabarit } from '../esquisse'
 import { placerTous, trouverPlace } from '../placement'
 import {
   aimanterMeuble,
@@ -27,7 +28,6 @@ import {
   effacerMeubles,
   estFixe,
   etalonner,
-  exemple,
   forme,
   garderDisposition,
   largeurNotee,
@@ -752,7 +752,16 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
             ajoutez portes et fenêtres, puis vos meubles. La vue 3D montre ce que ça donne, et l’application signale ce qui
             coince : passages trop étroits, porte qui heurte un meuble, fenêtre masquée.
           </p>
-          <Button className="w-full" onClick={ajouterPiece}>
+          <FormEsquisse
+            depart={gabaritDe(vivante)}
+            onEsquisser={(g) => {
+              const e = esquisser(g)
+              appliquer(() => e)
+              setVue('3d')
+            }}
+          />
+          <p className="pt-1 text-sm text-muted">Ou dessiner le logement soi-même :</p>
+          <Button variant="ghost" className="w-full" onClick={ajouterPiece}>
             Commencer par une pièce
           </Button>
           {photos.length > 0 && (
@@ -760,9 +769,6 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
               Calquer sur le plan de l’annonce
             </Button>
           )}
-          <Button variant="ghost" className="w-full" onClick={() => appliquer(() => exemple())}>
-            Essayer avec un exemple (T2 de 45 m²)
-          </Button>
           {nbAnnuler > 0 && (
             <button className="w-full py-2 text-sm text-accent" onClick={annuler}>
               ↶ Récupérer le plan effacé
@@ -793,6 +799,18 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
             }}
           >
             Repartir du T2 vide
+          </button>
+        </Card>
+      )}
+      {plan.esquisse && !essai && (
+        <Card className="space-y-2 !p-4">
+          <p className="text-sm">
+            📏 <b>Esquisse d’après l’annonce.</b> La surface totale est la bonne, mais les dimensions des pièces sont inventées :
+            touchez une pièce sur le plan pour la mettre aux vraies mesures (plan de l’annonce, mètre en visite), et déplacez
+            portes et fenêtres.
+          </p>
+          <button className="text-sm text-accent" onClick={() => appliquer((p) => ({ ...p, esquisse: undefined }))}>
+            Les mesures sont vérifiées
           </button>
         </Card>
       )}
@@ -1651,6 +1669,65 @@ function LienListe({
           Noter ces dimensions dans la liste, pour les autres plans
         </button>
       )}
+    </div>
+  )
+}
+
+/** Le type de logement et ses grandes lignes, pour une première esquisse du plan. */
+function FormEsquisse({ depart, onEsquisser }: { depart: Gabarit; onEsquisser: (g: Gabarit) => void }) {
+  const [g, setG] = useState(depart)
+  const [texteSurface, setTexteSurface] = useState(String(depart.surface))
+  const maj = (p: Partial<Gabarit>) => setG((x) => ({ ...x, ...p }))
+  const pastille = (actif: boolean) =>
+    `min-h-10 rounded-full border px-3 text-sm ${actif ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line text-ink'}`
+  const options: { cle: 'cuisineSeparee' | 'balcon' | 'wcSepare' | 'radiateurs'; label: string; inverse?: boolean }[] = [
+    { cle: 'cuisineSeparee', label: 'Cuisine à part' },
+    { cle: 'balcon', label: 'Balcon' },
+    ...(g.pieces > 1 ? [{ cle: 'wcSepare' as const, label: 'WC séparé' }] : []),
+    { cle: 'radiateurs', label: 'Chauffage au sol', inverse: true },
+  ]
+  const valide = g.surface >= 12 && g.surface <= 200
+  return (
+    <div className="space-y-3 rounded-xl border border-line p-3">
+      <p className="text-sm font-medium">Esquisser d’après l’annonce</p>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Type de logement">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" className={pastille(g.pieces === n)} aria-pressed={g.pieces === n} onClick={() => maj({ pieces: n, wcSepare: n > 1 && g.surface >= 35 })}>
+            {nomType(n)}
+          </button>
+        ))}
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            inputMode="numeric"
+            aria-label="Surface en m²"
+            value={texteSurface}
+            onChange={(e) => {
+              setTexteSurface(e.target.value)
+              const v = Number(e.target.value.replace(',', '.'))
+              if (Number.isFinite(v)) maj({ surface: Math.round(v) })
+            }}
+            className="min-h-10 w-16 rounded-xl border border-line bg-surface px-2 text-center text-base text-ink outline-none focus:border-accent"
+          />
+          m²
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Ce qu’il y a">
+        {options.map((o) => {
+          const actif = o.inverse ? !g[o.cle] : g[o.cle]
+          return (
+            <button key={o.cle} type="button" className={pastille(actif)} aria-pressed={actif} onClick={() => maj({ [o.cle]: !g[o.cle] })}>
+              {o.label}
+            </button>
+          )
+        })}
+      </div>
+      <Button className="w-full" disabled={!valide} onClick={() => onEsquisser(g)}>
+        Esquisser {g.pieces > 1 ? `ce ${nomType(g.pieces)}` : 'ce studio'} de {g.surface} m²
+      </Button>
+      <p className="text-xs text-muted">
+        Les pièces sont réparties d’après la surface, avec cuisine, salle de bain et radiateurs déjà posés. Il restera à les
+        mettre aux vraies mesures, mais on peut tout de suite y poser nos meubles et regarder en 3D.
+      </p>
     </div>
   )
 }

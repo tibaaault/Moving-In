@@ -188,6 +188,8 @@ export function etalonner(f: Fond, a: { x: number; y: number }, b: { x: number; 
 export interface Plan {
   /** Hauteur sous plafond. */
   hauteur?: number
+  /** Esquissé d'après l'annonce (esquisse.ts) : dimensions à vérifier. */
+  esquisse?: boolean
   fond?: Fond
   /** Où pointe le nord, en degrés depuis le haut du plan (sens horaire). */
   nord?: number

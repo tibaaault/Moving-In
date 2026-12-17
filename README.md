@@ -38,7 +38,10 @@ les données.
   dans les 10 jours (loi de 1989, article 3-2).
 - **Plan et meubles en 3D** : on dessine le logement pièce par pièce, en
   calquant le plan de l'annonce (mis à l'échelle en touchant les deux bouts
-  d'un mur dont on connaît la cote) ou à partir d'un T2 d'exemple, on ajoute
+  d'un mur dont on connaît la cote) ou à partir d'une **esquisse** tirée de
+  l'annonce (T2 de 46 m² avec balcon → séjour, chambre, entrée, salle de bain,
+  WC et balcon répartis sur la bonne surface, cuisine et radiateurs déjà là,
+  à remettre ensuite aux vraies mesures), on ajoute
   portes et fenêtres, puis les meubles du
   catalogue ou directement ceux de notre liste « Meubler », que l'application
   place d'elle-même (🪄 : contre un mur, hors du battant des portes, sans
