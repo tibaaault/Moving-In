@@ -110,6 +110,8 @@ export interface Annonce {
   pieces: number | null
   meuble: boolean | null
   parking: Parking | null
+  /** Parking loué en plus du loyer, par mois (vide : compris ou sans objet). */
+  parking_prix?: number | null
   stationnement: Stationnement | null
   balcon: boolean | null
   etage: string | null

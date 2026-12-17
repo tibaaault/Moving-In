@@ -165,3 +165,20 @@ describe('lien d’invitation', async () => {
     expect(codeDuLien('?annonce=a1')).toBeNull()
   })
 })
+
+describe('parking loué en plus', () => {
+  const prix = (t: string) => lireAnnonce(t, JOUR).parking_prix
+  it('lit le prix du parking en supplément', () => {
+    expect(prix(exemples.agence)).toBe(70)
+    expect(prix('T2 46 m², loyer 750 € + 50 € de charges. Garage fermé : 90 € par mois.')).toBe(90)
+    expect(prix('Loyer 790 € CC. Possibilité de place de parking en option 55 €/mois.')).toBe(55)
+    expect(prix('Loyer 790 € CC + 60 € pour la place de parking.')).toBe(60)
+    expect(prix('Parking en sous-sol en sus : 75,50 € mensuels.')).toBe(75.5)
+  })
+  it('ne prend ni le loyer ni un nombre de places', () => {
+    expect(prix(exemples.leboncoin)).toBeUndefined()
+    expect(prix(exemples.seloger)).toBeUndefined()
+    expect(prix('Appartement avec parking. Loyer 850 € charges comprises.')).toBeUndefined()
+    expect(prix('Pas de parking. Loyer 700 € + 50 € de charges.')).toBeUndefined()
+  })
+})

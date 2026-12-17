@@ -229,7 +229,16 @@ export function Fiche({
       <Choix label="Balcon ou terrasse" options={[{ id: true, label: 'Oui' }, { id: false, label: 'Non' }]} valeur={f.balcon} onChange={(v) => maj({ balcon: v })} />
       <Choix label="Ascenseur" options={[{ id: true, label: 'Oui' }, { id: false, label: 'Non' }]} valeur={f.ascenseur} onChange={(v) => maj({ ascenseur: v })} />
       <Choix label="Cuisine" options={CUISINES} valeur={f.cuisine} onChange={(v) => maj({ cuisine: v })} />
-      <Choix label="Parking" options={PARKINGS} valeur={f.parking} onChange={(v) => maj({ parking: v })} />
+      <Choix label="Parking" options={PARKINGS} valeur={f.parking} onChange={(v) => maj({ parking: v, ...(v === 'aucun' ? { parking_prix: null } : {}) })} />
+      {f.parking && f.parking !== 'aucun' && (
+        <ChampNombre
+          label="Parking loué en plus du loyer"
+          suffixe="€/mois"
+          aide="Laissez vide s’il est compris dans le loyer. Compté dans le budget et le coût réel."
+          valeur={f.parking_prix}
+          onChange={(v) => maj({ parking_prix: v })}
+        />
+      )}
       <Choix label="Se garer dans la rue" options={STATIONNEMENTS} valeur={f.stationnement} onChange={(v) => maj({ stationnement: v })} />
       <Champ label="Disponible le" type="date" value={f.disponible_le ?? ''} onChange={(e) => maj({ disponible_le: e.target.value || null })} />
 

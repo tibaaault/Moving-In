@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { coutEntree, coutMensuel, coutTrajets, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
+import { coutEntree, coutMensuel, coutTrajets, estElimine, loyerTotal, score, trajetsMembres } from '../calcul'
 import { cuisineAEquiper } from '../meubler'
 import { CRITERES, CUISINES, PARKINGS, STATUTS, STATUTS_ACTIFS } from '../regles'
 import type { Annonce } from '../types'
@@ -45,7 +45,7 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
   }
 
   const lignes: LigneTableau[] = [
-    { label: 'Loyer CC', valeur: (a) => euros(loyerCC(a)), nombre: loyerCC, meilleur: 'min' },
+    { label: 'Loyer CC', valeur: (a) => `${euros(loyerTotal(a))}${a.parking_prix ? ' avec parking' : ''}`, nombre: loyerTotal, meilleur: 'min' },
     { label: 'Coût réel / mois', valeur: (a) => euros(coutMensuel(a)), nombre: coutMensuel, meilleur: 'min' },
     {
       label: '+ carburant',
@@ -62,7 +62,7 @@ export function Comparer({ ctx, onOuvrir }: { ctx: Ctx; onOuvrir: (a: Annonce) =
     },
     { label: 'Pièces', valeur: (a) => a.pieces?.toString() ?? '—' },
     { label: 'Balcon', valeur: (a) => (a.balcon == null ? '—' : a.balcon ? '✓' : '✗') },
-    { label: 'Parking', valeur: (a) => PARKINGS.find((p) => p.id === a.parking)?.label ?? '—' },
+    { label: 'Parking', valeur: (a) => `${PARKINGS.find((p) => p.id === a.parking)?.label ?? '—'}${a.parking_prix ? ` (+${euros(a.parking_prix)})` : ''}` },
     { label: 'Se garer rue', valeur: (a) => a.stationnement ?? '—' },
     { label: 'DPE', valeur: (a) => a.dpe ?? '—' },
     { label: 'Étage', valeur: (a) => (a.etage ? `${a.etage}${a.ascenseur === true ? ' (asc.)' : a.ascenseur === false ? ' sans asc.' : ''}` : '—') },

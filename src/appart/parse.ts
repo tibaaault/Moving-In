@@ -200,6 +200,19 @@ export function lireAnnonce(brut: string, jour = jourLocal()): AnnonceSaisie {
   else if (/place\s+de\s+parking|\bparking\b|stationnement\s+priv/i.test(t)) parking = 'exterieur'
   if (parking) out.parking = parking
 
+  // Parking loué en plus : « parking en sous-sol en supplément 70 €/mois »,
+  // « garage : 90 € par mois en sus », « + 60 € pour la place de parking ».
+  if (parking && parking !== 'aucun') {
+    const prix = cherche(
+      t,
+      new RegExp(String.raw`(?:parking|garage|\bbox\b|place de stationnement)[^.\n€]{0,60}?(?:en\s+)?(?:suppl[ée]ment(?:aire)?|option|sus|plus|\+)\s*(?:de\s*)?:?\s*${MONTANT}\s*(?:€|euros?)`, 'i'),
+      new RegExp(String.raw`(?:parking|garage|\bbox\b|place de stationnement)[^.\n€\d]{0,40}:\s*${MONTANT}\s*(?:€|euros?)\s*(?:\/\s*mois|par\s+mois|mensuels?)`, 'i'),
+      new RegExp(String.raw`\+\s*${MONTANT}\s*(?:€|euros?)[^.\n]{0,25}(?:parking|garage|\bbox\b|place)`, 'i'),
+    )
+    const v = montant(prix)
+    if (v != null && v >= 10 && v <= 400) out.parking_prix = v
+  }
+
   if (/balcon|terrasse|loggia|jardinet|jardin\s+privatif/i.test(t)) out.balcon = true
 
   if (/cuisine\s+(?:enti[èe]rement\s+|toute\s+)?[ée]quip[ée]e|cuisine\s+us\s+[ée]quip/i.test(t)) out.cuisine = 'equipee'

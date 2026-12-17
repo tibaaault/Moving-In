@@ -15,7 +15,7 @@ function champ(v: unknown): string {
 export function annoncesCsv(d: Donnees): string {
   const membresAvecTravail = d.membres.filter((m) => m.travail)
   const entetes = [
-    'Titre', 'Ville', 'Adresse', 'Statut', 'Score', 'Loyer HC', 'Charges', 'Loyer CC', 'Surface (m²)', 'Pièces',
+    'Titre', 'Ville', 'Adresse', 'Statut', 'Score', 'Loyer HC', 'Charges', 'Loyer CC', 'Parking en plus', 'Surface (m²)', 'Pièces',
     'DPE', 'Parking', 'Balcon', 'Étage', 'Disponible le', 'Visite le', 'Frais d’agence', 'Dépôt',
     ...membresAvecTravail.map((m) => `Voiture ${m.prenom} (min)`),
     'Lien', 'Ajoutée le',
@@ -25,7 +25,7 @@ export function annoncesCsv(d: Donnees): string {
     const trajets = trajetsMembres(a, membresAvecTravail)
     return [
       a.titre, a.ville, a.adresse, STATUTS.find((x) => x.id === a.statut)?.label, s.total,
-      a.loyer_hc, a.charges, loyerCC(a), a.surface, a.pieces, a.dpe,
+      a.loyer_hc, a.charges, loyerCC(a), a.parking_prix, a.surface, a.pieces, a.dpe,
       PARKINGS.find((p) => p.id === a.parking)?.label, a.balcon == null ? '' : a.balcon ? 'oui' : 'non', a.etage,
       a.disponible_le?.slice(0, 10), a.visite_le?.replace('T', ' '), a.frais_agence, a.depot,
       ...membresAvecTravail.map((m) => trajets.find((t) => t.membre.user_id === m.user_id)?.trajet.voiture),

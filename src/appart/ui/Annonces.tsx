@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Button } from '../../ui/components'
-import { alertes, aRelancer, disponibilite, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
+import { alertes, aRelancer, disponibilite, estElimine, loyerCC, loyerTotal, score, trajetsMembres } from '../calcul'
 import { STATUTS, STATUTS_ACTIFS } from '../regles'
 import { signauxMefiance } from '../mefiance'
 import type { Annonce } from '../types'
@@ -46,7 +46,7 @@ export function Annonces({
     )
     return filtrees.sort((x, y) => {
       if (tri === 'recent') return y.a.created_at.localeCompare(x.a.created_at)
-      if (tri === 'prix') return (loyerCC(x.a) ?? 1e9) - (loyerCC(y.a) ?? 1e9)
+      if (tri === 'prix') return (loyerTotal(x.a) ?? 1e9) - (loyerTotal(y.a) ?? 1e9)
       // Les éliminées passent après, puis le meilleur score d'abord.
       if (x.elimine !== y.elimine) return x.elimine ? 1 : -1
       return (y.s.total ?? -1) - (x.s.total ?? -1)
@@ -212,7 +212,7 @@ export function Annonces({
                       {euros(loyerCC(a))} CC
                       {a.surface ? ` · ${a.surface} m²` : ''}
                       {a.balcon ? ' · balcon' : ''}
-                      {a.parking && a.parking !== 'aucun' ? ' · parking' : ''}
+                      {a.parking && a.parking !== 'aucun' ? (a.parking_prix ? ` · parking +${euros(a.parking_prix)}` : ' · parking') : ''}
                     </div>
                   </div>
                   <PastilleScore score={s.total} />

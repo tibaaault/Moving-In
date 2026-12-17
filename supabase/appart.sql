@@ -487,6 +487,12 @@ alter table public.appart_foyers drop constraint if exists appart_foyers_essai_o
 alter table public.appart_foyers add constraint appart_foyers_essai_objet
   check (essai is null or jsonb_typeof(essai) = 'object');
 
+-- Parking loué en plus du loyer, par mois (vide : compris dans le loyer ou sans objet).
+alter table public.appart_annonces add column if not exists parking_prix numeric;
+alter table public.appart_annonces drop constraint if exists appart_annonces_parking_prix_borne;
+alter table public.appart_annonces add constraint appart_annonces_parking_prix_borne
+  check (parking_prix is null or (parking_prix >= 0 and parking_prix <= 1000));
+
 -- ============================================================================
 --  Cartons du déménagement : numérotés, avec la pièce où ils vont et ce
 --  qu'ils contiennent (« où est la bouilloire ? »).

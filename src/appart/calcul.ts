@@ -30,6 +30,12 @@ export function loyerCC(a: Pick<Annonce, 'loyer_hc' | 'charges'>): number | null
   return a.loyer_hc + (a.charges ?? 0)
 }
 
+/** Ce qui part chaque mois chez le bailleur : loyer, charges et parking loué en plus. */
+export function loyerTotal(a: Pick<Annonce, 'loyer_hc' | 'charges' | 'parking_prix'>): number | null {
+  const cc = loyerCC(a)
+  return cc == null ? null : cc + (a.parking_prix ?? 0)
+}
+
 /**
  * Consommation typique par classe DPE, en kWh/m²/an (milieu de chaque classe,
  * bornée pour A et G). Au prix moyen de 0,20 €/kWh, on obtient un ordre de
@@ -50,9 +56,9 @@ export function energieMensuelle(
 
 export const ASSURANCE_MENSUELLE = 15
 
-/** Loyer + charges + énergie estimée + assurance : ce qui sort vraiment chaque mois. */
+/** Loyer + charges + parking + énergie estimée + assurance : ce qui sort vraiment chaque mois. */
 export function coutMensuel(a: Annonce): number | null {
-  const cc = loyerCC(a)
+  const cc = loyerTotal(a)
   if (cc == null) return null
   return cc + (energieMensuelle(a) ?? 0) + ASSURANCE_MENSUELLE
 }
@@ -151,7 +157,7 @@ export interface Alerte {
 export function alertes(a: Annonce, reglages: Reglages = {}): Alerte[] {
   const out: Alerte[] = []
   const max = reglages.budgetMax ?? BUDGET_MAX
-  const cc = loyerCC(a)
+  const cc = loyerTotal(a)
 
   if (a.meuble === true) out.push({ niveau: 'bloquant', texte: 'Meublé' })
   if (a.pieces != null && a.pieces < 2)
@@ -161,7 +167,7 @@ export function alertes(a: Annonce, reglages: Reglages = {}): Alerte[] {
   if (a.dpe === 'G')
     out.push({ niveau: 'bloquant', texte: 'DPE G : interdit à la location depuis 2025' })
   if (cc != null && cc > max)
-    out.push({ niveau: 'bloquant', texte: `${Math.round(cc - max)} € au-dessus du budget` })
+    out.push({ niveau: 'bloquant', texte: `${Math.round(cc - max)} € au-dessus du budget${a.parking_prix ? ' (parking compris)' : ''}` })
 
   for (const s of signauxMefiance(a)) out.push({ niveau: 'attention', texte: s.texte })
 
@@ -311,7 +317,7 @@ export function score(
 ): Score {
   const poids: Poids = { ...POIDS_DEFAUT, ...reglages.poids }
   const parts = {
-    prix: scorePrix(loyerCC(a), reglages),
+    prix: scorePrix(loyerTotal(a), reglages),
     trajet: scoreTrajet(trajetsMembres(a, membres).map((t) => t.trajet.voiture)),
     avis: scoreAvis(avis),
     atouts: scoreAtouts(a),
@@ -349,7 +355,7 @@ export interface CoutEntree {
 export function coutEntree(a: Annonce, demenagement = 300, cuisine = 0): CoutEntree {
   const depot = a.depot ?? a.loyer_hc ?? 0
   const agence = a.frais_agence ?? 0
-  const premierLoyer = loyerCC(a) ?? 0
+  const premierLoyer = loyerTotal(a) ?? 0
   return {
     depot,
     agence,
@@ -407,7 +413,7 @@ export function disponibilite(a: Annonce, reglages: Reglages = {}): Alerte | nul
     return { niveau: 'attention', texte: `Libre seulement le ${jourMois(dispo)}, après votre fenêtre (au plus tard le ${jourMois(au)})` }
   if (dispo >= du) return { niveau: 'ok', texte: `Libre le ${jourMois(dispo)} : dans votre fenêtre d’emménagement` }
   const jours = Math.round((Date.parse(du) - Date.parse(dispo)) / 86_400_000)
-  const cc = loyerCC(a)
+  const cc = loyerTotal(a)
   const double = cc ? ` ≈ ${Math.round((cc * jours) / 30 / 10) * 10} € de loyer avant d’emménager si le bail commence à cette date` : ''
   return {
     niveau: jours > 45 ? 'attention' : 'info',

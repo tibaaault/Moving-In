@@ -4,7 +4,7 @@
 import { useEffect, useRef } from 'react'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import { estElimine, loyerCC, score } from '../calcul'
+import { estElimine, loyerTotal, score } from '../calcul'
 import { SECTEURS } from '../guide'
 import type { Annonce, Avis, Membre, Reglages } from '../types'
 
@@ -85,10 +85,10 @@ export default function Carte({
           iconSize: [0, 0],
         }),
       }).addTo(carte)
-      const cc = loyerCC(a)
+      const cc = loyerTotal(a)
       const contenu = document.createElement('div')
       contenu.innerHTML = `<div style="font:600 14px system-ui">${echappe(a.titre || 'Sans titre')}</div>
-        <div style="font:13px system-ui;color:#5f6672;margin-top:2px">${cc != null ? `${Math.round(cc)} € CC` : 'Prix inconnu'}${a.surface ? ` · ${a.surface} m²` : ''}</div>`
+        <div style="font:13px system-ui;color:#5f6672;margin-top:2px">${cc != null ? `${Math.round(cc)} € CC${a.parking_prix ? ' avec parking' : ''}` : 'Prix inconnu'}${a.surface ? ` · ${a.surface} m²` : ''}</div>`
       const bouton = document.createElement('button')
       bouton.textContent = 'Ouvrir la fiche'
       bouton.style.cssText = 'margin-top:8px;font:600 13px system-ui;color:#2f6f4e;background:none;border:0;padding:0;cursor:pointer'

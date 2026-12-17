@@ -202,6 +202,7 @@ export function Detail({
         <Ligne label="Loyer hors charges" valeur={euros(a.loyer_hc)} />
         <Ligne label="Charges" valeur={euros(a.charges)} />
         <Ligne label="Loyer charges comprises" valeur={euros(cc)} fort />
+        {a.parking_prix ? <Ligne label="Parking loué en plus" valeur={euros(a.parking_prix)} /> : null}
         <Ligne label={`Énergie estimée${a.dpe ? ` (DPE ${a.dpe})` : ''}`} valeur={energie == null ? 'DPE inconnu' : `≈ ${euros(energie)}`} />
         <Ligne label="Assurance habitation" valeur={`≈ ${euros(ASSURANCE_MENSUELLE)}`} />
         <Ligne label="Total réel" valeur={euros(coutMensuel(a))} fort />
@@ -249,7 +250,7 @@ export function Detail({
         <Ligne label="Pièces" valeur={a.pieces?.toString() ?? '—'} />
         <Ligne label="Meublé" valeur={a.meuble == null ? '—' : a.meuble ? 'Oui' : 'Non'} />
         <Ligne label="Balcon / terrasse" valeur={a.balcon == null ? '—' : a.balcon ? 'Oui' : 'Non'} />
-        <Ligne label="Parking" valeur={PARKINGS.find((p) => p.id === a.parking)?.label ?? '—'} />
+        <Ligne label="Parking" valeur={`${PARKINGS.find((p) => p.id === a.parking)?.label ?? '—'}${a.parking_prix ? ` (+${euros(a.parking_prix)}/mois)` : ''}`} />
         <Ligne label="Se garer dans la rue" valeur={a.stationnement ?? '—'} />
         <Ligne label="Étage" valeur={a.etage ?? '—'} />
         <Ligne label="Ascenseur" valeur={a.ascenseur == null ? '—' : a.ascenseur ? 'Oui' : 'Non'} />

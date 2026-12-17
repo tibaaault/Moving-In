@@ -3,6 +3,7 @@ import { lireAnnonce } from '../parse'
 import {
   alertes,
   coutEntree,
+  coutMensuel,
   coutTrajets,
   depasseEncadrement,
   energieMensuelle,
@@ -96,6 +97,16 @@ describe('calculs', () => {
   it('estime l’énergie selon le DPE', () => {
     expect(energieMensuelle({ dpe: 'D', surface: 45 })).toBe(161)
     expect(energieMensuelle({ dpe: null, surface: 45 })).toBeNull()
+  })
+
+  it('compte le parking loué en plus dans le budget, le score et le coût réel', () => {
+    const sans = annonce({ loyer_hc: 800, charges: 60 })
+    const avec = annonce({ loyer_hc: 800, charges: 60, parking_prix: 70 })
+    expect(alertes(sans).some((x) => x.niveau === 'bloquant')).toBe(false)
+    expect(alertes(avec).filter((x) => x.niveau === 'bloquant').map((x) => x.texte)).toEqual(['30 € au-dessus du budget (parking compris)'])
+    expect(coutMensuel(avec)! - coutMensuel(sans)!).toBe(70)
+    expect(score(avec, [], [], {}).prix!).toBeLessThan(score(sans, [], [], {}).prix!)
+    expect(coutEntree(avec).total - coutEntree(sans).total).toBe(70)
   })
 
   it('signale les critères éliminatoires', () => {
