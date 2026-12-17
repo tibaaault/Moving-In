@@ -108,7 +108,11 @@ les données.
 - **Alertes** : critères éliminatoires (meublé, pas de chambre séparée, pas
   de parking, hors budget, DPE G), encadrement des loyers à Lille, plafond
   des honoraires d'agence, dépôt de garantie illégal, DPE F (non décent en
-  2028), 3e étage ou plus sans ascenseur, cuisine à équiper.
+  2028), 3e étage ou plus sans ascenseur, cuisine à équiper, et **signaux
+  d'arnaque** lus dans le texte de l'annonce et nos notes (mandat cash,
+  propriétaire « à l'étranger », clés par colis, location sans visite,
+  pièces interdites, loyer trop bas pour la surface), signalés dès le
+  collage et sur la liste.
 - **Comparer** côte à côte. **Budget** : règle du tiers (y compris quand seul
   le CDI est pris en compte), coût réel par mois, coût d'entrée.
 - **Préparer** : dossier locataire selon le contrat de chacun (CDI,

@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react'
 import { Button } from '../../ui/components'
 import { alertes, aRelancer, disponibilite, estElimine, loyerCC, score, trajetsMembres } from '../calcul'
 import { STATUTS, STATUTS_ACTIFS } from '../regles'
+import { signauxMefiance } from '../mefiance'
 import type { Annonce } from '../types'
 import type { Ctx } from './contexte'
 import { euros, PastilleScore } from './kit'
@@ -190,6 +191,7 @@ export function Annonces({
         {lignes.map(({ a, s, elimine }) => {
           const statut = STATUTS.find((x) => x.id === a.statut)
           const bloquants = alertes(a, foyer.reglages).filter((x) => x.niveau === 'bloquant')
+          const arnaques = signauxMefiance(a).filter((x) => x.arnaque)
           const trajets = trajetsMembres(a, membres)
           return (
             <li key={a.id}>
@@ -230,6 +232,9 @@ export function Annonces({
                     <span key={membre.user_id}>🚗 {membre.prenom} {trajet.voiture} min</span>
                   ))}
                 </div>
+                {arnaques.length > 0 && (
+                  <div className="mt-2 text-xs font-semibold text-wrong">🚩 Arnaque probable : {arnaques.map((x) => x.court).join(', ')}</div>
+                )}
                 {bloquants.length > 0 && (
                   <div className="mt-2 text-xs text-wrong">⛔ {bloquants.map((b) => b.texte).join(' · ')}</div>
                 )}

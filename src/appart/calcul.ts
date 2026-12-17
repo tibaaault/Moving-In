@@ -12,6 +12,7 @@ import {
 } from './regles'
 import type { Annonce, Avis, Lieu, Membre, Poids, Reglages } from './types'
 import { routeConnue } from './routes'
+import { signauxMefiance } from './mefiance'
 
 /** « Villeneuve d'Ascq » → « villeneuve-d-ascq », pour comparer des noms de ville. */
 export function slugVille(ville: string | null | undefined): string {
@@ -161,6 +162,8 @@ export function alertes(a: Annonce, reglages: Reglages = {}): Alerte[] {
     out.push({ niveau: 'bloquant', texte: 'DPE G : interdit à la location depuis 2025' })
   if (cc != null && cc > max)
     out.push({ niveau: 'bloquant', texte: `${Math.round(cc - max)} € au-dessus du budget` })
+
+  for (const s of signauxMefiance(a)) out.push({ niveau: 'attention', texte: s.texte })
 
   const exces = depasseEncadrement(a)
   if (exces)

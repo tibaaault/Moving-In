@@ -3,6 +3,7 @@ import { Button, Card } from '../../ui/components'
 import { estEncadree, loyerCC } from '../calcul'
 import { doublon } from '../conseils'
 import { creerAnnonce, geocoder, majAnnonce } from '../db'
+import { signauxMefiance } from '../mefiance'
 import { lireAnnonce, titreAuto } from '../parse'
 import { CUISINES, DPE, PARKINGS, STATIONNEMENTS } from '../regles'
 import type { Annonce, AnnonceSaisie } from '../types'
@@ -60,6 +61,13 @@ export function Fiche({
     // Corrigé à la main : une prochaine lecture n'y touchera plus.
     setLu((l) => l && l.filter((k) => !(k in patch)))
   }
+  const mefiance = signauxMefiance({
+    texte_source: f.texte_source ?? (texte.trim() || null),
+    notes: f.notes ?? null,
+    loyer_hc: f.loyer_hc ?? null,
+    surface: f.surface ?? null,
+    loyer_ref_majore: f.loyer_ref_majore ?? null,
+  })
   const deja = doublon({ ...f, titre: f.titre?.trim() || titreAuto(f) }, ctx.donnees.annonces, annonce?.id)
 
   function lire(source = texte) {
@@ -159,6 +167,18 @@ export function Fiche({
             </p>
           )}
         </Card>
+      )}
+
+      {mefiance.length > 0 && (
+        <div role="alert" className="rounded-2xl border-2 border-wrong p-4 text-sm">
+          <div className="font-semibold text-wrong">{mefiance.some((s) => s.arnaque) ? '🚩 Ça ressemble à une arnaque' : '🚩 À vérifier'}</div>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5">
+            {mefiance.map((s) => (
+              <li key={s.id}>{s.texte}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted">Aucun paiement avant d’avoir visité et signé le bail. Un doute : signalez l’annonce au site.</p>
+        </div>
       )}
 
       <Titre>L’annonce</Titre>
