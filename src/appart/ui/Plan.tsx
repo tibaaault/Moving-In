@@ -71,6 +71,7 @@ import {
   type TypeOuverture,
   type TypePiece,
 } from '../plan'
+import { pagePlan } from '../impression'
 import type { Achat, Annonce, Dimensions } from '../types'
 import type { Ctx } from './contexte'
 import { Titre } from './kit'
@@ -215,6 +216,18 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
   const [suivre, setSuivre] = useState(true)
   const envois = useRef(0)
   const file = useRef<Promise<void>>(Promise.resolve())
+
+  /** Le plan à l'échelle dans une page à part, pour l'imprimer (ou l'enregistrer en PDF). */
+  function imprimer() {
+    const page = pagePlan(plan, essai ? 'Plan d’essai' : vivante.titre)
+    if (!page) return
+    const w = window.open('', '_blank')
+    if (!w) return setErreur('Le navigateur a bloqué la fenêtre d’impression : autorisez les fenêtres pour ce site.')
+    w.document.write(page)
+    w.document.close()
+    w.focus()
+    setTimeout(() => w.print(), 300)
+  }
   const geste = useRef<Geste | null>(null)
   const doigts = useRef(new Map<number, { x: number; y: number }>())
   const svg = useRef<SVGSVGElement>(null)
@@ -1561,6 +1574,11 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
       )}
 
       <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm">
+        {liste(plan.pieces).length > 0 && (
+          <button className="font-medium text-accent underline underline-offset-2" onClick={imprimer}>
+            Imprimer à l’échelle
+          </button>
+        )}
         {meubles.length > 0 && (
           <button
             className="text-muted underline underline-offset-2"

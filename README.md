@@ -56,7 +56,10 @@ les données.
   d'une annonce se reprennent sur une autre pour voir s'ils y tiennent.
   Plusieurs **dispositions** se gardent sous un nom (« canapé face à la
   fenêtre », « canapé contre le mur ») pour passer de l'une à l'autre, et la
-  vue 3D se partage en image (📷).
+  vue 3D se partage en image (📷). Le plan s'**imprime à l'échelle** (1:50
+  pour un T2, sur une A4 ; cotes, portes, barre d'échelle, puis la liste des
+  pièces et des meubles avec leurs dimensions) : pour le magasin de meubles
+  ou les déménageurs.
   **☀️ Soleil** : on dit vers où donnent les fenêtres du séjour (« exposé
   sud-ouest »), et la 3D montre où entre le vrai soleil de Lille, heure par
   heure, le 21 décembre, le 21 mars ou le 21 juin (lever, coucher, heure
