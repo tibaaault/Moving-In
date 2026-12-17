@@ -64,7 +64,9 @@ les données.
   **☀️ Soleil** : on dit vers où donnent les fenêtres du séjour (« exposé
   sud-ouest »), et la 3D montre où entre le vrai soleil de Lille, heure par
   heure, le 21 décembre, le 21 mars ou le 21 juin (lever, coucher, heure
-  d'été comprise), avec une boussole sur le plan.
+  d'été comprise), avec une boussole sur le plan. **🌙 Soir** : nuit
+  dehors, plafonniers et lampadaires allumés, pour voir l'ambiance d'une
+  soirée d'hiver (à Lille, il fait nuit à 17 h en janvier).
   L'application signale ce qui coince :
   passage de moins de 60 cm, porte qui heurte un meuble, fenêtre masquée,
   meuble haut collé au radiateur,

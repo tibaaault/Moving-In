@@ -49,7 +49,7 @@ const C = {
   cadre: '#f7f6f2',
 }
 
-type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean; sol?: Motif }) => THREE.Material
+type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean; sol?: Motif; lumineux?: boolean }) => THREE.Material
 
 // --- Sols ---------------------------------------------------------------------------
 
@@ -472,7 +472,10 @@ function feuille(o: Ouverture, p: Piece, m: Matieres, hMax: number): THREE.Mesh 
   return mesh
 }
 
-function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, soleil = false): THREE.Group {
+/** Lumière chaude d'ampoule (2 700 K). */
+const AMPOULE = '#ffd49a'
+
+function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, soleil = false, soir = false): THREE.Group {
   const g = new THREE.Group()
   const H = plan.hauteur ?? HAUTEUR
   const coupe = mursBas ? MURS_BAS : H
@@ -489,12 +492,24 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
     // Plafond, seulement à hauteur d'yeux (vu de dessus, il cacherait tout).
     if (plafond && p.type !== 'balcon') {
       const haut = boite(g, m, p.l + EPAISSEUR, 2, p.p + EPAISSEUR, '#e9e6df', p.x + p.l / 2, H + 1, p.y + p.p / 2)
-      // Éclairé à plat : par en dessous, la lumière du ciel le rendrait brun.
-      haut.material = m('#e9e6df', { mat: true })
+      // Éclairé à plat : par en dessous, la lumière du ciel le rendrait brun. Le soir, ce sont les plafonniers qui l'éclairent.
+      haut.material = soir ? m('#e9e6df') : m('#e9e6df', { mat: true })
       // Au soleil, le plafond arrête la lumière : elle n'entre que par les fenêtres.
       haut.castShadow = soleil
       haut.receiveShadow = false
     } else if (soleil && p.type !== 'balcon') ecran(g, m, p.l + EPAISSEUR, 2, p.p + EPAISSEUR, p.x + p.l / 2, H + 1, p.y + p.p / 2)
+    // Le soir : un plafonnier au milieu de chaque pièce, plus fort dans les grandes.
+    if (soir && p.type !== 'balcon' && p.l * p.p >= 15000) {
+      const lampe = new THREE.PointLight(AMPOULE, 5 + (p.l * p.p) / 40000, 0, 2)
+      // Un peu sous le plafond : la lumière d'un plafonnier part vers le bas.
+      lampe.position.set(p.x + p.l / 2, H - 60, p.y + p.p / 2)
+      g.add(lampe)
+      if (plafond) {
+        const globe = new THREE.Mesh(new THREE.CylinderGeometry(14, 16, 4, 24), m('#fff3dc', { lumineux: true }))
+        globe.position.set(p.x + p.l / 2, H - 2, p.y + p.p / 2)
+        g.add(globe)
+      }
+    }
   }
 
   for (const w of murs(plan)) {
@@ -561,6 +576,15 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
 
   for (const meuble of liste(plan.meubles)) {
     const modele = modele3d(meuble, m)
+    // Lampadaire allumé : l'abat-jour brille, et éclaire autour de lui.
+    if (soir && meuble.type === 'lampadaire') {
+      const abatJour = new THREE.Mesh(new THREE.CylinderGeometry(12.3, 17.3, 28.4, 24), m('#ffd89a', { lumineux: true }))
+      abatJour.position.set(0, meuble.h - 14, 0)
+      modele.add(abatJour)
+      const lampe = new THREE.PointLight(AMPOULE, 3, 0, 2)
+      lampe.position.set(0, meuble.h - 14, 0)
+      modele.add(lampe)
+    }
     modele.position.set(meuble.x, 0, meuble.y)
     modele.rotation.y = (-meuble.rot * Math.PI) / 180
     modele.userData.meuble = meuble.id
@@ -659,6 +683,8 @@ export default function Plan3D({
   const [mursBas, setMursBas] = useState(true)
   // Suivre le soleil : le jour choisi et l'heure (décimale, heure de Paris).
   const [soleil, setSoleil] = useState<{ saison: Saison; heure: number } | null>(null)
+  /** Le soir : nuit dehors, plafonniers et lampadaires allumés. */
+  const [soir, setSoir] = useState(false)
   const [orienter, setOrienter] = useState(false)
   const [lecture, setLecture] = useState(false)
   const moteur = useRef<{
@@ -671,6 +697,8 @@ export default function Plan3D({
     racine: THREE.Group
     matieres: Map<string, THREE.Material>
     rendre: () => void
+    /** Couleur de fond de la page, reprise par la scène. */
+    fond: string
   } | null>(null)
   const [erreur] = useState(() => (webgl() ? null : 'Ce téléphone ne sait pas afficher la 3D (WebGL indisponible).'))
   // Le plan le plus récent, pour la caméra qui ne se recentre pas à chaque meuble déplacé.
@@ -758,7 +786,7 @@ export default function Plan3D({
     }
     const obs = new ResizeObserver(taille)
     obs.observe(el)
-    moteur.current = { renderer, scene, camera, controls, soleil, ciel, racine, matieres, rendre }
+    moteur.current = { renderer, scene, camera, controls, soleil, ciel, racine, matieres, rendre, fond }
     taille()
 
     return () => {
@@ -780,7 +808,7 @@ export default function Plan3D({
     const e = moteur.current
     if (!e) return
     const m: Matieres = (couleur, options) => {
-      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.sol ? `:${options.sol}` : ''}`
+      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.lumineux ? ':l' : ''}${options?.sol ? `:${options.sol}` : ''}`
       let mat = e.matieres.get(k)
       if (!mat && options?.sol) {
         const t = new THREE.CanvasTexture(dessinerMotif(options.sol, couleur))
@@ -793,6 +821,8 @@ export default function Plan3D({
       if (!mat) {
         mat = options?.invisible
           ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
+          : options?.lumineux
+          ? new THREE.MeshBasicMaterial({ color: couleur, toneMapped: false })
           : options?.mat
           ? new THREE.MeshBasicMaterial({ color: couleur })
           : options?.verre
@@ -806,9 +836,9 @@ export default function Plan3D({
       liberer(enfant)
       e.racine.remove(enfant)
     }
-    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, m, vue === 'yeux', suivreSoleil))
+    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, m, vue === 'yeux', suivreSoleil, soir))
     e.rendre()
-  }, [plan, mursBas, vue, suivreSoleil])
+  }, [plan, mursBas, vue, suivreSoleil, soir])
 
   // Le meuble choisi : un contour de la couleur de l'application.
   useEffect(() => {
@@ -997,11 +1027,16 @@ export default function Plan3D({
       lumiere.intensity = 3.6 * force
       lumiere.color.set('#ffc98f').lerp(new THREE.Color('#fff4e2'), Math.min(1, Math.max(0, position.hauteur / 25)))
       ciel.intensity = position.hauteur > 0 ? 1.25 : 0.6
+    } else if (soir) {
+      // Nuit d'hiver : presque plus rien dehors, la lumière vient des lampes.
+      lumiere.intensity = 0
+      ciel.intensity = 0.18
     } else {
       lumiere.intensity = 2.2
       lumiere.color.set('#fff6e8')
       ciel.intensity = 1.6
     }
+    e.scene.background = new THREE.Color(soir ? '#1b1f29' : e.fond)
     lumiere.position.set(cx + dir.x * taille * 2, Math.max(0.2, dir.y) * taille * 2, cz + dir.z * taille * 2)
     lumiere.target.position.set(cx, 0, cz)
     const ombre = lumiere.shadow.camera
@@ -1011,7 +1046,7 @@ export default function Plan3D({
     ombre.far = taille * 4.5
     ombre.updateProjectionMatrix()
     e.rendre()
-  }, [vue, clePieces, position, nord])
+  }, [vue, clePieces, position, nord, soir])
 
   // « Toute la journée » : l'heure défile du lever au coucher en une dizaine de secondes.
   useEffect(() => {
@@ -1136,9 +1171,21 @@ export default function Plan3D({
             setLecture(false)
             setSoleil(soleil ? null : { saison: SAISONS[0], heure: SAISONS[0].heure })
             setOrienter(nord == null)
+            setSoir(false)
           }}
         >
           ☀️ Soleil
+        </button>
+        <button
+          className={`rounded-lg border px-3 py-1.5 ${soir ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line text-muted'}`}
+          aria-pressed={soir}
+          onClick={() => {
+            setSoir(!soir)
+            setLecture(false)
+            setSoleil(null)
+          }}
+        >
+          🌙 Soir
         </button>
       </div>
       {vue === 'yeux' && pieces.length > 1 && (
