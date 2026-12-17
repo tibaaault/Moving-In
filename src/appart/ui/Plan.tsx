@@ -151,7 +151,7 @@ function Liste<T extends string>({ label, valeur, options, onChange }: { label: 
 type Geste =
   | { type: 'meuble'; id: string; depart: DOMPoint; x: number; y: number; bouge: boolean }
   | { type: 'piece'; id: string; depart: DOMPoint; x: number; y: number; meubles: string[]; bouge: boolean }
-  | { type: 'taille'; id: string; depart: DOMPoint; l: number; p: number; bouge: boolean }
+  | { type: 'taille'; id: string; depart: DOMPoint; l: number; p: number; bouge: boolean; modif?: Modif }
   | { type: 'ouverture'; id: string; depart: DOMPoint; pos: number; bouge: boolean }
   | { type: 'vue'; depart: DOMPoint; cadre: Cadre; inverse: DOMMatrix }
   | { type: 'pince'; d0: number; milieu: DOMPoint; cadre: Cadre }
@@ -192,6 +192,8 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
   const historique = useRef<Plan[]>([])
   const [nbAnnuler, setNbAnnuler] = useState(0)
   const avantGeste = useRef<Plan | null>(null)
+  /** Cadre figé le temps d'un geste : sinon la vue se recadre sous le doigt quand le plan grandit. */
+  const cadreFige = useRef(false)
   const planActuel = useRef(plan)
   useEffect(() => {
     planActuel.current = plan
@@ -342,6 +344,10 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
     doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     geste.current = g
     avantGeste.current = plan
+    if (!cadre) {
+      setCadre(vb)
+      cadreFige.current = true
+    }
     if (s) setSel(s)
   }
 
@@ -394,8 +400,21 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
       if (!pc) return
       const autres = pieces.filter((q) => q.id !== g.id)
       const colle = (v: number, cibles: number[]) => cibles.find((c) => Math.abs(c - v) <= 15) ?? arrondi(v)
+      const base = avantGeste.current ?? plan
+      const pc0 = base.pieces?.[g.id] ?? pc
+      if (suivre && autres.length) {
+        // Les pièces autour suivent : on repart du plan d'avant le geste à chaque mouvement.
+        const l = Math.max(60, arrondi(g.l + dx))
+        const p = Math.max(60, arrondi(g.p + dy))
+        const avec: Modif = (q) => etirer('y', pc0.y + pc0.p, p - pc0.p)(etirer('x', pc0.x + pc0.l, l - pc0.l)(q))
+        const seule = changer('pieces', g.id, { l, p })
+        g.modif = chevauchements(avec(base)).length > chevauchements(base).length ? seule : avec
+        setPlan(g.modif(base))
+        return
+      }
       const droite = colle(pc.x + g.l + dx, autres.flatMap((q) => [q.x, q.x + q.l]))
       const bas = colle(pc.y + g.p + dy, autres.flatMap((q) => [q.y, q.y + q.p]))
+      g.modif = undefined
       setPlan(changer('pieces', g.id, { l: Math.max(60, droite - pc.x), p: Math.max(60, bas - pc.y) }))
     } else if (g.type === 'calque') {
       setPlan((q) => (q.fond ? { ...q, fond: { ...q.fond, x: arrondi(g.x + dx, 1), y: arrondi(g.y + dy, 1) } } : q))
@@ -414,10 +433,16 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
     const g = geste.current
     if (!g) return
     if (g.type === 'pince') {
+      // Le zoom choisi au pincement reste.
+      cadreFige.current = false
       if (doigts.current.size < 2) geste.current = null
       return
     }
     geste.current = null
+    if (cadreFige.current) {
+      cadreFige.current = false
+      setCadre(null)
+    }
     if (g.type === 'vue') {
       // Un simple toucher sur le fond désélectionne.
       const p = point(e, g.inverse)
@@ -434,7 +459,8 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
       if (pc) envoyer(deplacerPiece(g.id, pc.x - g.x, pc.y - g.y, g.meubles))
     } else if (g.type === 'taille') {
       const pc = plan.pieces?.[g.id]
-      if (pc) envoyer(changer('pieces', g.id, { l: pc.l, p: pc.p }))
+      if (g.modif) envoyer(g.modif)
+      else if (pc) envoyer(changer('pieces', g.id, { l: pc.l, p: pc.p }))
     } else if (g.type === 'ouverture') {
       const o = plan.ouvertures?.[g.id]
       if (o) envoyer(changer('ouvertures', g.id, { pos: o.pos }))

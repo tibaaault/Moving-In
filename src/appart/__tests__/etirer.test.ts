@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { esquisser, gabaritDe } from '../esquisse'
-import { chevauchements, etirer, liste, pieceEn, surface, verifier, type Plan } from '../plan'
+import { aimanterMeuble, chevauchements, etirer, liste, pieceEn, surface, verifier, type Plan } from '../plan'
 
 const t2 = (cuisineSeparee = false): Plan => ({
   ...esquisser({ ...gabaritDe({ pieces: 2, surface: 46, balcon: true, cuisine: null, chauffage: null }), cuisineSeparee }),
@@ -57,5 +57,15 @@ describe('étirer le logement', () => {
     const apres = etirer('x', ch.x + ch.l, -10_000)(avant)
     expect(piece(apres, 'chambre').l).toBe(50)
     expect(etirer('x', 0, 0)(avant)).toBe(avant)
+  })
+
+  it('aimante un radiateur au mur sans le faire passer de l’autre côté', () => {
+    const plan = t2()
+    const ch = piece(plan, 'chambre')
+    const rad = liste(plan.meubles).find((m) => m.type === 'radiateur' && pieceEn(plan, m.x, m.y)?.id === ch.id)!
+    const bas = ch.y + ch.p
+    // Glissé un peu : il revient contre le mur, côté chambre.
+    expect(aimanterMeuble(plan, rad, rad.x + 60, bas - 3)).toEqual({ x: rad.x + 60, y: bas - 5 })
+    expect(aimanterMeuble(plan, rad, rad.x + 60, bas - 9)).toEqual({ x: rad.x + 60, y: bas - 5 })
   })
 })

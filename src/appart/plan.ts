@@ -1007,13 +1007,21 @@ export function aimanterMeuble(plan: Plan, m: Meuble, x: number, y: number): { x
   const demiP = (b.y2 - b.y1) / 2
   const xs = liste(plan.pieces).flatMap((q) => [q.x, q.x + q.l])
   const ys = liste(plan.pieces).flatMap((q) => [q.y, q.y + q.p])
+  // Coller un bord à un mur, mais sans faire passer le meuble de l'autre côté : parmi les
+  // possibilités, celles qui le laissent dans sa pièce, puis la plus proche.
+  const ici = pieceEn(plan, x, y)?.id
+  const choisir = (v: number, candidats: (number | null)[], dans: (c: number) => boolean) => {
+    const cs = candidats.filter((c): c is number => c != null)
+    const bons = cs.filter(dans)
+    return (bons.length ? bons : cs).sort((a, c) => Math.abs(a - v) - Math.abs(c - v))[0] ?? arrondi(v)
+  }
   const g = coller(b.x1, xs, 12)
   const d = coller(b.x2, xs, 12)
   const h = coller(b.y1, ys, 12)
   const bas = coller(b.y2, ys, 12)
   return {
-    x: g != null ? g + demiL : d != null ? d - demiL : arrondi(x),
-    y: h != null ? h + demiP : bas != null ? bas - demiP : arrondi(y),
+    x: choisir(x, [g != null ? g + demiL : null, d != null ? d - demiL : null], (c) => pieceEn(plan, c, y)?.id === ici),
+    y: choisir(y, [h != null ? h + demiP : null, bas != null ? bas - demiP : null], (c) => pieceEn(plan, x, c)?.id === ici),
   }
 }
 
