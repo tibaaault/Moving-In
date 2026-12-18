@@ -6,18 +6,24 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
+  aimanterMeuble,
   assiseAngle,
   battant,
   bornes,
+  CATALOGUE,
   emprises,
+  gene,
   HAUTEUR,
   liste,
   ligneOuverture,
   murs,
+  nouveauMeuble,
   OUVERTURES,
   REVETEMENTS,
   TYPES_PIECE,
+  type Categorie,
   type Meuble,
+  type TypeMeuble,
   type Ouverture,
   type Piece,
   type Plan,
@@ -50,6 +56,43 @@ const C = {
 }
 
 type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean; sol?: Motif; lumineux?: boolean }) => THREE.Material
+
+/** Les matières, créées une fois par couleur (et par sol) puis réutilisées. */
+function fabrique(renderer: THREE.WebGLRenderer, cache: Map<string, THREE.Material>): Matieres {
+  return (couleur, options) => {
+    const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.lumineux ? ':l' : ''}${options?.sol ? `:${options.sol}` : ''}`
+    let mat = cache.get(k)
+    if (!mat && options?.sol) {
+      const t = new THREE.CanvasTexture(dessinerMotif(options.sol, couleur))
+      t.colorSpace = THREE.SRGBColorSpace
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+      mat = new THREE.MeshStandardMaterial({ map: t, roughness: RUGOSITE[options.sol] })
+      cache.set(k, mat)
+    }
+    if (!mat) {
+      mat = options?.invisible
+        ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
+        : options?.lumineux
+        ? new THREE.MeshBasicMaterial({ color: couleur, toneMapped: false })
+        : options?.mat
+        ? new THREE.MeshBasicMaterial({ color: couleur })
+        : options?.verre
+        ? new THREE.MeshPhysicalMaterial({ color: couleur, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false })
+        : new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.8 })
+      cache.set(k, mat)
+    }
+    return mat
+  }
+}
+
+function jeterMatieres(cache: Map<string, THREE.Material>) {
+  for (const mat of cache.values()) {
+    if (mat instanceof THREE.MeshStandardMaterial) mat.map?.dispose()
+    mat.dispose()
+  }
+  cache.clear()
+}
 
 // --- Sols ---------------------------------------------------------------------------
 
@@ -599,6 +642,103 @@ function liberer(o: THREE.Object3D) {
   })
 }
 
+function vider(g: THREE.Group) {
+  for (const enfant of [...g.children]) {
+    liberer(enfant)
+    g.remove(enfant)
+  }
+}
+
+interface Moteur {
+  renderer: THREE.WebGLRenderer
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  controls: OrbitControls
+  soleil: THREE.DirectionalLight
+  ciel: THREE.HemisphereLight
+  racine: THREE.Group
+  matieres: Map<string, THREE.Material>
+  m: Matieres
+  /** Par-dessus le logement : le meuble qu'on apporte et son emprise au sol. */
+  calque: THREE.Group
+  libre: THREE.Material
+  occupe: THREE.Material
+  rendre: () => void
+  /** Couleur de fond de la page, reprise par la scène. */
+  fond: string
+}
+
+/** L'emprise au sol du meuble qu'on fait glisser : verte si la place est libre, rouge sinon. */
+function montrerEmprise(e: Moteur, meuble: Meuble, libre: boolean) {
+  for (const c of [...e.calque.children])
+    if (c.userData.emprise) {
+      liberer(c)
+      e.calque.remove(c)
+    }
+  for (const b of emprises(meuble)) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.x2 - b.x1 + 8, 0.6, b.y2 - b.y1 + 8), libre ? e.libre : e.occupe)
+    mesh.position.set((b.x1 + b.x2) / 2, 0.5, (b.y1 + b.y2) / 2)
+    mesh.userData.emprise = true
+    mesh.renderOrder = 5
+    e.calque.add(mesh)
+  }
+}
+
+// --- Vignettes du catalogue ---------------------------------------------------------
+
+/** Chaque meuble du catalogue en petite image, dessinée une fois par visite. */
+const VIGNETTES = new Map<TypeMeuble, string>()
+
+/** Un petit studio photo, le temps de dessiner les vignettes. */
+function studio() {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+  renderer.setPixelRatio(1)
+  renderer.setSize(160, 160, false)
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.setClearColor(0x000000, 0)
+  const scene = new THREE.Scene()
+  scene.add(new THREE.HemisphereLight('#ffffff', '#a89f92', 1.9))
+  const lumiere = new THREE.DirectionalLight('#fff6e8', 2.4)
+  lumiere.position.set(-1.5, 3, 2)
+  scene.add(lumiere)
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 100)
+  const cache = new Map<string, THREE.Material>()
+  const m = fabrique(renderer, cache)
+  return {
+    photo(type: TypeMeuble): string {
+      const objet = modele3d({ ...nouveauMeuble(type, 0, 0), id: 'vignette' }, m)
+      objet.scale.setScalar(0.01)
+      scene.add(objet)
+      const boule = new THREE.Box3().setFromObject(objet).getBoundingSphere(new THREE.Sphere())
+      // De trois quarts, un peu de haut ; un tapis, presque de dessus.
+      const plat = CATALOGUE[type].h < 10
+      const dir = new THREE.Vector3(plat ? 0.4 : 0.85, plat ? 1.6 : 0.62, 1.2).normalize()
+      const recul = boule.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))
+      camera.position.copy(boule.center).addScaledVector(dir, recul * 0.92)
+      camera.lookAt(boule.center)
+      renderer.render(scene, camera)
+      const url = renderer.domElement.toDataURL('image/png')
+      scene.remove(objet)
+      liberer(objet)
+      return url
+    },
+    ranger() {
+      jeterMatieres(cache)
+      renderer.dispose()
+      renderer.forceContextLoss()
+    },
+  }
+}
+
+const RAYONS: { id: Categorie; icone: string }[] = [
+  { id: 'Salon', icone: '🛋️' },
+  { id: 'Chambre', icone: '🛏️' },
+  { id: 'Cuisine', icone: '🍳' },
+  { id: 'Salle de bain', icone: '🛁' },
+  { id: 'Divers', icone: '📦' },
+]
+
 /** Milieu de la première porte ou du premier passage qui mène à la pièce, ou null. */
 function porteDe(plan: Plan, piece: Piece): { x: number; y: number } | null {
   for (const o of liste(plan.ouvertures)) {
@@ -665,6 +805,9 @@ export default function Plan3D({
   selection = null,
   onSelection,
   onDeplacer,
+  meubler = false,
+  onMeubler,
+  onAjouter,
 }: {
   plan: Plan
   onNord?: (nord: number) => void
@@ -675,6 +818,11 @@ export default function Plan3D({
   onSelection?: (id: string | null) => void
   /** Un meuble glissé au sol : sa nouvelle position (centre, en cm). */
   onDeplacer?: (id: string, x: number, y: number) => void
+  /** Le catalogue en images, ouvert en bas de la vue. */
+  meubler?: boolean
+  onMeubler?: (ouvert: boolean) => void
+  /** Un meuble du catalogue : posé là où on l'a lâché (exact), ou à trouver près de `ou`. */
+  onAjouter?: (type: TypeMeuble, ou?: { x: number; y: number }, exact?: boolean) => void
 }) {
   const hote = useRef<HTMLDivElement>(null)
   const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
@@ -687,19 +835,16 @@ export default function Plan3D({
   const [soir, setSoir] = useState(false)
   const [orienter, setOrienter] = useState(false)
   const [lecture, setLecture] = useState(false)
-  const moteur = useRef<{
-    renderer: THREE.WebGLRenderer
-    scene: THREE.Scene
-    camera: THREE.PerspectiveCamera
-    controls: OrbitControls
-    soleil: THREE.DirectionalLight
-    ciel: THREE.HemisphereLight
-    racine: THREE.Group
-    matieres: Map<string, THREE.Material>
-    rendre: () => void
-    /** Couleur de fond de la page, reprise par la scène. */
-    fond: string
-  } | null>(null)
+  const moteur = useRef<Moteur | null>(null)
+  const [rayon, setRayon] = useState<Categorie>('Salon')
+  const [, setVignettes] = useState(0)
+  /** Ce qui gêne là où l'on pose le meuble (emprise rouge), en quelques mots. */
+  const [alerte, setAlerte] = useState<string | null>(null)
+  const bac = useRef<HTMLDivElement>(null)
+  const volant = useRef<HTMLImageElement>(null)
+  // Un meuble sorti du catalogue : il suit le doigt jusqu'à sa place.
+  const sortie = useRef<{ neuf: Meuble; pointeur: number; x: number; y: number; partie: boolean; pose: { x: number; y: number } | null; objet: THREE.Group | null } | null>(null)
+  const vientDeGlisser = useRef(false)
   const [erreur] = useState(() => (webgl() ? null : 'Ce téléphone ne sait pas afficher la 3D (WebGL indisponible).'))
   // Le plan le plus récent, pour la caméra qui ne se recentre pas à chaque meuble déplacé.
   const dernierPlan = useRef(plan)
@@ -772,7 +917,15 @@ export default function Plan3D({
     racine.scale.setScalar(0.01)
     scene.add(racine)
 
+    const calque = new THREE.Group()
+    calque.scale.setScalar(0.01)
+    scene.add(calque)
+    // Dessinées par-dessus tout : l'emprise se voit même sous le meuble qu'on porte.
+    const libre = new THREE.MeshBasicMaterial({ color: '#2f9e5a', transparent: true, opacity: 0.38, depthWrite: false, depthTest: false })
+    const occupe = new THREE.MeshBasicMaterial({ color: '#e04444', transparent: true, opacity: 0.5, depthWrite: false, depthTest: false })
+
     const matieres = new Map<string, THREE.Material>()
+    const m = fabrique(renderer, matieres)
     const rendre = () => renderer.render(scene, camera)
     controls.addEventListener('change', rendre)
 
@@ -786,17 +939,16 @@ export default function Plan3D({
     }
     const obs = new ResizeObserver(taille)
     obs.observe(el)
-    moteur.current = { renderer, scene, camera, controls, soleil, ciel, racine, matieres, rendre, fond }
+    moteur.current = { renderer, scene, camera, controls, soleil, ciel, racine, matieres, m, calque, libre, occupe, rendre, fond }
     taille()
 
     return () => {
       obs.disconnect()
       controls.dispose()
       liberer(scene)
-      for (const mat of matieres.values()) {
-        if (mat instanceof THREE.MeshStandardMaterial) mat.map?.dispose()
-        mat.dispose()
-      }
+      jeterMatieres(matieres)
+      libre.dispose()
+      occupe.dispose()
       renderer.dispose()
       renderer.domElement.remove()
       moteur.current = null
@@ -807,36 +959,8 @@ export default function Plan3D({
   useEffect(() => {
     const e = moteur.current
     if (!e) return
-    const m: Matieres = (couleur, options) => {
-      const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.lumineux ? ':l' : ''}${options?.sol ? `:${options.sol}` : ''}`
-      let mat = e.matieres.get(k)
-      if (!mat && options?.sol) {
-        const t = new THREE.CanvasTexture(dessinerMotif(options.sol, couleur))
-        t.colorSpace = THREE.SRGBColorSpace
-        t.wrapS = t.wrapT = THREE.RepeatWrapping
-        t.anisotropy = Math.min(8, e.renderer.capabilities.getMaxAnisotropy())
-        mat = new THREE.MeshStandardMaterial({ map: t, roughness: RUGOSITE[options.sol] })
-        e.matieres.set(k, mat)
-      }
-      if (!mat) {
-        mat = options?.invisible
-          ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
-          : options?.lumineux
-          ? new THREE.MeshBasicMaterial({ color: couleur, toneMapped: false })
-          : options?.mat
-          ? new THREE.MeshBasicMaterial({ color: couleur })
-          : options?.verre
-          ? new THREE.MeshPhysicalMaterial({ color: couleur, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false })
-          : new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.8 })
-        e.matieres.set(k, mat)
-      }
-      return mat
-    }
-    for (const enfant of [...e.racine.children]) {
-      liberer(enfant)
-      e.racine.remove(enfant)
-    }
-    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, m, vue === 'yeux', suivreSoleil, soir))
+    vider(e.racine)
+    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, e.m, vue === 'yeux', suivreSoleil, soir))
     e.rendre()
   }, [plan, mursBas, vue, suivreSoleil, soir])
 
@@ -897,6 +1021,8 @@ export default function Plan3D({
     const lacher = (annuler: boolean) => {
       if (!prise) return
       if (annuler) prise.objet.position.set(prise.x0, 0, prise.z0)
+      vider(e.calque)
+      setAlerte(null)
       contour.current?.update()
       e.controls.enabled = true
       prise = null
@@ -926,8 +1052,20 @@ export default function Plan3D({
       viser(ev)
       const p = auSol()
       if (!p) return
-      prise.objet.position.x = prise.x0 + (p.x - prise.p0.x) * 100
-      prise.objet.position.z = prise.z0 + (p.z - prise.p0.z) * 100
+      const x = prise.x0 + (p.x - prise.p0.x) * 100
+      const y = prise.z0 + (p.z - prise.p0.z) * 100
+      // Aimanté contre les murs dès maintenant : on voit où il se posera, et si la place est libre.
+      const plan = dernierPlan.current
+      const meuble = plan.meubles?.[prise.objet.userData.meuble as string]
+      const pos = meuble ? aimanterMeuble(plan, meuble, x, y) : { x, y }
+      prise.objet.position.x = pos.x
+      prise.objet.position.z = pos.y
+      if (meuble) {
+        const ici = { ...meuble, ...pos }
+        const k = gene(plan, ici)
+        montrerEmprise(e, ici, !k)
+        setAlerte(k)
+      }
       contour.current?.update()
       e.rendre()
     }
@@ -958,6 +1096,40 @@ export default function Plan3D({
       canvas.removeEventListener('pointercancel', annule)
     }
   }, [modifiable])
+
+  // Les vignettes du catalogue : le rayon ouvert d'abord, quelques-unes par image pour ne rien figer.
+  useEffect(() => {
+    if (!meubler) return
+    const ordre = (Object.keys(CATALOGUE) as TypeMeuble[])
+      .filter((t) => !VIGNETTES.has(t))
+      .sort((a, b) => Number(CATALOGUE[b].categorie === rayon) - Number(CATALOGUE[a].categorie === rayon))
+    if (!ordre.length) return
+    let atelier: ReturnType<typeof studio> | null
+    try {
+      atelier = studio()
+    } catch {
+      return
+    }
+    let i = 0
+    let id = requestAnimationFrame(function pas() {
+      if (!atelier) return
+      const fin = performance.now() + 14
+      while (i < ordre.length && performance.now() < fin) {
+        VIGNETTES.set(ordre[i], atelier.photo(ordre[i]))
+        i++
+      }
+      setVignettes((n) => n + 1)
+      if (i < ordre.length) id = requestAnimationFrame(pas)
+      else {
+        atelier.ranger()
+        atelier = null
+      }
+    })
+    return () => {
+      cancelAnimationFrame(id)
+      atelier?.ranger()
+    }
+  }, [meubler, rayon])
 
   // Caméra : vue d'ensemble ou à hauteur d'yeux.
   useEffect(() => {
@@ -1111,6 +1283,102 @@ export default function Plan3D({
     .sort((a, c) => c.l * c.p - a.l * a.p)
   const dansPiece = (ou && plan.pieces?.[ou.id] ? ou.id : pieces[0]?.id) ?? null
 
+  /** Le point du sol (cm) sous le doigt, s'il est sur la vue et pas sur le catalogue. */
+  function solSous(cx: number, cy: number): { x: number; y: number } | null {
+    const e = moteur.current
+    if (!e) return null
+    const r = e.renderer.domElement.getBoundingClientRect()
+    if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return null
+    const b = bac.current?.getBoundingClientRect()
+    if (b && cy >= b.top) return null
+    const viseur = new THREE.Raycaster()
+    viseur.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), e.camera)
+    const p = viseur.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
+    return p ? { x: p.x * 100, y: p.z * 100 } : null
+  }
+
+  function finirSortie() {
+    sortie.current = null
+    const e = moteur.current
+    if (e) {
+      vider(e.calque)
+      e.rendre()
+    }
+    setAlerte(null)
+    if (volant.current) volant.current.style.display = 'none'
+  }
+
+  /** Toucher une vignette : le meuble arrive dans la pièce où l'on se tient, ou là où il va d'habitude. */
+  function ajouter(type: TypeMeuble) {
+    const e = moteur.current
+    const ici = vue === 'yeux' && e ? { x: e.camera.position.x * 100, y: e.camera.position.z * 100 } : undefined
+    onAjouter?.(type, ici)
+  }
+
+  const prendre = (type: TypeMeuble) => (ev: React.PointerEvent<HTMLButtonElement>) => {
+    vientDeGlisser.current = false
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return
+    sortie.current = { neuf: { ...nouveauMeuble(type, 0, 0), id: 'nouveau' }, pointeur: ev.pointerId, x: ev.clientX, y: ev.clientY, partie: false, pose: null, objet: null }
+  }
+
+  function glisser(ev: React.PointerEvent<HTMLButtonElement>) {
+    const s = sortie.current
+    const e = moteur.current
+    if (!s || !e || ev.pointerId !== s.pointeur) return
+    if (!s.partie) {
+      // Vers le haut, le meuble sort du catalogue ; sur le côté, le catalogue défile.
+      const dx = ev.clientX - s.x
+      const dy = ev.clientY - s.y
+      if (dy > -10 || Math.abs(dy) < Math.abs(dx)) return
+      s.partie = true
+      ev.currentTarget.setPointerCapture(ev.pointerId)
+      s.objet = modele3d(s.neuf, e.m)
+      s.objet.visible = false
+      e.calque.add(s.objet)
+      const v = volant.current
+      const url = VIGNETTES.get(s.neuf.type as TypeMeuble)
+      if (v && url) v.src = url
+      else v?.removeAttribute('src')
+    }
+    const sol = solSous(ev.clientX, ev.clientY)
+    const v = volant.current
+    if (sol && s.objet) {
+      // Sur la vue : le meuble au sol, aimanté contre les murs, son emprise verte ou rouge.
+      const plan = dernierPlan.current
+      const pos = aimanterMeuble(plan, s.neuf, sol.x, sol.y)
+      const ici = { ...s.neuf, ...pos }
+      s.pose = pos
+      s.objet.position.set(pos.x, 0, pos.y)
+      s.objet.visible = true
+      const k = gene(plan, ici)
+      montrerEmprise(e, ici, !k)
+      setAlerte(k)
+      if (v) v.style.display = 'none'
+    } else {
+      // Encore sur le catalogue : sa vignette suit le doigt.
+      s.pose = null
+      if (s.objet) s.objet.visible = false
+      vider(e.calque)
+      if (s.objet) e.calque.add(s.objet)
+      setAlerte(null)
+      if (v?.getAttribute('src')) {
+        v.style.display = 'block'
+        v.style.transform = `translate(${ev.clientX - 36}px, ${ev.clientY - 52}px)`
+      }
+    }
+    e.rendre()
+  }
+
+  function lacherSortie(ev: React.PointerEvent<HTMLButtonElement>) {
+    const s = sortie.current
+    if (!s || ev.pointerId !== s.pointeur) return
+    finirSortie()
+    if (!s.partie) return
+    // Le clic qui suit le lâcher ne doit pas ajouter un deuxième meuble.
+    vientDeGlisser.current = true
+    if (s.pose) onAjouter?.(s.neuf.type as TypeMeuble, s.pose, true)
+  }
+
   /** L'image de la vue, envoyée par le partage du téléphone, ou téléchargée. */
   async function photo() {
     const e = moteur.current
@@ -1207,14 +1475,84 @@ export default function Plan3D({
       )}
       <div className="relative">
         <div ref={hote} className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line" />
-        <button
-          className="absolute right-2 bottom-2 grid h-11 w-11 place-items-center rounded-full border border-line bg-surface/90 text-lg shadow-sm"
-          aria-label="Partager cette vue en image"
-          title="Partager cette vue en image"
-          onClick={() => void photo()}
-        >
-          📷
-        </button>
+        {alerte && (
+          <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-wrong-soft px-3 py-1 text-sm font-medium whitespace-nowrap text-wrong shadow-sm" role="status">
+            {alerte}
+          </p>
+        )}
+        {!meubler && (
+          <button
+            className="absolute right-2 bottom-2 grid h-11 w-11 place-items-center rounded-full border border-line bg-surface/90 text-lg shadow-sm"
+            aria-label="Partager cette vue en image"
+            title="Partager cette vue en image"
+            onClick={() => void photo()}
+          >
+            📷
+          </button>
+        )}
+        {onMeubler && onAjouter && !meubler && (
+          <button className="absolute bottom-2 left-2 h-11 rounded-full border border-line bg-surface/90 px-4 text-sm font-medium shadow-sm" onClick={() => onMeubler(true)}>
+            🛋️ Meubler
+          </button>
+        )}
+        {meubler && onAjouter && (
+          <div ref={bac} className="absolute inset-x-px bottom-px rounded-b-2xl border-t border-line bg-surface/95 pb-1.5 shadow-[0_-4px_14px_rgba(0,0,0,0.08)] backdrop-blur" role="region" aria-label="Catalogue de meubles">
+            <div className="flex items-center pt-2 pr-1 text-sm">
+              <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto px-2" role="group" aria-label="Rayons">
+                {RAYONS.map((r) => (
+                  <button
+                    key={r.id}
+                    onClick={() => setRayon(r.id)}
+                    aria-pressed={rayon === r.id}
+                    className={`shrink-0 rounded-full px-2.5 py-1 ${rayon === r.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted'}`}
+                  >
+                    <span aria-hidden>{r.icone}</span> {r.id}
+                  </button>
+                ))}
+              </div>
+              <button className="shrink-0 px-2.5 py-1 text-muted" aria-label="Fermer le catalogue" onClick={() => onMeubler?.(false)}>
+                ✕
+              </button>
+            </div>
+            {/* Une liste par rayon : en changer revient au début. */}
+            <div key={rayon} className="flex gap-2 overflow-x-auto px-2 pt-2 pb-1" style={{ touchAction: 'pan-x' }}>
+              {(Object.keys(CATALOGUE) as TypeMeuble[])
+                .filter((t) => CATALOGUE[t].categorie === rayon)
+                .map((t) => {
+                  const c = CATALOGUE[t]
+                  const url = VIGNETTES.get(t)
+                  return (
+                    <button
+                      key={t}
+                      className="w-[5.25rem] shrink-0 select-none rounded-xl border border-line bg-paper p-1 text-center active:border-accent"
+                      style={{ touchAction: 'pan-x', WebkitTouchCallout: 'none' }}
+                      aria-label={`Ajouter : ${c.nom}`}
+                      onPointerDown={prendre(t)}
+                      onPointerMove={glisser}
+                      onPointerUp={lacherSortie}
+                      onPointerCancel={finirSortie}
+                      onClick={() => {
+                        if (vientDeGlisser.current) vientDeGlisser.current = false
+                        else ajouter(t)
+                      }}
+                    >
+                      {url ? (
+                        <img src={url} alt="" draggable={false} className="pointer-events-none mx-auto h-16 w-16 object-contain" />
+                      ) : (
+                        <span className="mx-auto block h-16 w-16 animate-pulse rounded-lg bg-line/50" />
+                      )}
+                      <span className="line-clamp-2 block h-8 text-xs leading-4">{c.nom}</span>
+                      <span className="block text-[0.65rem] text-muted tabular-nums">
+                        {c.l}×{c.p}
+                      </span>
+                    </button>
+                  )
+                })}
+            </div>
+            <p className="px-3 text-[0.7rem] text-muted">Touchez pour l’ajouter, ou faites-le glisser vers le haut jusqu’à sa place.</p>
+          </div>
+        )}
+        <img ref={volant} alt="" className="pointer-events-none fixed top-0 left-0 z-50 hidden h-[4.5rem] w-[4.5rem] opacity-90 drop-shadow-lg" />
       </div>
       <p className="mt-2 text-xs text-muted">
         {vue === 'ensemble'

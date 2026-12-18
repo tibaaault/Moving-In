@@ -557,9 +557,8 @@ export function verifier(plan: Plan, options: { acces?: number | null } = {}): R
       const ea = emprises(a)
       const eb = emprises(b)
       if (ea.some((x) => eb.some((y) => recouvre(x, y)))) {
-        // Chaises glissées sous la table, chevets contre le lit : rien d'anormal.
-        const sous = (x: Meuble, y: Meuble) => x.type === 'chaise' && (y.type === 'table4' || y.type === 'table6' || y.type === 'table_ronde' || y.type === 'bureau')
-        if (!sous(a, b) && !sous(b, a)) r.push({ texte: `${a.nom} et ${article(b.nom)} se chevauchent.`, ids: [a.id, b.id] })
+        // Chaises glissées sous la table : rien d'anormal.
+        if (!glisseSous(a, b) && !glisseSous(b, a)) r.push({ texte: `${a.nom} et ${article(b.nom)} se chevauchent.`, ids: [a.id, b.id] })
         continue
       }
       // Un passage se mesure dans une même pièce : pas à travers un mur.
@@ -654,6 +653,35 @@ export function verifier(plan: Plan, options: { acces?: number | null } = {}): R
     }
   }
   return r
+}
+
+/** Une chaise glissée sous la table ou le bureau : elle peut le chevaucher. */
+const glisseSous = (x: Pick<Meuble, 'type'>, y: Pick<Meuble, 'type'>) =>
+  x.type === 'chaise' && (y.type === 'table4' || y.type === 'table6' || y.type === 'table_ronde' || y.type === 'bureau')
+
+/**
+ * Ce qui empêche de poser ce meuble à cet endroit, en quelques mots, ou null
+ * si la place est libre : l'emprise passe au rouge pendant qu'on le fait glisser.
+ */
+export function gene(plan: Plan, m: Meuble): string | null {
+  const pieces = liste(plan.pieces)
+  if (!pieces.length) return null
+  const b = boite(m)
+  if (!pieces.some((p) => recouvre(b, boitePiece(p)))) return 'Hors du logement'
+  if (!dansLesPieces(b, pieces)) return 'Dépasse du mur'
+  // Un tapis se glisse sous tout le reste.
+  if (modele(m.type).plat) return null
+  const es = emprises(m)
+  for (const x of liste(plan.meubles)) {
+    if (x.id === m.id || modele(x.type).plat || glisseSous(m, x) || glisseSous(x, m)) continue
+    if (emprises(x).some((e) => es.some((f) => recouvre(e, f)))) return `Touche ${article(x.nom)}`
+  }
+  for (const o of liste(plan.ouvertures)) {
+    const p = plan.pieces?.[o.piece]
+    const z = p ? zonePorte(o, p) : null
+    if (z && es.some((e) => recouvre(e, z))) return o.type === 'porte_entree' ? 'Bloque la porte d’entrée' : 'Bloque une porte'
+  }
+  return null
 }
 
 /**

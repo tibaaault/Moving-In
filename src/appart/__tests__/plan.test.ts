@@ -19,6 +19,7 @@ import {
   estFixe,
   exemple,
   forme,
+  gene,
   largeurNotee,
   passageEntree,
   passeLaPorte,
@@ -357,5 +358,27 @@ describe('plan : dispositions', () => {
     expect(reprendreDisposition('inconnue')(p)).toBe(p)
     p = oublierDisposition('d1')(p)
     expect(p.dispositions).toEqual({})
+  })
+})
+
+describe('plan : place libre pendant qu’on fait glisser', () => {
+  it('dit ce qui gêne : mur, autre meuble, porte ; rien pour une place libre', () => {
+    const plan: Plan = {
+      ...deuxPieces(),
+      ouvertures: { d: { id: 'd', type: 'porte', piece: 'b', cote: 'o', pos: 20, largeur: 80 } },
+      meubles: { t: { ...nouveauMeuble('table4', 100, 100), id: 't' } },
+    }
+    const canape = { ...nouveauMeuble('canape3', 200, 240), id: 'c' }
+    expect(gene(plan, canape)).toBeNull()
+    expect(gene(plan, { ...canape, y: 280 })).toBe('Dépasse du mur')
+    expect(gene(plan, { ...canape, x: 2000 })).toBe('Hors du logement')
+    expect(gene(plan, { ...canape, y: 130 })).toBe('Touche table 4 personnes')
+    // Une chaise se glisse sous la table, un tapis sous tout.
+    expect(gene(plan, { ...nouveauMeuble('chaise', 100, 130), id: 'ch' })).toBeNull()
+    expect(gene(plan, { ...nouveauMeuble('tapis', 150, 150), id: 'ta' })).toBeNull()
+    // Le battant de la porte de la chambre, contre le mur de gauche.
+    expect(gene(plan, { ...nouveauMeuble('commode', 440, 80), id: 'co' })).toBe('Bloque une porte')
+    // Le meuble ne se gêne pas lui-même.
+    expect(gene(plan, plan.meubles!.t)).toBeNull()
   })
 })

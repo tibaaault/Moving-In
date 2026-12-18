@@ -595,16 +595,27 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
     setCadre(null)
   }
 
-  function ajouterMeuble(type: TypeMeuble) {
-    const c = centre()
+  /**
+   * Un meuble du catalogue : lâché à sa place en 3D (exact), ou à placer, d'abord
+   * dans la pièce visée (celle où l'on se tient en 3D), choisie, ou celle du meuble choisi.
+   */
+  function ajouterMeuble(type: TypeMeuble, vise?: { x: number; y: number }, exact = false) {
+    if (exact && vise) {
+      const m = nouveauMeuble(type, Math.round(vise.x), Math.round(vise.y))
+      appliquer(poser('meubles', m))
+      setSel({ coll: 'meubles', id: m.id })
+      return
+    }
+    const ici = (vise && pieceEn(plan, vise.x, vise.y)) || piece || (meuble ? pieceEn(plan, meuble.x, meuble.y) : undefined)
+    const c = ici ? { x: ici.x + ici.l / 2, y: ici.y + ici.p / 2 } : centre()
     const neuf = nouveauMeuble(type, arrondi(c.x), arrondi(c.y))
-    // Une place libre, d'abord dans la pièce choisie (ou celle du meuble choisi), sinon là où il va d'habitude.
-    const ici = piece ?? (meuble ? pieceEn(plan, meuble.x, meuble.y) : undefined)
+    // Une place libre, d'abord dans cette pièce, sinon là où il va d'habitude.
     const place = pieces.length ? trouverPlace(plan, neuf, ici ? [ici.type] : [], ici?.id) : null
     const m = place ? { ...neuf, ...place } : neuf
     appliquer(poser('meubles', m))
     setSel({ coll: 'meubles', id: m.id })
-    setCatalogue(false)
+    // En 3D, le catalogue reste ouvert pour enchaîner.
+    if (vue !== '3d') setCatalogue(false)
   }
 
   function ajouterOuverture(pc: Piece, type: TypeOuverture, cote: Cote) {
@@ -902,7 +913,6 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
         </span>
       </div>
 
-      {vue === '3d' && catalogue && catalogueCarte}
       {vue === '3d' ? (
         <Suspense fallback={<div className="h-[62dvh] rounded-2xl border border-line" />}>
           <Plan3D
@@ -917,6 +927,9 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
               setSel({ coll: 'meubles', id })
               appliquer(changer('meubles', id, aimanterMeuble(plan, m, x, y)))
             }}
+            meubler={catalogue}
+            onMeubler={setCatalogue}
+            onAjouter={ajouterMeuble}
           />
         </Suspense>
       ) : (
