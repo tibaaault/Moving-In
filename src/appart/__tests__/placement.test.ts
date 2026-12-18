@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { placerTous, trouverPlace } from '../placement'
-import { boite, boitePiece, estFixe, exemple, liste, meublesDepuisNom, nouveauMeuble, pieceEn, verifier, type Meuble, type Plan, type TypeMeuble, type TypePiece } from '../plan'
+import { boite, boitePiece, estFixe, exemple, gene, liste, meublesDepuisNom, nouveauMeuble, pieceEn, verifier, type Meuble, type Plan, type TypeMeuble, type TypePiece } from '../plan'
 import { coutPlan, LISTE_DE_BASE } from '../meubler'
 
 /** Le T2 d'exemple sans nos meubles. */
@@ -84,6 +84,52 @@ describe('placement automatique', () => {
   it('donne toujours la même place', () => {
     const m = neuf('canape3', 0)
     expect(trouverPlace(vide(), m)).toEqual(trouverPlace(vide(), m))
+  })
+})
+
+describe('chaque chose dans sa pièce', () => {
+  /** Le T2 d'exemple sans aucun meuble. */
+  const nu = (): Plan => ({ ...exemple(), meubles: {} })
+
+  it('les toilettes vont dans les WC, même demandées depuis le séjour', () => {
+    const wc = { ...nouveauMeuble('wc', 300, 200), id: 'wc-x' }
+    const p = trouverPlace(nu(), wc, ['sejour'], 'sejour')!
+    expect(pieceEn(nu(), p.x, p.y)?.type).toBe('wc')
+  })
+
+  it('jamais dans le séjour ni la chambre quand les WC et la salle de bain sont pleins', () => {
+    // Le T2 d'exemple a déjà ses toilettes, sa douche, son lavabo et son lave-linge.
+    const p = exemple()
+    for (let i = 0; i < 4; i++) {
+      const m = { ...nouveauMeuble('wc', 300, 200), id: `wc-${i}` }
+      const ici = trouverPlace(p, m, ['sejour'], 'sejour')
+      if (!ici) break
+      expect(['wc', 'sdb']).toContain(pieceEn(p, ici.x, ici.y)?.type)
+      p.meubles = { ...p.meubles, [m.id]: { ...m, ...ici } }
+    }
+    const baignoire = { ...nouveauMeuble('baignoire', 300, 200), id: 'b' }
+    const ici = trouverPlace(p, baignoire)
+    if (ici) expect(pieceEn(p, ici.x, ici.y)?.type).toBe('sdb')
+  })
+
+  it('un plan sans salle de bain ni WC : pas de place pour une douche', () => {
+    const p = nu()
+    const sans = { ...p, pieces: Object.fromEntries(liste(p.pieces).filter((q) => q.type !== 'sdb' && q.type !== 'wc').map((q) => [q.id, q])) }
+    expect(trouverPlace(sans, { ...nouveauMeuble('douche', 0, 0), id: 'd' })).toBeNull()
+    // Un évier peut aller dans le séjour (cuisine ouverte), jamais dans la chambre.
+    const evier = trouverPlace(sans, { ...nouveauMeuble('evier', 0, 0), id: 'e' }, ['chambre'], 'chambre')!
+    expect(pieceEn(sans, evier.x, evier.y)?.type).toBe('sejour')
+  })
+
+  it('emprise rouge et remarque quand on la pose à la main au mauvais endroit', () => {
+    const p = nu()
+    const wc = { ...nouveauMeuble('wc', 300, 200), id: 'wc-x' }
+    expect(gene(p, wc)).toBe('Va dans les WC ou la salle de bain')
+    expect(verifier({ ...p, meubles: { [wc.id]: wc } }).map((r) => r.texte)).toContain('Toilettes dans le séjour : à mettre dans les WC ou la salle de bain.')
+    const ll = { ...nouveauMeuble('lave_linge', 165, 585), id: 'll' }
+    expect(gene(p, ll)).toBe('Pas dans la chambre')
+    // Le T2 d'exemple, lui, est en ordre.
+    expect(verifier(exemple()).filter((r) => / à mettre /.test(r.texte))).toEqual([])
   })
 })
 

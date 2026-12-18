@@ -1148,6 +1148,8 @@ export default function Plan3D({
   cout,
   nous,
   outils,
+  info,
+  onFermerInfo,
 }: {
   plan: Plan
   onNord?: (nord: number) => void
@@ -1169,6 +1171,9 @@ export default function Plan3D({
   nous?: { prenom: string; taille?: number }[]
   /** En plein écran : les boutons du meuble choisi (tourner, retirer…). */
   outils?: React.ReactNode
+  /** Un message à lire sur la vue (« Pas de place libre pour… »), qu'on ferme d'un geste. */
+  info?: string | null
+  onFermerInfo?: () => void
 }) {
   const hote = useRef<HTMLDivElement>(null)
   const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
@@ -1922,6 +1927,19 @@ export default function Plan3D({
           {plein ? '✕' : '⤢'}
         </button>
         {plein && outils && <div className="absolute top-12 right-2 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full border border-line bg-surface/95 p-1 text-sm shadow-sm">{outils}</div>}
+        {info && !alerte && (
+          <div
+            className={`absolute ${plein && outils ? 'top-24' : 'top-12'} inset-x-2 mx-auto flex w-fit max-w-[calc(100%-1rem)] items-start gap-1 rounded-xl border border-line bg-surface/95 py-1.5 pr-1 pl-3 text-sm text-wrong shadow-sm`}
+            role="alert"
+          >
+            <p className="py-0.5">{info}</p>
+            {onFermerInfo && (
+              <button className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted" aria-label="Fermer le message" onClick={onFermerInfo}>
+                ✕
+              </button>
+            )}
+          </div>
+        )}
         {alerte && (
           <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-wrong-soft px-3 py-1 text-sm font-medium whitespace-nowrap text-wrong shadow-sm" role="status">
             {alerte}

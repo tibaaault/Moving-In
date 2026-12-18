@@ -48,6 +48,8 @@ import {
   oublierDisposition,
   PEINTURES,
   pieceEn,
+  piecesPermises,
+  lesPieces,
   poser,
   reprendreDisposition,
   reprendreMeubles,
@@ -639,13 +641,21 @@ export function PlanAppart({ ctx, annonce, essai = false, inspiration }: { ctx: 
       setSel({ coll: 'meubles', id: m.id })
       return
     }
-    const ici = (vise && pieceEn(plan, vise.x, vise.y)) || piece || (meuble ? pieceEn(plan, meuble.x, meuble.y) : undefined)
+    const visee = (vise && pieceEn(plan, vise.x, vise.y)) || piece || (meuble ? pieceEn(plan, meuble.x, meuble.y) : undefined)
+    // Des toilettes ne vont pas dans le salon, même si l'on s'y tient : leur pièce à elles.
+    const permises = piecesPermises(type)
+    const ici =
+      permises && !(visee && permises.includes(visee.type))
+        ? pieces.filter((p) => permises.includes(p.type)).sort((a, b) => permises.indexOf(a.type) - permises.indexOf(b.type))[0]
+        : visee
     const c = ici ? { x: ici.x + ici.l / 2, y: ici.y + ici.p / 2 } : centre()
     const neuf = nouveauMeuble(type, arrondi(c.x), arrondi(c.y))
     // Une place libre, d'abord dans cette pièce, sinon là où il va d'habitude.
     const place = pieces.length ? trouverPlace(plan, neuf, ici ? [ici.type] : [], ici?.id) : null
-    const m = place ? { ...neuf, ...place } : neuf
+    // Sans place : au milieu de sa pièce, à arranger ; sans pièce pour lui, à côté du plan.
+    const m = place ? { ...neuf, ...place } : permises && !ici && pieces.length ? placerTous(plan, [{ meuble: neuf }])[0] : neuf
     appliquer(poser('meubles', m))
+    if (!place && pieces.length) setErreur(pasDePlace(neuf))
     setSel({ coll: 'meubles', id: m.id })
     // En 3D, le catalogue reste ouvert pour enchaîner.
     if (vue !== '3d') setCatalogue(false)
@@ -679,6 +689,15 @@ export function PlanAppart({ ctx, annonce, essai = false, inspiration }: { ctx: 
     // Positions choisies ici, une fois : la modification rejouée en base donne le même plan.
     const poses = placerTous(plan, nouveaux)
     if (poses.length) appliquer((p) => poses.reduce((acc, m) => poser('meubles', m)(acc), p))
+  }
+
+  /** Pourquoi ce meuble n'a pas trouvé de place, et quoi faire. */
+  function pasDePlace(m: Meuble): string {
+    const permises = piecesPermises(m.type)
+    if (permises && !pieces.some((p) => permises.includes(p.type)))
+      return `« ${m.nom} » va dans ${lesPieces(permises)}, et ce plan n’en a pas : ajoutez la pièce, ou déplacez ce meuble à la main.`
+    const ou = permises && permises.length <= 2 ? ` dans ${lesPieces(permises)}` : ''
+    return `Pas de place libre pour « ${m.nom} »${ou} : faites de la place, ou déplacez ce meuble à la main.`
   }
 
   /** Une place libre pour ce meuble, d'abord dans sa pièce (ou celle de la liste). */
@@ -994,6 +1013,8 @@ export function PlanAppart({ ctx, annonce, essai = false, inspiration }: { ctx: 
             onAjouter={ajouterMeuble}
             cout={cout}
             nous={nous}
+            info={erreur}
+            onFermerInfo={() => setErreur(null)}
             outils={
               meuble ? (
                 <>
@@ -1407,7 +1428,7 @@ export function PlanAppart({ ctx, annonce, essai = false, inspiration }: { ctx: 
             <button
               className="rounded-lg border border-line px-3 py-1.5"
               onClick={() => {
-                if (!placerMeuble(meuble)) setErreur(`Pas de place libre pour ${meuble.nom.toLowerCase()} : faites de la place, ou posez-le à la main.`)
+                if (!placerMeuble(meuble)) setErreur(pasDePlace(meuble))
               }}
             >
               🪄 Lui trouver une place
@@ -1566,7 +1587,7 @@ export function PlanAppart({ ctx, annonce, essai = false, inspiration }: { ctx: 
               variant="ghost"
               className="flex-1 !min-h-11"
               onClick={() => {
-                if (!placerMeuble(meuble)) setErreur(`Pas de place libre pour ${meuble.nom.toLowerCase()} : faites de la place, ou posez-le à la main.`)
+                if (!placerMeuble(meuble)) setErreur(pasDePlace(meuble))
               }}
             >
               🪄 Lui trouver une place

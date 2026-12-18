@@ -10,6 +10,7 @@ import {
   boitePiece,
   bornes,
   pieceEn,
+  piecesPermises,
   emprises,
   liste,
   ligneOuverture,
@@ -493,7 +494,11 @@ function piecesPour(plan: Plan, m: Meuble, voulues: TypePiece[]): Piece[] {
           : categorie === 'Divers'
             ? ['entree', 'sejour']
             : ['sejour']
-  const ordre = [...voulues, ...deBase, 'sejour', 'chambre', 'autre', 'entree', 'cuisine'] as TypePiece[]
+  // Toilettes, douche, évier : seulement là où ils vont, quitte à ne pas trouver de place.
+  const permises = piecesPermises(m.type)
+  const ordre = (
+    permises ? [...voulues.filter((t) => permises.includes(t)), ...permises] : [...voulues, ...deBase, 'sejour', 'chambre', 'autre', 'entree', 'cuisine']
+  ) as TypePiece[]
   const vus = new Set<string>()
   const r: Piece[] = []
   for (const t of ordre)

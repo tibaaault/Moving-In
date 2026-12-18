@@ -580,6 +580,16 @@ export function verifier(plan: Plan, options: { acces?: number | null } = {}): R
     if (!pieces.some((p) => recouvre(b, boitePiece(p)))) aPlacer.push(m)
     else if (!dansLesPieces(b, pieces)) r.push({ texte: `${m.nom} dépasse des murs.`, ids: [m.id] })
   }
+  // Des toilettes dans le séjour, un évier dans la chambre.
+  for (const m of meubles) {
+    const ou = pieceEn(plan, m.x, m.y)
+    const permises = piecesPermises(m.type)
+    if (ou && permises && !permises.includes(ou.type))
+      r.push({
+        texte: `${m.nom} dans ${DANS[ou.type]} : ${permises.length <= 2 ? `à mettre dans ${lesPieces(permises)}` : 'à mettre près d’une arrivée d’eau'}.`,
+        ids: [m.id],
+      })
+  }
   for (let i = 0; i < pleins.length; i++) {
     for (let j = i + 1; j < pleins.length; j++) {
       const a = pleins[i]
@@ -690,6 +700,54 @@ const glisseSous = (x: Pick<Meuble, 'type'>, y: Pick<Meuble, 'type'>) =>
   x.type === 'chaise' && (y.type === 'table4' || y.type === 'table6' || y.type === 'table_ronde' || y.type === 'bureau')
 
 /**
+ * Pièces où va un meuble, et nulle part ailleurs : des toilettes ne finissent
+ * pas dans le salon parce que la salle de bain est pleine. Le séjour compte
+ * pour la cuisine (cuisine ouverte). Dans l'ordre de préférence.
+ */
+const SEULEMENT: Partial<Record<TypeMeuble, TypePiece[]>> = {
+  wc: ['wc', 'sdb'],
+  douche: ['sdb'],
+  baignoire: ['sdb'],
+  lavabo: ['sdb', 'wc'],
+  evier: ['cuisine', 'sejour'],
+  plan_travail: ['cuisine', 'sejour'],
+  cuisiniere: ['cuisine', 'sejour'],
+  lave_vaisselle: ['cuisine', 'sejour'],
+  lave_linge: ['cuisine', 'sdb', 'sejour', 'entree', 'wc', 'autre', 'balcon'],
+  seche_linge: ['cuisine', 'sdb', 'sejour', 'entree', 'wc', 'autre', 'balcon'],
+}
+
+/** Les seules pièces où ce meuble peut aller, ou null s'il va partout. */
+export function piecesPermises(type: TypeMeuble): TypePiece[] | null {
+  return SEULEMENT[type] ?? null
+}
+
+const DANS: Record<TypePiece, string> = {
+  sejour: 'le séjour',
+  chambre: 'la chambre',
+  cuisine: 'la cuisine',
+  sdb: 'la salle de bain',
+  wc: 'les WC',
+  entree: 'l’entrée',
+  balcon: 'le balcon',
+  autre: 'une autre pièce',
+}
+
+/** « les WC ou la salle de bain » */
+export function lesPieces(types: TypePiece[]): string {
+  const t = types.map((x) => DANS[x])
+  return t.length > 1 ? `${t.slice(0, -1).join(', ')} ou ${t[t.length - 1]}` : (t[0] ?? '')
+}
+
+/** Ce meuble est-il dans une pièce où il n'a rien à faire ? Le texte à montrer, ou null. */
+export function horsDeSaPiece(plan: Plan, m: Meuble): string | null {
+  const permises = SEULEMENT[m.type]
+  const ou = permises ? pieceEn(plan, m.x, m.y) : undefined
+  if (!permises || !ou || permises.includes(ou.type)) return null
+  return permises.length <= 2 ? `Va dans ${lesPieces(permises)}` : `Pas dans ${DANS[ou.type]}`
+}
+
+/**
  * Ce qui empêche de poser ce meuble à cet endroit, en quelques mots, ou null
  * si la place est libre : l'emprise passe au rouge pendant qu'on le fait glisser.
  */
@@ -699,6 +757,8 @@ export function gene(plan: Plan, m: Meuble): string | null {
   const b = boite(m)
   if (!pieces.some((p) => recouvre(b, boitePiece(p)))) return 'Hors du logement'
   if (!dansLesPieces(b, pieces)) return 'Dépasse du mur'
+  const hors = horsDeSaPiece(plan, m)
+  if (hors) return hors
   // Un tapis se glisse sous tout le reste.
   if (modele(m.type).plat) return null
   const sorte = modele(m.type)
