@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {
   accroche,
   aimanter,
@@ -59,13 +60,74 @@ const C = {
   cadre: '#f7f6f2',
 }
 
-type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean; sol?: Motif; lumineux?: boolean }) => THREE.Material
+type Matiere = 'tissu' | 'bois'
+type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolean; mat?: boolean; invisible?: boolean; sol?: Motif; lumineux?: boolean; matiere?: Matiere }) => THREE.Material
+
+/**
+ * Le grain d'un tissu ou d'un bois, en gris très clair : multiplié par la
+ * couleur du meuble, il la garde presque telle quelle.
+ */
+function dessinerMatiere(sorte: Matiere): HTMLCanvasElement {
+  const n = 256
+  const c = document.createElement('canvas')
+  c.width = c.height = n
+  const g = c.getContext('2d')
+  if (!g) return c
+  let graine = sorte === 'tissu' ? 777 : 4242
+  const hasard = () => (graine = (graine * 16807) % 2147483647) / 2147483647
+  g.fillStyle = '#f4f4f4'
+  g.fillRect(0, 0, n, n)
+  if (sorte === 'tissu') {
+    // Une trame serrée et un peu de chiné.
+    for (let y = 0; y < n; y += 2) {
+      g.fillStyle = `rgba(0,0,0,${0.03 + hasard() * 0.03})`
+      g.fillRect(0, y, n, 1)
+    }
+    for (let x = 0; x < n; x += 2) {
+      g.fillStyle = `rgba(255,255,255,${0.05 + hasard() * 0.05})`
+      g.fillRect(x, 0, 1, n)
+    }
+    for (let i = 0; i < 5000; i++) {
+      const v = Math.round(200 + hasard() * 55)
+      g.fillStyle = `rgba(${v},${v},${v},0.5)`
+      g.fillRect(hasard() * n, hasard() * n, 1.5, 1)
+    }
+  } else {
+    // Des veines dans le sens de la planche, plus ou moins marquées.
+    for (let k = 0; k < 46; k++) {
+      const y = hasard() * n
+      const a = (hasard() - 0.5) * 6
+      g.strokeStyle = `rgba(90,70,50,${0.05 + hasard() * 0.12})`
+      g.lineWidth = 0.6 + hasard() * 1.6
+      g.beginPath()
+      g.moveTo(0, y)
+      g.bezierCurveTo(n * 0.3, y + a, n * 0.7, y - a, n, y)
+      g.stroke()
+    }
+  }
+  return c
+}
 
 /** Les matières, créées une fois par couleur (et par sol) puis réutilisées. */
 function fabrique(renderer: THREE.WebGLRenderer, cache: Map<string, THREE.Material>): Matieres {
   return (couleur, options) => {
-    const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.lumineux ? ':l' : ''}${options?.brillant ? ':b' : ''}${options?.sol ? `:${options.sol}` : ''}`
+    const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.lumineux ? ':l' : ''}${options?.brillant ? ':b' : ''}${options?.sol ? `:${options.sol}` : ''}${options?.matiere ? `:${options.matiere}` : ''}`
     let mat = cache.get(k)
+    if (!mat && options?.matiere) {
+      // Une seule texture par matière, partagée par toutes les couleurs.
+      const cle = `texture:${options.matiere}`
+      let t = (cache.get(cle) as THREE.MeshBasicMaterial | undefined)?.map ?? null
+      if (!t) {
+        t = new THREE.CanvasTexture(dessinerMatiere(options.matiere))
+        t.colorSpace = THREE.SRGBColorSpace
+        t.wrapS = t.wrapT = THREE.RepeatWrapping
+        if (options.matiere === 'tissu') t.repeat.set(3, 3)
+        t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+        cache.set(cle, new THREE.MeshBasicMaterial({ map: t }))
+      }
+      mat = new THREE.MeshStandardMaterial({ color: couleur, map: t, roughness: options.matiere === 'tissu' ? 0.95 : 0.6 })
+      cache.set(k, mat)
+    }
     if (!mat && options?.sol) {
       const t = new THREE.CanvasTexture(dessinerMotif(options.sol, couleur))
       t.colorSpace = THREE.SRGBColorSpace
@@ -92,7 +154,7 @@ function fabrique(renderer: THREE.WebGLRenderer, cache: Map<string, THREE.Materi
 
 function jeterMatieres(cache: Map<string, THREE.Material>) {
   for (const mat of cache.values()) {
-    if (mat instanceof THREE.MeshStandardMaterial) mat.map?.dispose()
+    if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshBasicMaterial) mat.map?.dispose()
     mat.dispose()
   }
   cache.clear()
@@ -230,10 +292,29 @@ function cylindre(g: THREE.Group, m: Matieres, r: number, h: number, couleur: st
   return mesh
 }
 
+/** Un volume aux arêtes arrondies : coussins, assises, plateaux. */
+function arrondie(g: THREE.Group, m: Matieres, l: number, h: number, p: number, couleur: string, x = 0, y = h / 2, z = 0, rayon = 4, options?: Parameters<Matieres>[1]) {
+  const [L, H, P] = [Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)]
+  const r = Math.max(0.1, Math.min(rayon, L / 2 - 0.05, H / 2 - 0.05, P / 2 - 0.05))
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(L, H, P, 3, r), m(couleur, options))
+  mesh.position.set(x, y, z)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  g.add(mesh)
+  return mesh
+}
+
+const TISSU = { matiere: 'tissu' } as const
+const BOIS = { matiere: 'bois' } as const
+
+/** Quatre pieds fuselés, un peu plus fins en bas. */
 function pieds(g: THREE.Group, m: Matieres, l: number, p: number, h: number, couleur: string, cote = 4, retrait = 4) {
   for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) boite(g, m, cote, h, cote, couleur, sx * (l / 2 - retrait), h / 2, sz * (p / 2 - retrait))
+    for (const sz of [-1, 1]) cylindre(g, m, cote * 0.36, h, couleur, sx * (l / 2 - retrait), h / 2, sz * (p / 2 - retrait), cote * 0.55)
 }
+
+/** Les coussins jetés sur un canapé, pour la couleur. */
+const COUSSINS = ['#d9a441', '#efe7da', '#c8704b']
 
 /**
  * Un meuble simple, posé sur le sol, centré sur l'origine, façade vers +z
@@ -279,13 +360,26 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
     case 'fauteuil': {
       const assise = 42
       const tissu = k ?? C.tissu
-      boite(g, m, l, assise - 12, p, tissu, 0, (assise - 12) / 2, 0)
-      boite(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11)
-      for (const s of [-1, 1]) boite(g, m, 18, 62, p, tissu, s * (l / 2 - 9), 31, 0)
+      const coussin = k ? eclaircir(k) : C.tissuClair
+      // Sur de petits pieds : la caisse, le dossier, les accoudoirs, tout en rondeurs.
+      pieds(g, m, l - 10, p - 10, 7, C.bois, 4, 4)
+      arrondie(g, m, l, assise - 19, p, tissu, 0, 7 + (assise - 19) / 2, 0, 3, TISSU)
+      arrondie(g, m, l, h - 20, 20, tissu, 0, 20 + (h - 20) / 2, arriere + 10, 6, TISSU)
+      for (const s of [-1, 1]) arrondie(g, m, 18, 56, p, tissu, s * (l / 2 - 9), 7 + 28, 0, 7, TISSU)
       const n = meuble.type === 'fauteuil' ? 1 : l > 180 ? 3 : 2
       const largeur = (l - 36) / n
-      for (let i = 0; i < n; i++)
-        boite(g, m, largeur - 2, 14, p - 26, k ? eclaircir(k) : C.tissuClair, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, 11)
+      for (let i = 0; i < n; i++) {
+        const x = -l / 2 + 18 + largeur * (i + 0.5)
+        // Coussin d'assise et coussin de dossier, un peu penché.
+        arrondie(g, m, largeur - 2, 14, p - 26, coussin, x, assise - 5, 11, 5, TISSU)
+        arrondie(g, m, largeur - 4, 32, 14, coussin, x, assise + 18, arriere + 27, 6, TISSU).rotation.x = -0.14
+      }
+      // Les coussins jetés, de biais, dans les coins.
+      const jetes = meuble.type === 'fauteuil' ? [0] : [-1, 1]
+      jetes.forEach((s, i) => {
+        const c = arrondie(g, m, 34, 34, 11, COUSSINS[i % COUSSINS.length], s * (l / 2 - 18 - 20), assise + 17, arriere + 40, 6, TISSU)
+        c.rotation.set(-0.22, 0, s * 0.18)
+      })
       break
     }
     case 'canape_angle': {
@@ -294,22 +388,40 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
       const tissu = k ?? C.tissu
       const coussin = k ? eclaircir(k) : C.tissuClair
       // Partie le long du dossier, puis méridienne à droite.
-      boite(g, m, l, assise - 12, a, tissu, 0, (assise - 12) / 2, arriere + a / 2)
-      boite(g, m, a, assise - 12, p - a, tissu, l / 2 - a / 2, (assise - 12) / 2, arriere + a + (p - a) / 2)
-      boite(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11)
-      boite(g, m, 18, 62, a, tissu, -l / 2 + 9, 31, arriere + a / 2)
-      boite(g, m, 18, 62, p, tissu, l / 2 - 9, 31, 0)
+      arrondie(g, m, l, assise - 12, a, tissu, 0, (assise - 12) / 2, arriere + a / 2, 3, TISSU)
+      arrondie(g, m, a, assise - 12, p - a, tissu, l / 2 - a / 2, (assise - 12) / 2, arriere + a + (p - a) / 2, 3, TISSU)
+      arrondie(g, m, l, h - 18, 22, tissu, 0, 18 + (h - 18) / 2, arriere + 11, 6, TISSU)
+      arrondie(g, m, 18, 62, a, tissu, -l / 2 + 9, 31, arriere + a / 2, 7, TISSU)
+      arrondie(g, m, 18, 62, p, tissu, l / 2 - 9, 31, 0, 7, TISSU)
       const n = Math.max(2, Math.round((l - a - 18) / 70))
       const largeur = (l - a - 18) / n
-      for (let i = 0; i < n; i++) boite(g, m, largeur - 2, 14, a - 26, coussin, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, arriere + 22 + (a - 26) / 2)
-      boite(g, m, a - 20, 14, p - 26, coussin, l / 2 - a / 2 - 9, assise - 5, arriere + 22 + (p - 26) / 2)
+      for (let i = 0; i < n; i++) arrondie(g, m, largeur - 2, 14, a - 26, coussin, -l / 2 + 18 + largeur * (i + 0.5), assise - 5, arriere + 22 + (a - 26) / 2, 5, TISSU)
+      arrondie(g, m, a - 20, 14, p - 26, coussin, l / 2 - a / 2 - 9, assise - 5, arriere + 22 + (p - 26) / 2, 5, TISSU)
+      ;[-1, 0].forEach((s, i) => {
+        const c = arrondie(g, m, 34, 34, 11, COUSSINS[i], s * (l / 2 - 40) + (s ? 0 : l / 2 - a - 30), assise + 17, arriere + 30, 6, TISSU)
+        c.rotation.set(-0.22, 0, (i ? -1 : 1) * 0.18)
+      })
       break
     }
-    case 'pouf':
-      cylindre(g, m, Math.min(l, p) / 2, h, k ?? C.tissu, 0, h / 2, 0)
+    case 'pouf': {
+      // Un pouf tricoté : une boule aplatie et sa couture au milieu.
+      const r = Math.min(l, p) / 2
+      const pouf = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), m(k ?? C.tissu, TISSU))
+      pouf.scale.y = h / (2 * r)
+      pouf.position.y = h / 2
+      pouf.castShadow = pouf.receiveShadow = true
+      g.add(pouf)
+      const couture = new THREE.Mesh(new THREE.TorusGeometry(r - 0.3, 1.1, 8, 40), m(k ? eclaircir(k) : C.tissuClair, TISSU))
+      couture.rotation.x = Math.PI / 2
+      couture.position.y = h / 2
+      g.add(couture)
       break
+    }
     case 'table_ronde': {
-      cylindre(g, m, Math.min(l, p) / 2, 4, k ?? C.boisClair, 0, h - 2, 0)
+      const plateau = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(l, p) / 2, Math.min(l, p) / 2, 4, 48), m(k ?? C.boisClair, BOIS))
+      plateau.position.y = h - 2
+      plateau.castShadow = plateau.receiveShadow = true
+      g.add(plateau)
       cylindre(g, m, 5, h - 4, C.bois, 0, (h - 4) / 2, 0)
       cylindre(g, m, 25, 3, C.bois, 0, 1.5, 0)
       break
@@ -322,8 +434,8 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
     }
     case 'buffet':
     case 'chaussures': {
-      boite(g, m, l, h - 10, p, k ?? (meuble.type === 'buffet' ? C.boisClair : C.blanc), 0, 10 + (h - 10) / 2, 0)
-      pieds(g, m, l, p, 10, C.bois, 3, 5)
+      arrondie(g, m, l, h - 10, p, k ?? (meuble.type === 'buffet' ? C.boisClair : C.blanc), 0, 10 + (h - 10) / 2, 0, 1.5, meuble.type === 'buffet' ? BOIS : undefined)
+      pieds(g, m, l, p, 10, C.bois, 4, 5)
       const portes = Math.max(2, Math.round(l / 45))
       for (let i = 1; i < portes; i++) boite(g, m, 0.8, h - 14, 1, '#6b6258', -l / 2 + (l / portes) * i, 10 + (h - 10) / 2, p / 2 + 0.3)
       break
@@ -335,18 +447,19 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
     case 'banc':
     case 'bureau': {
       const bois = k ?? (meuble.type === 'table_basse' ? C.bois : C.boisClair)
-      boite(g, m, l, 4, p, bois, 0, h - 2, 0)
-      pieds(g, m, l, p, h - 4, C.bois, 5, 6)
+      arrondie(g, m, l, 4, p, bois, 0, h - 2, 0, 1.2, BOIS)
+      pieds(g, m, l, p, h - 4, C.bois, 6, 6)
       break
     }
     case 'chaise': {
-      boite(g, m, l, 4, p - 6, k ?? C.boisClair, 0, 45, 3)
-      pieds(g, m, l, p - 6, 43, C.bois, 3, 4)
-      boite(g, m, l, h - 47, 3, k ?? C.boisClair, 0, 47 + (h - 47) / 2, arriere + 2)
+      arrondie(g, m, l, 4, p - 6, k ?? C.boisClair, 0, 45, 3, 1.2, BOIS)
+      pieds(g, m, l, p - 6, 43, C.bois, 4, 4)
+      arrondie(g, m, l, h - 60, 3, k ?? C.boisClair, 0, 60 + (h - 60) / 2, arriere + 2, 1.2, BOIS)
+      for (const s of [-1, 1]) cylindre(g, m, 1.2, h - 47, C.bois, s * (l / 2 - 4), 47 + (h - 47) / 2, arriere + 2)
       break
     }
     case 'meuble_tv': {
-      boite(g, m, l, h, p, k ?? C.blanc)
+      arrondie(g, m, l, h, p, k ?? C.blanc, 0, h / 2, 0, 1.5)
       const ecran = Math.min(l * 0.8, 125)
       boite(g, m, ecran * 0.25, 3, 18, C.noir, 0, h + 1.5, 0)
       boite(g, m, 5, 8, 5, C.noir, 0, h + 7, 0)
@@ -355,13 +468,13 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
     }
     case 'bibliotheque': {
       const finition = k ?? C.boisClair
-      for (const s of [-1, 1]) boite(g, m, 2, h, p, finition, s * (l / 2 - 1), h / 2, 0)
-      boite(g, m, l, h, 1, finition, 0, h / 2, arriere + 0.5)
+      for (const s of [-1, 1]) boite(g, m, 2, h, p, finition, s * (l / 2 - 1), h / 2, 0, BOIS)
+      boite(g, m, l, h, 1, finition, 0, h / 2, arriere + 0.5, BOIS)
       const etageres = Math.max(2, Math.round(h / 36))
       const couleurs = ['#b5523b', '#3d6a8a', '#d9b44a', '#5e7d4f', '#7a4f7d', '#c9c3b6']
       for (let i = 0; i <= etageres; i++) {
         const y = (h - 2) * (i / etageres) + 1
-        boite(g, m, l - 4, 2, p - 1, finition, 0, y, 0.5)
+        boite(g, m, l - 4, 2, p - 1, finition, 0, y, 0.5, BOIS)
         if (i < etageres)
           for (let k = 0; k < 6; k++) {
             const hl = 18 + ((k * 7 + i * 3) % 9)
@@ -370,21 +483,27 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
       }
       break
     }
-    case 'tapis':
-      boite(g, m, l, 1, p, k ?? C.tapis, 0, 0.5, 0)
+    case 'tapis': {
+      // Une bordure et un champ un peu plus clair.
+      const fond = k ?? C.tapis
+      boite(g, m, l, 1, p, fond, 0, 0.5, 0, TISSU)
+      boite(g, m, l - 20, 1.2, p - 20, eclaircir(fond), 0, 0.6, 0, TISSU)
       break
+    }
     case 'lit160':
     case 'lit140':
     case 'lit90': {
-      boite(g, m, l, 26, p, C.bois, 0, 13, 0)
-      boite(g, m, l - 6, 22, p - 14, C.drap, 0, 26 + 11, 4)
-      boite(g, m, l, 100, 8, C.bois, 0, 50, arriere + 4)
-      boite(g, m, l - 2, 5, (p - 14) * 0.62, k ?? C.couette, 0, 48 + 2.5, p * 0.16)
-      for (const s of [-1, 1]) boite(g, m, l / 2 - 14, 11, 36, C.blanc, s * (l / 4 - 2), 48 + 5, arriere + 32)
+      arrondie(g, m, l, 26, p, C.bois, 0, 13, 0, 1.5, BOIS)
+      arrondie(g, m, l - 6, 22, p - 14, C.drap, 0, 26 + 11, 4, 5, TISSU)
+      arrondie(g, m, l, 100, 8, C.bois, 0, 50, arriere + 4, 2, BOIS)
+      arrondie(g, m, l - 2, 6, (p - 14) * 0.62, k ?? C.couette, 0, 48 + 3, p * 0.16, 3, TISSU)
+      for (const s of [-1, 1]) arrondie(g, m, l / 2 - 14, 12, 36, C.blanc, s * (l / 4 - 2), 48 + 6, arriere + 32, 6, TISSU)
+      // Un plaid au pied du lit.
+      arrondie(g, m, l + 2, 3, 42, '#c8704b', 0, 48 + 7.5, p / 2 - 36, 1.4, TISSU)
       break
     }
     case 'chevet': {
-      boite(g, m, l, h, p, k ?? C.bois)
+      arrondie(g, m, l, h, p, k ?? C.bois, 0, h / 2, 0, 1.5, BOIS)
       cylindre(g, m, 6, 3, C.noir, 0, h + 1.5, 0)
       cylindre(g, m, 1, 22, C.noir, 0, h + 13, 0)
       cylindre(g, m, 12, 16, '#efe6d2', 0, h + 30, 0, 8).userData.abatJour = 1
@@ -392,7 +511,7 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
     }
     case 'armoire':
     case 'commode': {
-      boite(g, m, l, h, p, k ?? C.boisClair)
+      arrondie(g, m, l, h, p, k ?? C.boisClair, 0, h / 2, 0, 1.5, BOIS)
       if (meuble.type === 'armoire') {
         boite(g, m, 0.8, h - 8, 1, C.bois, 0, h / 2, p / 2 + 0.3)
         for (const s of [-1, 1]) boite(g, m, 2, 20, 2, C.metal, s * 5, h / 2, p / 2 + 1)
@@ -539,7 +658,12 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
       const r = pan / n / 1.5
       const haut = Math.min(h - 8, coupe - 1)
       for (const s of [-1, 1])
-        for (let i = 0; i < n; i++) cylindre(g, m, r, haut, tissu, s * (l / 2 - pan + (pan * (i + 0.5)) / n), haut / 2 + 1, z + (i % 2 ? 1.6 : -1.6))
+        for (let i = 0; i < n; i++) {
+          const pli = new THREE.Mesh(new THREE.CylinderGeometry(r, r, haut, 12), m(tissu, TISSU))
+          pli.position.set(s * (l / 2 - pan + (pan * (i + 0.5)) / n), haut / 2 + 1, z + (i % 2 ? 1.6 : -1.6))
+          pli.castShadow = pli.receiveShadow = true
+          g.add(pli)
+        }
       break
     }
     case 'cadre':
@@ -566,7 +690,7 @@ function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): T
     case 'etagere_murale': {
       const z = arriere + RETRAIT
       const d = p - RETRAIT
-      boite(g, m, l, 2.5, d, k ?? C.boisClair, 0, bas + 1.25, z + d / 2)
+      boite(g, m, l, 2.5, d, k ?? C.boisClair, 0, bas + 1.25, z + d / 2, BOIS)
       for (const s of [-1, 1]) boite(g, m, 2, 9, d - 4, C.noir, s * (l / 2 - 12), bas - 4.5, z + (d - 4) / 2)
       // Quelques livres debout, un vase, une petite plante.
       const livres = ['#b5523b', '#3d6a8a', '#d9b44a', '#5e7d4f']
