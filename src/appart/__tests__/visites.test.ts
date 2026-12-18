@@ -84,6 +84,7 @@ describe('export', async () => {
     avis: [],
     achats: [],
     cartons: [],
+  inspirations: [],
   }
 
   it('produit un CSV lisible par Excel en français', () => {

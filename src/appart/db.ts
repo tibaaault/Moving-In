@@ -11,7 +11,7 @@ import { photosEdl } from './edl'
 import { oublierFiles, type Operation } from './attente'
 import { oublierPlanEssai } from './essai'
 import { oublierPhoto, oublierToutesPhotos, photoGardee } from './photosAttente'
-import type { Achat, Annonce, Carton, AnnonceSaisie, Avis, Edl, Foyer, Lieu, Membre, Reglages } from './types'
+import type { Achat, Annonce, Carton, AnnonceSaisie, Avis, Edl, Foyer, Inspiration, Lieu, Membre, Reglages } from './types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -91,6 +91,7 @@ export interface Donnees {
   avis: Avis[]
   achats: Achat[]
   cartons: Carton[]
+  inspirations: Inspiration[]
 }
 
 export async function monFoyer(userId: string): Promise<string | null> {
@@ -112,13 +113,14 @@ export async function rejoindre(code: string, prenom: string): Promise<string> {
 }
 
 export async function charger(foyerId: string): Promise<Donnees> {
-  const [f, m, a, v, h, c] = await Promise.all([
+  const [f, m, a, v, h, c, i] = await Promise.all([
     db().from('appart_foyers').select('id, nom, code, reglages, essai').eq('id', foyerId).single(),
     db().from('appart_membres').select('*').eq('foyer_id', foyerId).order('created_at'),
     db().from('appart_annonces').select('*').eq('foyer_id', foyerId).order('created_at', { ascending: false }),
     db().from('appart_avis').select('*').eq('foyer_id', foyerId),
     db().from('appart_achats').select('*').eq('foyer_id', foyerId).order('created_at'),
     db().from('appart_cartons').select('*').eq('foyer_id', foyerId).order('numero'),
+    db().from('appart_inspirations').select('*').eq('foyer_id', foyerId).order('created_at', { ascending: false }),
   ])
   return {
     foyer: verifie(f) as Foyer,
@@ -135,6 +137,7 @@ export async function charger(foyerId: string): Promise<Donnees> {
     // Si la table manque (base pas encore migrée), on continue sans elle.
     achats: h.error ? [] : ((h.data ?? []) as Achat[]),
     cartons: c.error ? [] : ((c.data ?? []) as Carton[]),
+    inspirations: i.error ? [] : ((i.data ?? []) as Inspiration[]),
   }
 }
 
@@ -151,7 +154,7 @@ export function lireCache(userId: string): Donnees | null {
     const brut = localStorage.getItem(CLE_CACHE + userId)
     if (!brut) return null
     const d = JSON.parse(brut) as Donnees
-    return { ...d, achats: d.achats ?? [], cartons: d.cartons ?? [], annonces: d.annonces.map((x) => ({ ...x, photos: x.photos ?? [], edl: x.edl ?? {} })) }
+    return { ...d, achats: d.achats ?? [], cartons: d.cartons ?? [], inspirations: d.inspirations ?? [], annonces: d.annonces.map((x) => ({ ...x, photos: x.photos ?? [], edl: x.edl ?? {} })) }
   } catch {
     return null
   }
@@ -182,7 +185,7 @@ function oublierCache() {
  */
 export function ecouterFoyer(foyerId: string, surChangement: () => void): () => void {
   const canal = db().channel(`foyer-${foyerId}`)
-  for (const table of ['appart_annonces', 'appart_avis', 'appart_membres', 'appart_achats', 'appart_cartons'])
+  for (const table of ['appart_annonces', 'appart_avis', 'appart_membres', 'appart_achats', 'appart_cartons', 'appart_inspirations'])
     canal.on('postgres_changes', { event: '*', schema: 'public', table, filter: `foyer_id=eq.${foyerId}` }, surChangement)
   canal.on('postgres_changes', { event: '*', schema: 'public', table: 'appart_foyers', filter: `id=eq.${foyerId}` }, surChangement)
   canal.subscribe()
@@ -452,4 +455,73 @@ export async function geocoder(adresse: string): Promise<Lieu | null> {
     }
   }
   return null
+}
+
+// --- Idées déco ---------------------------------------------------------------
+
+export interface EtatDeco {
+  /** La clé de l'API Claude est enregistrée côté serveur. */
+  cle: boolean
+  restant: number
+  plafond: number
+}
+
+/** Appelle la fonction appart-deco ; ses messages d'erreur sont faits pour être lus. */
+async function appelerDeco<T>(corps: object): Promise<T> {
+  const { data, error } = await db().functions.invoke('appart-deco', { body: corps })
+  if (error) {
+    let message = 'Le service des idées déco ne répond pas. Réessayez.'
+    let code: string | undefined
+    const reponse = (error as { context?: unknown }).context
+    if (reponse instanceof Response) {
+      try {
+        const j = (await reponse.json()) as { erreur?: string; code?: string }
+        if (j.erreur) message = j.erreur
+        code = j.code
+      } catch {
+        // Réponse sans JSON : message par défaut.
+      }
+    }
+    throw Object.assign(new Error(message), { code })
+  }
+  return data as T
+}
+
+export function etatDeco(foyerId: string): Promise<EtatDeco> {
+  return appelerDeco<EtatDeco>({ action: 'etat', foyer_id: foyerId })
+}
+
+export type SourceDeco = { lien: string } | { photos: { image: string; vignette: string }[] }
+
+export async function analyserDeco(foyerId: string, source: SourceDeco): Promise<{ inspiration: Inspiration; restant: number }> {
+  return appelerDeco({ action: 'analyser', foyer_id: foyerId, ...source })
+}
+
+export async function supprimerInspiration(id: string) {
+  verifie(await db().from('appart_inspirations').delete().eq('id', id))
+}
+
+/** Ce que les analyses ont coûté ce mois-ci, en dollars. */
+export async function depensesDeco(foyerId: string): Promise<{ nb: number; dollars: number }> {
+  const debut = new Date()
+  debut.setDate(1)
+  debut.setHours(0, 0, 0, 0)
+  const r = await db().from('appart_ia').select('cout').eq('foyer_id', foyerId).gte('created_at', debut.toISOString())
+  const lignes = (verifie(r) ?? []) as { cout: number | string }[]
+  return { nb: lignes.length, dollars: lignes.reduce((s, l) => s + Number(l.cout || 0), 0) }
+}
+
+/** Une image choisie sur le téléphone, en JPEG de `max` pixels au plus : base64 seul, ou data URL. */
+export async function enJpeg(fichier: Blob, max: number, qualite = 0.8): Promise<string> {
+  const image = await createImageBitmap(fichier)
+  const r = Math.min(1, max / Math.max(image.width, image.height))
+  const toile = document.createElement('canvas')
+  toile.width = Math.max(1, Math.round(image.width * r))
+  toile.height = Math.max(1, Math.round(image.height * r))
+  const g = toile.getContext('2d')!
+  g.fillStyle = '#fff'
+  g.fillRect(0, 0, toile.width, toile.height)
+  g.drawImage(image, 0, 0, toile.width, toile.height)
+  image.close()
+  return toile.toDataURL('image/jpeg', qualite)
 }

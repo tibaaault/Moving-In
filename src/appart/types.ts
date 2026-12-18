@@ -1,3 +1,4 @@
+import type { Analyse, EpingleGardee } from '../../supabase/functions/appart-deco/analyse.ts'
 // Types de l'outil de recherche d'appartement.
 // Ils décrivent les lignes des tables appart_* (voir supabase/appart.sql).
 
@@ -236,4 +237,17 @@ export interface Carton {
   created_by: string | null
   created_at: string
   updated_at: string
+}
+
+/** Idées déco tirées d'un tableau Pinterest par la fonction appart-deco. */
+export interface Inspiration {
+  id: string
+  foyer_id: string
+  /** Le tableau Pinterest, ou null pour des captures envoyées. */
+  source: string | null
+  epingles: EpingleGardee[]
+  resultat: Analyse
+  modele: string | null
+  created_by: string | null
+  created_at: string
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { adressePage, adresseRss, imageEpingle, imagesDeLaPage, lireLienPinterest, lireRss, tailles } from '../../../supabase/functions/appart-deco/pinterest.ts'
 import { cout, hex, nettoyer, OBJETS, SCHEMA } from '../../../supabase/functions/appart-deco/analyse.ts'
-import { CATALOGUE } from '../plan'
+import { CATALOGUE, exemple, liste } from '../plan'
+import { budgetIdees, ideeEnAchat, ideesAAjouter, inspirer, texteBilan } from '../deco'
 
 const H = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'
 
@@ -92,5 +93,66 @@ describe('analyse de Claude', () => {
     expect(hex('#ABCDEF')).toBe('#abcdef')
     expect(cout('claude-opus-5-5', 10000, 3000)).toBe(0.1)
     expect(cout('autre', 1e6, 0)).toBe(5)
+  })
+})
+
+describe('appliquer une idée déco au plan', () => {
+  const analyse = nettoyer(
+    {
+      titre: 'Japandi chaleureux',
+      resume: 'Bois clair et lin.',
+      murs: { salon: { nom: 'Lin', hex: '#e8dfcf' }, chambre: { nom: 'Sauge', hex: '#b3bfa5' } },
+      teintes: { canape: { nom: 'Lin', hex: '#d6cab6' }, bois: { nom: 'Chêne', hex: '#caa57c' }, textile: { nom: 'Écru', hex: '#efe7d8' }, accent: { nom: 'Rouille', hex: '#a0522d' } },
+      idees: [
+        { titre: 'Tapis rond en jute', detail: 'Sous la table basse.', piece: 'Salon', objet: 'tapis_rond', couleur: '#c8b28a', prix: 60, deja_prevu: false, epingles: [1] },
+        { titre: 'Grande plante', detail: '', piece: 'Salon', objet: 'plante', couleur: '', prix: 35, deja_prevu: false, epingles: [] },
+        { titre: 'Deuxième tapis rond', detail: '', piece: 'Chambre', objet: 'tapis_rond', couleur: '#ffffff', prix: 40, deja_prevu: false, epingles: [] },
+        { titre: 'Canapé en lin', detail: '', piece: 'Salon', objet: 'canape3', couleur: '#cfc3ae', prix: 450, deja_prevu: true, epingles: [] },
+        { titre: 'Bougies', detail: '', piece: 'Partout', objet: 'aucun', couleur: '', prix: 15, deja_prevu: false, epingles: [] },
+      ],
+    },
+    3,
+  )!
+
+  it('repeint, recolore et ajoute ce qui manque, à sa place', () => {
+    const plan = exemple()
+    const canape = liste(plan.meubles).find((m) => m.type === 'canape3')!
+    const { modif, bilan } = inspirer(plan, analyse)
+    const apres = modif(plan)
+    const sejour = liste(apres.pieces).find((p) => p.type === 'sejour')!
+    const chambre = liste(apres.pieces).find((p) => p.type === 'chambre')!
+    expect(sejour.mur).toBe('#e8dfcf')
+    expect(chambre.mur).toBe('#b3bfa5')
+    expect(liste(apres.pieces).find((p) => p.type === 'sdb')?.mur).toBe(liste(plan.pieces).find((p) => p.type === 'sdb')?.mur)
+    // Le canapé prend la couleur de l'idée « Canapé en lin », pas celle du groupe.
+    expect(apres.meubles![canape.id].couleur).toBe('#cfc3ae')
+    // Un seul tapis rond (le premier proposé), dans le séjour, et une plante.
+    const tapis = liste(apres.meubles).filter((m) => m.type === 'tapis_rond')
+    expect(tapis).toHaveLength(1)
+    expect(tapis[0].couleur).toBe('#c8b28a')
+    expect(tapis[0].x).toBeLessThan(sejour.x + sejour.l)
+    expect(liste(apres.meubles).filter((m) => m.type === 'plante').length).toBe(liste(plan.meubles).filter((m) => m.type === 'plante').length + 1)
+    expect(bilan.murs).toBeGreaterThanOrEqual(2)
+    expect(bilan.ajoutes).toEqual(['Tapis rond', 'Grande plante'])
+    expect(texteBilan(bilan)).toMatch(/pièces repeintes, \d+ meubles recolorés, 2 objets ajoutés\.$/)
+    // Les mêmes objets (mêmes identifiants) quand la modification est rejouée ailleurs.
+    expect(Object.keys(modif(plan).meubles!)).toEqual(Object.keys(apres.meubles!))
+    // Rejouée : plus rien à ajouter.
+    expect(inspirer(apres, analyse).bilan.ajoutes).toEqual([])
+  })
+
+  it('ne touche pas à nos vrais meubles', () => {
+    const plan = exemple()
+    const canape = liste(plan.meubles).find((m) => m.type === 'canape3')!
+    const apres = inspirer(plan, analyse, new Set([canape.id])).modif(plan)
+    expect(apres.meubles![canape.id].couleur).toBe(canape.couleur)
+  })
+
+  it('prépare les idées pour la liste « Meubler »', () => {
+    expect(ideeEnAchat(analyse.idees[0])).toEqual({ nom: 'Tapis rond en jute', piece: 'Salon', priorite: 'plus_tard', prix_estime: 60, notes: 'Sous la table basse.' })
+    expect(ideeEnAchat(analyse.idees[4]).piece).toBeNull()
+    const restantes = ideesAAjouter(analyse, [{ nom: 'grande plante ' }])
+    expect(restantes.map((i) => i.titre)).toEqual(['Tapis rond en jute', 'Deuxième tapis rond', 'Bougies'])
+    expect(budgetIdees(restantes)).toBe(115)
   })
 })
