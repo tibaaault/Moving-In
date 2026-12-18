@@ -22,6 +22,7 @@ import {
   murs,
   nouveauMeuble,
   OUVERTURES,
+  placesDebout,
   REVETEMENTS,
   TYPES_PIECE,
   type Categorie,
@@ -32,6 +33,8 @@ import {
   type Plan,
 } from '../plan'
 import { BoutonBoussole } from './Boussole'
+import { euros } from './kit'
+import type { CoutPlan } from '../meubler'
 import { CAP, capDeFenetre, fenetreReference, instantParis, leverCoucher, nomCap, nordDepuisFenetre, positionSoleil, texteHeure, versLeSoleil } from '../soleil'
 
 const MURS_BAS = 110
@@ -753,10 +756,91 @@ function feuille(o: Ouverture, p: Piece, m: Matieres, hMax: number): THREE.Mesh 
   return mesh
 }
 
+/** Nous deux, à l'échelle : où, et de quelle taille. */
+interface Personne {
+  prenom: string
+  /** En cm. */
+  taille: number
+  x: number
+  y: number
+  couleur: string
+  /** Tourné de quelques degrés vers l'autre. */
+  tour: number
+  /** L'étiquette un peu plus haut pour le second, qu'elles ne se cachent pas. */
+  rang: number
+}
+
+const COULEURS_NOUS = ['#c8704b', '#5f8a7a']
+
+/** Un nom au-dessus d'une tête, toujours face à la caméra. */
+function etiquette(texte: string): THREE.Sprite {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 128
+  const g = c.getContext('2d')
+  if (g) {
+    g.font = '600 60px system-ui, sans-serif'
+    const w = Math.min(500, g.measureText(texte).width + 56)
+    g.fillStyle = 'rgba(255,255,255,0.92)'
+    g.beginPath()
+    if (g.roundRect) g.roundRect((512 - w) / 2, 14, w, 100, 50)
+    else g.rect((512 - w) / 2, 14, w, 100)
+    g.fill()
+    g.fillStyle = '#2b2a28'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(texte, 256, 66)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }))
+  sprite.scale.set(80, 20, 1)
+  sprite.renderOrder = 6
+  return sprite
+}
+
+/** Une silhouette simple à la bonne taille : de quoi juger une hauteur de plan de travail ou de lit. */
+function silhouette(m: Matieres, q: Personne): THREE.Group {
+  const g = new THREE.Group()
+  const H = q.taille
+  const neutre = '#e9e3da'
+  const capsule = (r: number, longueur: number, couleur: string, x: number, y: number, z = 0) => {
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.1, longueur), 6, 14), m(couleur, TISSU))
+    mesh.position.set(x, y, z)
+    mesh.castShadow = true
+    g.add(mesh)
+    return mesh
+  }
+  const jambes = H * 0.5
+  const tronc = H * 0.34
+  const rJambe = H * 0.04
+  for (const s of [-1, 1]) capsule(rJambe, jambes - 2 * rJambe, '#3d4452', s * H * 0.052, jambes / 2)
+  const rTronc = H * 0.1
+  capsule(rTronc, tronc - 2 * rTronc, q.couleur, 0, jambes + tronc / 2).scale.z = 0.6
+  const rBras = H * 0.03
+  for (const s of [-1, 1]) {
+    const bras = capsule(rBras, H * 0.3, q.couleur, s * (rTronc + rBras + 1), jambes + tronc - H * 0.17)
+    bras.rotation.z = s * 0.06
+  }
+  cylindre(g, m, H * 0.025, H * 0.04, neutre, 0, jambes + tronc + H * 0.01, 0)
+  const rTete = H * 0.065
+  const tete = new THREE.Mesh(new THREE.SphereGeometry(rTete, 24, 16), m(neutre))
+  tete.position.set(0, H - rTete, 0)
+  tete.scale.set(0.9, 1.05, 0.95)
+  tete.castShadow = true
+  g.add(tete)
+  const nom = etiquette(`${q.prenom} · ${(q.taille / 100).toFixed(2).replace('.', ',')} m`)
+  nom.position.set(0, H + 22 + q.rang * 16, 0)
+  g.add(nom)
+  g.position.set(q.x, 0, q.y)
+  g.rotation.y = q.tour
+  return g
+}
+
 /** Lumière chaude d'ampoule (2 700 K). */
 const AMPOULE = '#ffd49a'
 
-function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, soleil = false, soir = false): THREE.Group {
+function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, soleil = false, soir = false, gens: Personne[] = []): THREE.Group {
   const g = new THREE.Group()
   const H = plan.hauteur ?? HAUTEUR
   const coupe = mursBas ? MURS_BAS : H
@@ -879,12 +963,18 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
     objet.userData.meuble = meuble.id
     g.add(objet)
   }
+  for (const q of gens) g.add(silhouette(m, q))
   return g
 }
 
 function liberer(o: THREE.Object3D) {
   o.traverse((x) => {
     if (x instanceof THREE.Mesh) x.geometry.dispose()
+    // Les étiquettes ont chacune leur image.
+    if (x instanceof THREE.Sprite) {
+      x.material.map?.dispose()
+      x.material.dispose()
+    }
   })
 }
 
@@ -1055,6 +1145,9 @@ export default function Plan3D({
   meubler = false,
   onMeubler,
   onAjouter,
+  cout,
+  nous,
+  outils,
 }: {
   plan: Plan
   onNord?: (nord: number) => void
@@ -1070,6 +1163,12 @@ export default function Plan3D({
   onMeubler?: (ouvert: boolean) => void
   /** Un meuble du catalogue : posé là où on l'a lâché (exact), ou à trouver près de `ou`. */
   onAjouter?: (type: TypeMeuble, ou?: { x: number; y: number }, exact?: boolean) => void
+  /** Ce que coûtent les meubles posés. */
+  cout?: CoutPlan
+  /** Nous deux : prénom et taille (cm), pour se voir à l'échelle. */
+  nous?: { prenom: string; taille?: number }[]
+  /** En plein écran : les boutons du meuble choisi (tourner, retirer…). */
+  outils?: React.ReactNode
 }) {
   const hote = useRef<HTMLDivElement>(null)
   const [vue, setVue] = useState<'ensemble' | 'yeux'>('ensemble')
@@ -1081,6 +1180,11 @@ export default function Plan3D({
   /** Le soir : nuit dehors, plafonniers et lampadaires allumés. */
   const [soir, setSoir] = useState(false)
   const [orienter, setOrienter] = useState(false)
+  /** Nous deux dans la pièce, à l'échelle. */
+  const [gensVisibles, setGensVisibles] = useState(false)
+  /** La 3D sur tout l'écran du téléphone. */
+  const [plein, setPlein] = useState(false)
+  const [detailCout, setDetailCout] = useState(false)
   const [lecture, setLecture] = useState(false)
   const moteur = useRef<Moteur | null>(null)
   const [rayon, setRayon] = useState<Categorie>('Salon')
@@ -1115,6 +1219,40 @@ export default function Plan3D({
     () => (suivreSoleil && saison ? positionSoleil(instantParis(saison.annee, saison.mois, saison.jour, heure)) : null),
     [suivreSoleil, saison, heure],
   )
+
+  // Nous deux : dans la pièce où l'on se tient à hauteur d'yeux, sinon dans la plus grande.
+  const clePlan = JSON.stringify([plan.pieces, plan.meubles, plan.ouvertures])
+  const gens = useMemo<Personne[]>(() => {
+    if (!gensVisibles || !nous?.length) return []
+    const pieces = liste(plan.pieces).sort((a, c) => c.l * c.p - a.l * a.p)
+    const piece = (vue === 'yeux' && ou && plan.pieces?.[ou.id]) || pieces[0]
+    if (!piece) return []
+    const places = placesDebout(plan, piece, nous.length)
+    return places.map((p, i) => ({
+      prenom: nous[i].prenom,
+      taille: nous[i].taille && nous[i].taille > 100 ? nous[i].taille : 170,
+      x: p.x,
+      y: p.y,
+      couleur: COULEURS_NOUS[i % COULEURS_NOUS.length],
+      tour: places.length > 1 ? (p.x < places[1 - i].x ? 0.35 : -0.35) : 0,
+      rang: i,
+    }))
+    // Recalculées quand le plan change vraiment, pas à chaque rendu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gensVisibles, nous, clePlan, vue, ou])
+
+  // Plein écran : la page ne défile plus derrière, Échap pour en sortir.
+  useEffect(() => {
+    if (!plein) return
+    const avant = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const touche = (e: KeyboardEvent) => e.key === 'Escape' && setPlein(false)
+    window.addEventListener('keydown', touche)
+    return () => {
+      document.body.style.overflow = avant
+      window.removeEventListener('keydown', touche)
+    }
+  }, [plein])
 
   // Moteur : créé une fois.
   useEffect(() => {
@@ -1207,9 +1345,9 @@ export default function Plan3D({
     const e = moteur.current
     if (!e) return
     vider(e.racine)
-    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, e.m, vue === 'yeux', suivreSoleil, soir))
+    e.racine.add(construire(plan, vue === 'ensemble' && mursBas, e.m, vue === 'yeux', suivreSoleil, soir, gens))
     e.rendre()
-  }, [plan, mursBas, vue, suivreSoleil, soir])
+  }, [plan, mursBas, vue, suivreSoleil, soir, gens])
 
   // Le meuble choisi : un contour de la couleur de l'application.
   useEffect(() => {
@@ -1677,7 +1815,13 @@ export default function Plan3D({
   }
 
   return (
-    <div>
+    <div
+      className={
+        plein
+          ? 'fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]'
+          : undefined
+      }
+    >
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
         <div className="flex overflow-hidden rounded-lg border border-line">
           {(['ensemble', 'yeux'] as const).map((v) => (
@@ -1719,6 +1863,15 @@ export default function Plan3D({
         >
           🌙 Soir
         </button>
+        {!!nous?.length && (
+          <button
+            className={`rounded-lg border px-3 py-1.5 ${gensVisibles ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line text-muted'}`}
+            aria-pressed={gensVisibles}
+            onClick={() => setGensVisibles(!gensVisibles)}
+          >
+            🧍 Nous deux
+          </button>
+        )}
       </div>
       {vue === 'yeux' && pieces.length > 1 && (
         <div className="mb-2 flex flex-wrap items-center gap-1.5 text-sm" role="group" aria-label="Se placer dans une pièce">
@@ -1735,8 +1888,40 @@ export default function Plan3D({
           ))}
         </div>
       )}
-      <div className="relative">
-        <div ref={hote} className="h-[62dvh] min-h-80 overflow-hidden rounded-2xl border border-line" />
+      <div className={plein ? 'relative min-h-0 flex-1' : 'relative'}>
+        <div ref={hote} className={`${plein ? 'h-full min-h-64' : 'h-[62dvh] min-h-80'} overflow-hidden rounded-2xl border border-line`} />
+        {cout && cout.total + cout.aNous > 0 && (
+          <div className="absolute top-2 left-2 max-w-[calc(100%-4rem)]">
+            <button
+              className="rounded-full border border-line bg-surface/90 px-3 py-1 text-sm font-medium tabular-nums shadow-sm"
+              aria-expanded={detailCout}
+              onClick={() => setDetailCout(!detailCout)}
+            >
+              <span aria-hidden>🛒 </span>
+              <span className="sr-only">Coût des meubles posés : </span>≈ {euros(cout.total)}
+            </button>
+            {detailCout && (
+              <div className="mt-1 w-64 max-w-full rounded-xl border border-line bg-surface p-3 text-xs shadow-md">
+                <p className="text-sm font-medium">Les meubles posés : ≈ {euros(cout.total)}</p>
+                <ul className="mt-1 space-y-0.5 text-muted">
+                  {cout.paye > 0 && <li>dont {euros(cout.paye)} déjà payés</li>}
+                  {cout.indicatif > 0 && <li>dont {euros(cout.indicatif)} en prix indicatifs, hors de notre liste</li>}
+                  {cout.aNous > 0 && <li>{cout.aNous === 1 ? 'un meuble qu’on a déjà, compté' : `${cout.aNous} meubles qu’on a déjà, comptés`} pour rien</li>}
+                </ul>
+                <p className="mt-1.5 text-muted">Le prix noté dans « Meubler » d’abord ; sinon un prix neuf d’entrée de gamme. L’occasion divise souvent la note par deux.</p>
+              </div>
+            )}
+          </div>
+        )}
+        <button
+          className="absolute top-2 right-2 grid h-9 w-9 place-items-center rounded-full border border-line bg-surface/90 text-base shadow-sm"
+          aria-label={plein ? 'Quitter le plein écran' : 'Plein écran'}
+          title={plein ? 'Quitter le plein écran' : 'Plein écran'}
+          onClick={() => setPlein(!plein)}
+        >
+          {plein ? '✕' : '⤢'}
+        </button>
+        {plein && outils && <div className="absolute top-12 right-2 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full border border-line bg-surface/95 p-1 text-sm shadow-sm">{outils}</div>}
         {alerte && (
           <p className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-wrong-soft px-3 py-1 text-sm font-medium whitespace-nowrap text-wrong shadow-sm" role="status">
             {alerte}
@@ -1804,8 +1989,11 @@ export default function Plan3D({
                         <span className="mx-auto block h-16 w-16 animate-pulse rounded-lg bg-line/50" />
                       )}
                       <span className="line-clamp-2 block h-8 text-xs leading-4">{c.nom}</span>
-                      <span className="block text-[0.65rem] text-muted tabular-nums">
-                        {c.l}×{c.p}
+                      <span className="flex justify-between gap-1 px-0.5 text-[0.65rem] whitespace-nowrap tabular-nums">
+                        <span className="text-muted">
+                          {c.l}×{c.p}
+                        </span>
+                        {'prix' in c && <span className="font-medium text-accent">{c.prix} €</span>}
                       </span>
                     </button>
                   )
@@ -1814,9 +2002,10 @@ export default function Plan3D({
             <p className="px-3 text-[0.7rem] text-muted">Touchez pour l’ajouter, ou faites-le glisser vers le haut jusqu’à sa place.</p>
           </div>
         )}
-        <img ref={volant} alt="" className="pointer-events-none fixed top-0 left-0 z-50 hidden h-[4.5rem] w-[4.5rem] opacity-90 drop-shadow-lg" />
+        <img ref={volant} alt="" className="pointer-events-none fixed top-0 left-0 z-[60] hidden h-[4.5rem] w-[4.5rem] opacity-90 drop-shadow-lg" />
       </div>
-      <p className="mt-2 text-xs text-muted">
+      <p className={`mt-2 text-xs text-muted ${plein ? 'hidden' : ''}`}>
+        {gensVisibles && nous?.some((n) => !n.taille) && 'Vos tailles se règlent dans « Nous » (1,70 m sans réglage). '}
         {vue === 'ensemble'
           ? 'Un doigt pour tourner, deux pour zoomer ou déplacer.'
           : 'Glissez pour regarder autour de vous, touchez le sol pour y aller.'}

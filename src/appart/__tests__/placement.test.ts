@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { placerTous, trouverPlace } from '../placement'
 import { boite, boitePiece, estFixe, exemple, liste, meublesDepuisNom, nouveauMeuble, pieceEn, verifier, type Meuble, type Plan, type TypeMeuble, type TypePiece } from '../plan'
-import { LISTE_DE_BASE } from '../meubler'
+import { coutPlan, LISTE_DE_BASE } from '../meubler'
 
 /** Le T2 d'exemple sans nos meubles. */
 function vide(): Plan {
@@ -123,5 +123,25 @@ describe('déco', () => {
     expect([de('suspension')[0].x, de('suspension')[0].y]).toEqual([table.x, table.y])
     // Tout est au mur, rien devant une porte ou une fenêtre.
     for (const m of [...de('miroir'), ...de('etagere_murale')]) expect(pieceEn(p, m.x, m.y)?.type).toBe('sejour')
+  })
+})
+
+describe('budget des meubles posés', () => {
+  it('prix de la liste une fois par objet, sinon prix indicatif ; rien pour ce qu’on a déjà ni pour la douche', () => {
+    const achat = (id: string, statut: 'a_acheter' | 'achete' | 'deja', prix_estime: number | null, prix_reel: number | null = null) => ({ id, statut, prix_estime, prix_reel })
+    const achats = [achat('t', 'a_acheter', 180), achat('c', 'achete', 600, 520), achat('l', 'deja', 350)]
+    const meubles: { type: TypeMeuble; achat?: string }[] = [
+      { type: 'table4', achat: 't' },
+      // Les chaises de « Table + 2 chaises » : déjà dans le prix de la table.
+      { type: 'chaise', achat: 't' },
+      { type: 'chaise', achat: 't' },
+      { type: 'canape3', achat: 'c' },
+      { type: 'lit160', achat: 'l' },
+      { type: 'cadre' },
+      { type: 'douche' },
+    ]
+    expect(coutPlan(meubles, achats)).toEqual({ total: 180 + 520 + 25, paye: 520, indicatif: 25, aNous: 1 })
+    // Sans prix dans la liste, le prix indicatif.
+    expect(coutPlan([{ type: 'fauteuil' as const, achat: 'x' }], [achat('x', 'a_acheter', null)]).total).toBe(150)
   })
 })

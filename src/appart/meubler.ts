@@ -2,6 +2,7 @@
 // Prix indicatifs (neuf, milieu de gamme, 2026) : de quoi se faire une idée
 // du budget, l'occasion divise souvent la note par deux ou trois.
 
+import { estFixe, modele, type Meuble, type TypeMeuble } from './plan'
 import type { Achat, Annonce, Dimensions, Priorite, StatutAchat } from './types'
 
 export const PIECES = ['Chambre', 'Salon', 'Cuisine', 'Salle de bain', 'Entretien', 'Entrée', 'Bureau', 'Balcon'] as const
@@ -107,6 +108,44 @@ export function bilanAchats(achats: Achat[]): Bilan {
     }
   }
   return { total: achats.length, faits, reste, depense, jour1Restants }
+}
+
+/** Ce que coûtent les meubles posés sur un plan. */
+export interface CoutPlan {
+  /** Tout compris : prix de la liste « Meubler » (une fois par objet de la liste), sinon prix indicatif. */
+  total: number
+  /** Dont ce qui est déjà acheté. */
+  paye: number
+  /** Dont les prix indicatifs, pour ce qui n'est pas dans la liste. */
+  indicatif: number
+  /** Meubles qu'on a déjà (statut « déjà à nous ») : comptés pour rien. */
+  aNous: number
+}
+
+/**
+ * Le coût des meubles posés : l'équipement du logement (douche, évier…) ne
+ * compte pas, un objet de la liste compte son prix une seule fois même s'il
+ * a posé plusieurs meubles (« Table + 2 chaises »), ce qu'on a déjà ne coûte rien.
+ */
+export function coutPlan(meubles: Pick<Meuble, 'type' | 'achat'>[], achats: Pick<Achat, 'id' | 'statut' | 'prix_estime' | 'prix_reel'>[]): CoutPlan {
+  const r: CoutPlan = { total: 0, paye: 0, indicatif: 0, aNous: 0 }
+  const vus = new Set<string>()
+  for (const m of meubles) {
+    if (estFixe(m.type)) continue
+    const a = m.achat ? achats.find((x) => x.id === m.achat) : undefined
+    if (a && vus.has(a.id)) continue
+    if (a) vus.add(a.id)
+    if (a?.statut === 'deja') {
+      r.aNous++
+      continue
+    }
+    const liste = a ? (a.prix_reel ?? a.prix_estime) : null
+    const v = liste ?? modele(m.type as TypeMeuble).prix ?? 0
+    r.total += v
+    if (liste == null) r.indicatif += v
+    if (a?.statut === 'achete') r.paye += v
+  }
+  return r
 }
 
 /** Les éléments de la liste de base que le foyer n'a pas encore. */

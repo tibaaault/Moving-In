@@ -6,7 +6,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import { creerAchats, majAchat, majEssai, majPlan, urlsPhotos } from '../db'
-import { dimensionsValides, texteDimensions } from '../meubler'
+import { coutPlan, dimensionsValides, texteDimensions } from '../meubler'
 import { ID_ESSAI, oublierPlanEssai, planEssaiNeuf } from '../essai'
 import { esquisser, gabaritDe, nomType, type Gabarit } from '../esquisse'
 import { placerTous, trouverPlace } from '../placement'
@@ -322,6 +322,8 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
 
   const pieces = liste(plan.pieces)
   const meubles = liste(plan.meubles)
+  const cout = useMemo(() => coutPlan(liste(plan.meubles), ctx.donnees.achats), [plan.meubles, ctx.donnees.achats])
+  const nous = useMemo(() => ctx.donnees.membres.map((m) => ({ prenom: m.prenom, taille: m.situation?.taille })), [ctx.donnees.membres])
   const ouvertures = liste(plan.ouvertures)
   // La largeur de la porte et de l'escalier notée en visite, si on l'a mesurée.
   const notee = vivante.checklist?.m_acces
@@ -935,6 +937,35 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
             meubler={catalogue}
             onMeubler={setCatalogue}
             onAjouter={ajouterMeuble}
+            cout={cout}
+            nous={nous}
+            outils={
+              meuble ? (
+                <>
+                  <span className="max-w-32 truncate px-2 font-medium">{meuble.nom}</span>
+                  <button
+                    className="grid h-9 w-9 place-items-center rounded-full"
+                    aria-label={`Tourner : ${meuble.nom}`}
+                    onClick={() => appliquer(changer('meubles', meuble.id, { rot: ((meuble.rot + 90) % 360) as Rotation }))}
+                  >
+                    ↻
+                  </button>
+                  <button
+                    className="grid h-9 w-9 place-items-center rounded-full"
+                    aria-label={`Retirer : ${meuble.nom}`}
+                    onClick={() => {
+                      appliquer(retirer('meubles', meuble.id))
+                      setSel(null)
+                    }}
+                  >
+                    🗑️
+                  </button>
+                  <button className="grid h-9 w-9 place-items-center rounded-full text-muted" aria-label="Désélectionner" onClick={() => setSel(null)}>
+                    ✕
+                  </button>
+                </>
+              ) : undefined
+            }
           />
         </Suspense>
       ) : (

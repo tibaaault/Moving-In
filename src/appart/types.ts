@@ -24,6 +24,8 @@ export interface Situation {
   moins30?: boolean
   /** Le logement que l'on quitte, pour la lettre de congé. */
   conge?: Conge
+  /** Taille en cm, pour se voir à l'échelle dans la 3D. */
+  taille?: number
 }
 
 export interface Conge {

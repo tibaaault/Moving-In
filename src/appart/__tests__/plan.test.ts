@@ -21,6 +21,7 @@ import {
   exemple,
   forme,
   gene,
+  placesDebout,
   largeurNotee,
   passageEntree,
   passeLaPorte,
@@ -415,5 +416,18 @@ describe('plan : déco accrochée', () => {
     expect(gene(avec, { ...cadre, x: 460 })).toBe('Devant une fenêtre')
     // Les rideaux, eux, vont devant la fenêtre.
     expect(gene(avec, { ...nouveauMeuble('rideaux', 460, 7.5), id: 'r' })).toBeNull()
+  })
+})
+
+describe('plan : nous deux à l’échelle', () => {
+  it('trouve deux places libres près du centre de la pièce, écartées', () => {
+    const p: Plan = { ...deuxPieces(), meubles: { t: { ...nouveauMeuble('table4', 200, 150), id: 't' } } }
+    const places = placesDebout(p, p.pieces!.a, 2)
+    expect(places).toHaveLength(2)
+    for (const q of places) expect(gene(p, { ...nouveauMeuble('bloc', q.x, q.y), id: 'x', l: 50, p: 30 })).toBeNull()
+    expect(Math.hypot(places[0].x - places[1].x, places[0].y - places[1].y)).toBeGreaterThanOrEqual(70)
+    // Une pièce trop encombrée : pas de place.
+    const plein: Plan = { ...deuxPieces(), meubles: { b: { ...nouveauMeuble('bloc', 550, 150), id: 'b', l: 300, p: 300 } } }
+    expect(placesDebout(plein, plein.pieces!.b, 2)).toEqual([])
   })
 })

@@ -239,59 +239,61 @@ export interface ModeleMeuble {
   accroche?: 'mur' | 'plafond'
   /** Hauteur du bas de l'objet accroché, en cm. */
   bas?: number
+  /** Prix indicatif neuf, en entrée de gamme (€), quand la liste « Meubler » n'en dit rien. */
+  prix?: number
 }
 
 export const CATALOGUE = {
-  canape3: { nom: 'Canapé 3 places', categorie: 'Salon', l: 210, p: 92, h: 80, mots: ['canapé', 'canape'] },
-  canape2: { nom: 'Canapé 2 places', categorie: 'Salon', l: 165, p: 88, h: 80 },
-  canape_angle: { nom: 'Canapé d’angle', categorie: 'Salon', l: 250, p: 160, h: 80, mots: ['canapé d’angle', "canapé d'angle", 'canapé angle'] },
-  pouf: { nom: 'Pouf', categorie: 'Salon', l: 45, p: 45, h: 40, mots: ['pouf'] },
-  buffet: { nom: 'Buffet', categorie: 'Salon', l: 160, p: 45, h: 80, mots: ['buffet', 'enfilade'] },
-  table_ronde: { nom: 'Table ronde', categorie: 'Salon', l: 110, p: 110, h: 75, mots: ['table ronde'] },
-  lampadaire: { nom: 'Lampadaire', categorie: 'Salon', l: 30, p: 30, h: 170, mots: ['lampadaire'] },
-  fauteuil: { nom: 'Fauteuil', categorie: 'Salon', l: 80, p: 80, h: 85, mots: ['fauteuil'] },
-  table_basse: { nom: 'Table basse', categorie: 'Salon', l: 100, p: 55, h: 40, mots: ['table basse'] },
-  meuble_tv: { nom: 'Meuble TV', categorie: 'Salon', l: 160, p: 40, h: 50, mots: ['meuble tv'] },
-  bibliotheque: { nom: 'Bibliothèque', categorie: 'Salon', l: 80, p: 30, h: 180, mots: ['étagère', 'bibliothèque'] },
-  table4: { nom: 'Table 4 personnes', categorie: 'Salon', l: 120, p: 80, h: 75, mots: ['table +', 'table et', 'table à manger'] },
-  table6: { nom: 'Table 6 personnes', categorie: 'Salon', l: 170, p: 90, h: 75 },
-  chaise: { nom: 'Chaise', categorie: 'Salon', l: 45, p: 50, h: 90, mots: ['chaise'] },
-  bureau: { nom: 'Bureau', categorie: 'Salon', l: 120, p: 60, h: 75, mots: ['bureau'] },
-  tapis: { nom: 'Tapis', categorie: 'Salon', l: 160, p: 230, h: 1, mots: ['tapis'], plat: true },
-  lit160: { nom: 'Lit 160×200', categorie: 'Chambre', l: 165, p: 210, h: 55, mots: ['160', 'matelas', 'lit double'] },
-  lit140: { nom: 'Lit 140×190', categorie: 'Chambre', l: 145, p: 200, h: 55 },
-  chevet: { nom: 'Table de chevet', categorie: 'Chambre', l: 45, p: 35, h: 50, mots: ['chevet'] },
-  armoire: { nom: 'Armoire', categorie: 'Chambre', l: 100, p: 60, h: 200, mots: ['armoire', 'penderie'] },
-  dressing: { nom: 'Dressing ouvert', categorie: 'Chambre', l: 150, p: 50, h: 200 },
-  commode: { nom: 'Commode', categorie: 'Chambre', l: 80, p: 45, h: 85, mots: ['commode'] },
-  lit90: { nom: 'Lit 90×190 (amis)', categorie: 'Chambre', l: 95, p: 200, h: 55, mots: ['lit d’appoint', 'lit 90'] },
+  canape3: { nom: 'Canapé 3 places', categorie: 'Salon', l: 210, p: 92, h: 80, mots: ['canapé', 'canape'], prix: 450 },
+  canape2: { nom: 'Canapé 2 places', categorie: 'Salon', l: 165, p: 88, h: 80, prix: 350 },
+  canape_angle: { nom: 'Canapé d’angle', categorie: 'Salon', l: 250, p: 160, h: 80, mots: ['canapé d’angle', "canapé d'angle", 'canapé angle'], prix: 700 },
+  pouf: { nom: 'Pouf', categorie: 'Salon', l: 45, p: 45, h: 40, mots: ['pouf'], prix: 40 },
+  buffet: { nom: 'Buffet', categorie: 'Salon', l: 160, p: 45, h: 80, mots: ['buffet', 'enfilade'], prix: 200 },
+  table_ronde: { nom: 'Table ronde', categorie: 'Salon', l: 110, p: 110, h: 75, mots: ['table ronde'], prix: 150 },
+  lampadaire: { nom: 'Lampadaire', categorie: 'Salon', l: 30, p: 30, h: 170, mots: ['lampadaire'], prix: 50 },
+  fauteuil: { nom: 'Fauteuil', categorie: 'Salon', l: 80, p: 80, h: 85, mots: ['fauteuil'], prix: 150 },
+  table_basse: { nom: 'Table basse', categorie: 'Salon', l: 100, p: 55, h: 40, mots: ['table basse'], prix: 60 },
+  meuble_tv: { nom: 'Meuble TV', categorie: 'Salon', l: 160, p: 40, h: 50, mots: ['meuble tv'], prix: 100 },
+  bibliotheque: { nom: 'Bibliothèque', categorie: 'Salon', l: 80, p: 30, h: 180, mots: ['étagère', 'bibliothèque'], prix: 80 },
+  table4: { nom: 'Table 4 personnes', categorie: 'Salon', l: 120, p: 80, h: 75, mots: ['table +', 'table et', 'table à manger'], prix: 150 },
+  table6: { nom: 'Table 6 personnes', categorie: 'Salon', l: 170, p: 90, h: 75, prix: 250 },
+  chaise: { nom: 'Chaise', categorie: 'Salon', l: 45, p: 50, h: 90, mots: ['chaise'], prix: 35 },
+  bureau: { nom: 'Bureau', categorie: 'Salon', l: 120, p: 60, h: 75, mots: ['bureau'], prix: 100 },
+  tapis: { nom: 'Tapis', categorie: 'Salon', l: 160, p: 230, h: 1, mots: ['tapis'], plat: true, prix: 80 },
+  lit160: { nom: 'Lit 160×200', categorie: 'Chambre', l: 165, p: 210, h: 55, mots: ['160', 'matelas', 'lit double'], prix: 600 },
+  lit140: { nom: 'Lit 140×190', categorie: 'Chambre', l: 145, p: 200, h: 55, prix: 450 },
+  chevet: { nom: 'Table de chevet', categorie: 'Chambre', l: 45, p: 35, h: 50, mots: ['chevet'], prix: 40 },
+  armoire: { nom: 'Armoire', categorie: 'Chambre', l: 100, p: 60, h: 200, mots: ['armoire', 'penderie'], prix: 200 },
+  dressing: { nom: 'Dressing ouvert', categorie: 'Chambre', l: 150, p: 50, h: 200, prix: 150 },
+  commode: { nom: 'Commode', categorie: 'Chambre', l: 80, p: 45, h: 85, mots: ['commode'], prix: 120 },
+  lit90: { nom: 'Lit 90×190 (amis)', categorie: 'Chambre', l: 95, p: 200, h: 55, mots: ['lit d’appoint', 'lit 90'], prix: 250 },
   plan_travail: { nom: 'Meuble de cuisine', categorie: 'Cuisine', l: 120, p: 60, h: 90 },
   evier: { nom: 'Évier', categorie: 'Cuisine', l: 120, p: 60, h: 90 },
-  cuisiniere: { nom: 'Plaques et four', categorie: 'Cuisine', l: 60, p: 60, h: 90, mots: ['plaques', 'cuisinière', 'cuisiniere', 'gazinière'] },
-  frigo: { nom: 'Réfrigérateur', categorie: 'Cuisine', l: 60, p: 65, h: 180, mots: ['réfrigérateur', 'frigo'] },
-  lave_linge: { nom: 'Lave-linge', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-linge'] },
-  lave_vaisselle: { nom: 'Lave-vaisselle', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-vaisselle'] },
-  seche_linge: { nom: 'Sèche-linge', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['sèche-linge', 'seche-linge'] },
+  cuisiniere: { nom: 'Plaques et four', categorie: 'Cuisine', l: 60, p: 60, h: 90, mots: ['plaques', 'cuisinière', 'cuisiniere', 'gazinière'], prix: 300 },
+  frigo: { nom: 'Réfrigérateur', categorie: 'Cuisine', l: 60, p: 65, h: 180, mots: ['réfrigérateur', 'frigo'], prix: 450 },
+  lave_linge: { nom: 'Lave-linge', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-linge'], prix: 380 },
+  lave_vaisselle: { nom: 'Lave-vaisselle', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['lave-vaisselle'], prix: 350 },
+  seche_linge: { nom: 'Sèche-linge', categorie: 'Cuisine', l: 60, p: 60, h: 85, mots: ['sèche-linge', 'seche-linge'], prix: 350 },
   douche: { nom: 'Douche', categorie: 'Salle de bain', l: 90, p: 90, h: 200 },
   baignoire: { nom: 'Baignoire', categorie: 'Salle de bain', l: 170, p: 75, h: 55 },
   lavabo: { nom: 'Meuble lavabo', categorie: 'Salle de bain', l: 70, p: 45, h: 85 },
   wc: { nom: 'Toilettes', categorie: 'Salle de bain', l: 40, p: 65, h: 75 },
   velo: { nom: 'Vélo', categorie: 'Divers', l: 175, p: 60, h: 100, mots: ['vélo'] },
-  console: { nom: 'Console d’entrée', categorie: 'Divers', l: 100, p: 35, h: 80, mots: ['console'] },
-  chaussures: { nom: 'Meuble à chaussures', categorie: 'Divers', l: 80, p: 30, h: 100, mots: ['chaussures'] },
-  banc: { nom: 'Banc', categorie: 'Divers', l: 110, p: 35, h: 45, mots: ['banc'] },
+  console: { nom: 'Console d’entrée', categorie: 'Divers', l: 100, p: 35, h: 80, mots: ['console'], prix: 70 },
+  chaussures: { nom: 'Meuble à chaussures', categorie: 'Divers', l: 80, p: 30, h: 100, mots: ['chaussures'], prix: 50 },
+  banc: { nom: 'Banc', categorie: 'Divers', l: 110, p: 35, h: 45, mots: ['banc'], prix: 60 },
   radiateur: { nom: 'Radiateur', categorie: 'Divers', l: 80, p: 10, h: 75 },
-  bloc: { nom: 'Autre meuble', categorie: 'Divers', l: 60, p: 60, h: 80 },
-  rideaux: { nom: 'Rideaux', categorie: 'Déco', l: 170, p: 15, h: 245, mots: ['rideau'], accroche: 'mur', bas: 0 },
-  cadre: { nom: 'Cadre', categorie: 'Déco', l: 50, p: 3, h: 70, mots: ['cadre', 'tableau', 'affiche'], accroche: 'mur', bas: 125 },
-  cadres: { nom: 'Trois cadres', categorie: 'Déco', l: 140, p: 3, h: 55, mots: ['cadres', 'tableaux', 'affiches'], accroche: 'mur', bas: 130 },
-  miroir: { nom: 'Grand miroir', categorie: 'Déco', l: 50, p: 3, h: 160, mots: ['miroir'], accroche: 'mur', bas: 25 },
-  etagere_murale: { nom: 'Étagère murale', categorie: 'Déco', l: 80, p: 22, h: 30, mots: ['étagère murale', 'etagere murale'], accroche: 'mur', bas: 140 },
-  applique: { nom: 'Applique', categorie: 'Déco', l: 20, p: 20, h: 25, mots: ['applique'], accroche: 'mur', bas: 160 },
-  suspension: { nom: 'Suspension', categorie: 'Déco', l: 42, p: 42, h: 80, mots: ['suspension', 'lustre'], accroche: 'plafond' },
-  plante: { nom: 'Grande plante', categorie: 'Déco', l: 45, p: 45, h: 120, mots: ['plante'] },
-  plante_petite: { nom: 'Petite plante', categorie: 'Déco', l: 30, p: 30, h: 50 },
-  tapis_rond: { nom: 'Tapis rond', categorie: 'Déco', l: 160, p: 160, h: 1, mots: ['tapis rond'], plat: true },
+  bloc: { nom: 'Autre meuble', categorie: 'Divers', l: 60, p: 60, h: 80, prix: 80 },
+  rideaux: { nom: 'Rideaux', categorie: 'Déco', l: 170, p: 15, h: 245, mots: ['rideau'], accroche: 'mur', bas: 0, prix: 40 },
+  cadre: { nom: 'Cadre', categorie: 'Déco', l: 50, p: 3, h: 70, mots: ['cadre', 'tableau', 'affiche'], accroche: 'mur', bas: 125, prix: 25 },
+  cadres: { nom: 'Trois cadres', categorie: 'Déco', l: 140, p: 3, h: 55, mots: ['cadres', 'tableaux', 'affiches'], accroche: 'mur', bas: 130, prix: 50 },
+  miroir: { nom: 'Grand miroir', categorie: 'Déco', l: 50, p: 3, h: 160, mots: ['miroir'], accroche: 'mur', bas: 25, prix: 60 },
+  etagere_murale: { nom: 'Étagère murale', categorie: 'Déco', l: 80, p: 22, h: 30, mots: ['étagère murale', 'etagere murale'], accroche: 'mur', bas: 140, prix: 25 },
+  applique: { nom: 'Applique', categorie: 'Déco', l: 20, p: 20, h: 25, mots: ['applique'], accroche: 'mur', bas: 160, prix: 30 },
+  suspension: { nom: 'Suspension', categorie: 'Déco', l: 42, p: 42, h: 80, mots: ['suspension', 'lustre'], accroche: 'plafond', prix: 40 },
+  plante: { nom: 'Grande plante', categorie: 'Déco', l: 45, p: 45, h: 120, mots: ['plante'], prix: 35 },
+  plante_petite: { nom: 'Petite plante', categorie: 'Déco', l: 30, p: 30, h: 50, prix: 15 },
+  tapis_rond: { nom: 'Tapis rond', categorie: 'Déco', l: 160, p: 160, h: 1, mots: ['tapis rond'], plat: true, prix: 70 },
 } satisfies Record<string, ModeleMeuble>
 
 export type TypeMeuble = keyof typeof CATALOGUE
@@ -724,6 +726,26 @@ export function gene(plan: Plan, m: Meuble): string | null {
     if (z && es.some((e) => recouvre(e, z))) return o.type === 'porte_entree' ? 'Bloque la porte d’entrée' : 'Bloque une porte'
   }
   return null
+}
+
+/**
+ * Des places où se tenir debout dans une pièce (50 × 30 cm hors des meubles
+ * et des portes), du centre vers les murs, à 70 cm au moins l'une de l'autre.
+ */
+export function placesDebout(plan: Plan, piece: Piece, n: number): Point[] {
+  const cx = piece.x + piece.l / 2
+  const cy = piece.y + piece.p / 2
+  const points: Point[] = []
+  for (let x = piece.x + 40; x <= piece.x + piece.l - 40; x += 10)
+    for (let y = piece.y + 40; y <= piece.y + piece.p - 40; y += 10) points.push({ x, y })
+  points.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))
+  const r: Point[] = []
+  for (const p of points) {
+    if (r.length >= n) break
+    if (r.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 70)) continue
+    if (gene(plan, { id: 'debout', type: 'bloc', nom: '', x: p.x, y: p.y, l: 50, p: 30, h: 170, rot: 0 }) == null) r.push(p)
+  }
+  return r
 }
 
 /**

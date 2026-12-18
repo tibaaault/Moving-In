@@ -139,6 +139,16 @@ export function Nous({ ctx }: { ctx: Ctx }) {
             <Champ label="Fin du contrat" type="date" value={situation.fin ?? ''} onChange={(e) => majSituation({ fin: e.target.value || undefined })} />
           )}
         </div>
+        <Champ
+          label="Taille (cm)"
+          aide="Pour vous voir à l’échelle dans la 3D, à côté des meubles."
+          type="number"
+          inputMode="numeric"
+          min={100}
+          max={230}
+          value={situation.taille ?? ''}
+          onChange={(e) => majSituation({ taille: Number(e.target.value) || undefined })}
+        />
         <Choix
           label="Âge"
           options={[{ id: true, label: 'Moins de 30 ans' }, { id: false, label: '30 ans ou plus' }]}
