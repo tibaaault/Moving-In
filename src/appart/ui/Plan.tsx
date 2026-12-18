@@ -11,7 +11,8 @@ import { ID_ESSAI, oublierPlanEssai, planEssaiNeuf } from '../essai'
 import { esquisser, gabaritDe, nomType, type Gabarit } from '../esquisse'
 import { placerTous, trouverPlace } from '../placement'
 import {
-  aimanterMeuble,
+  accroche,
+  aimanter,
   aimanterPiece,
   battant,
   arrondi,
@@ -80,6 +81,9 @@ import { ApercuPlan, Contour } from './ApercuPlan'
 import { expositionDe } from '../soleil'
 
 const Plan3D = lazy(() => import('./Plan3D'))
+
+/** Ordre de dessin sur le plan : tapis, meubles, puis ce qui est accroché au mur ou au plafond. */
+const rangDessin = (type: string) => (modele(type as TypeMeuble).plat ? 0 : accroche(type) ? 2 : 1)
 
 type Selection = { coll: Collection; id: string } | null
 type Cadre = { x: number; y: number; w: number; h: number }
@@ -401,7 +405,7 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
     if (g.type === 'meuble') {
       const m = plan.meubles?.[g.id]
       if (!m) return
-      const pos = aimanterMeuble(plan, m, g.x + dx, g.y + dy)
+      const pos = aimanter(plan, m, g.x + dx, g.y + dy)
       setPlan(changer('meubles', g.id, pos))
     } else if (g.type === 'piece') {
       const pc = plan.pieces?.[g.id]
@@ -601,7 +605,8 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
    */
   function ajouterMeuble(type: TypeMeuble, vise?: { x: number; y: number }, exact = false) {
     if (exact && vise) {
-      const m = nouveauMeuble(type, Math.round(vise.x), Math.round(vise.y))
+      const neuf = nouveauMeuble(type, Math.round(vise.x), Math.round(vise.y))
+      const m = { ...neuf, ...aimanter(plan, neuf, neuf.x, neuf.y) }
       appliquer(poser('meubles', m))
       setSel({ coll: 'meubles', id: m.id })
       return
@@ -788,7 +793,7 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
 
   const catalogueCarte = (
     <Card className="!p-3">
-      {(['Salon', 'Chambre', 'Cuisine', 'Salle de bain', 'Divers'] as Categorie[]).map((cat) => (
+      {(['Salon', 'Chambre', 'Cuisine', 'Salle de bain', 'Divers', 'Déco'] as Categorie[]).map((cat) => (
         <div key={cat} className="mb-2 last:mb-0">
           <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{cat}</div>
           <div className="flex flex-wrap gap-1.5">
@@ -925,7 +930,7 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
               const m = plan.meubles?.[id]
               if (!m) return
               setSel({ coll: 'meubles', id })
-              appliquer(changer('meubles', id, aimanterMeuble(plan, m, x, y)))
+              appliquer(changer('meubles', id, aimanter(plan, m, x, y)))
             }}
             meubler={catalogue}
             onMeubler={setCatalogue}
@@ -1107,10 +1112,11 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
 
             {meubles
               .slice()
-              .sort((a, c) => Number(!modele(a.type).plat) - Number(!modele(c.type).plat))
+              // Les tapis dessous, la déco accrochée par-dessus.
+              .sort((a, c) => rangDessin(a.type) - rangDessin(c.type))
               .map((m) => {
                 const bx = boite(m)
-                const plat = modele(m.type).plat
+                const plat = modele(m.type).plat || !!accroche(m.type)
                 const choisi = sel?.id === m.id
                 const gene = remarques.some((r) => !r.attente && r.ids.includes(m.id))
                 const lw = bx.x2 - bx.x1

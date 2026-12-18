@@ -103,3 +103,25 @@ describe('radiateurs', () => {
     expect(meublesDepuisNom('Plaques de cuisson')).toEqual(['cuisiniere'])
   })
 })
+
+describe('déco', () => {
+  it('rideaux devant les fenêtres, cadres au-dessus du canapé, suspension au-dessus de la table', () => {
+    const base = placerTous(vide(), (['canape3', 'table4'] as TypeMeuble[]).map((t, i) => ({ meuble: neuf(t, i) })))
+    const p0 = avec(vide(), base)
+    const deco = placerTous(p0, (['rideaux', 'rideaux', 'cadres', 'suspension', 'miroir', 'etagere_murale'] as TypeMeuble[]).map((t, i) => ({ meuble: neuf(t, 10 + i), pieces: ['sejour' as const] })))
+    const p = avec(p0, deco)
+    expect(verifier(p).map((r) => r.texte)).toEqual([])
+    const de = (t: TypeMeuble) => deco.filter((m) => m.type === t)
+    // Les deux fenêtres du séjour, en haut du plan.
+    expect(de('rideaux').map((r) => r.x).sort((a, b) => a - b)).toEqual([140, 460])
+    expect(de('rideaux').every((r) => r.rot === 0 && r.y === 7.5)).toBe(true)
+    const canape = base.find((m) => m.type === 'canape3')!
+    const cadres = de('cadres')[0]
+    expect(cadres.rot).toBe(canape.rot)
+    expect(Math.hypot(cadres.x - canape.x, cadres.y - canape.y)).toBeLessThan(60)
+    const table = base.find((m) => m.type === 'table4')!
+    expect([de('suspension')[0].x, de('suspension')[0].y]).toEqual([table.x, table.y])
+    // Tout est au mur, rien devant une porte ou une fenêtre.
+    for (const m of [...de('miroir'), ...de('etagere_murale')]) expect(pieceEn(p, m.x, m.y)?.type).toBe('sejour')
+  })
+})

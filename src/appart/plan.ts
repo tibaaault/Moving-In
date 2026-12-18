@@ -87,6 +87,14 @@ export const TEINTABLES: Partial<Record<TypeMeuble, string>> = {
   meuble_tv: 'Finition',
   bibliotheque: 'Finition',
   tapis: 'Couleur',
+  tapis_rond: 'Couleur',
+  rideaux: 'Tissu',
+  cadre: 'Cadre',
+  cadres: 'Cadres',
+  miroir: 'Cadre',
+  etagere_murale: 'Bois',
+  suspension: 'Abat-jour',
+  applique: 'Abat-jour',
   lit160: 'Housse de couette',
   lit140: 'Housse de couette',
   chevet: 'Finition',
@@ -212,7 +220,7 @@ export const HAUTEUR = 250
 
 // --- Catalogue ----------------------------------------------------------------
 
-export type Categorie = 'Salon' | 'Chambre' | 'Cuisine' | 'Salle de bain' | 'Divers'
+export type Categorie = 'Salon' | 'Chambre' | 'Cuisine' | 'Salle de bain' | 'Divers' | 'Déco'
 
 export interface ModeleMeuble {
   nom: string
@@ -224,6 +232,13 @@ export interface ModeleMeuble {
   mots?: string[]
   /** Posé sur le sol, on peut marcher dessus (tapis) : ni chevauchement ni passage. */
   plat?: boolean
+  /**
+   * Accroché au mur (dos au mur le plus proche) ou au plafond : ne prend pas
+   * de place au sol, ne gêne ni les passages ni les autres meubles.
+   */
+  accroche?: 'mur' | 'plafond'
+  /** Hauteur du bas de l'objet accroché, en cm. */
+  bas?: number
 }
 
 export const CATALOGUE = {
@@ -265,9 +280,18 @@ export const CATALOGUE = {
   console: { nom: 'Console d’entrée', categorie: 'Divers', l: 100, p: 35, h: 80, mots: ['console'] },
   chaussures: { nom: 'Meuble à chaussures', categorie: 'Divers', l: 80, p: 30, h: 100, mots: ['chaussures'] },
   banc: { nom: 'Banc', categorie: 'Divers', l: 110, p: 35, h: 45, mots: ['banc'] },
-  plante: { nom: 'Plante', categorie: 'Divers', l: 45, p: 45, h: 120, mots: ['plante'] },
   radiateur: { nom: 'Radiateur', categorie: 'Divers', l: 80, p: 10, h: 75 },
   bloc: { nom: 'Autre meuble', categorie: 'Divers', l: 60, p: 60, h: 80 },
+  rideaux: { nom: 'Rideaux', categorie: 'Déco', l: 170, p: 15, h: 245, mots: ['rideau'], accroche: 'mur', bas: 0 },
+  cadre: { nom: 'Cadre', categorie: 'Déco', l: 50, p: 3, h: 70, mots: ['cadre', 'tableau', 'affiche'], accroche: 'mur', bas: 125 },
+  cadres: { nom: 'Trois cadres', categorie: 'Déco', l: 140, p: 3, h: 55, mots: ['cadres', 'tableaux', 'affiches'], accroche: 'mur', bas: 130 },
+  miroir: { nom: 'Grand miroir', categorie: 'Déco', l: 50, p: 3, h: 160, mots: ['miroir'], accroche: 'mur', bas: 25 },
+  etagere_murale: { nom: 'Étagère murale', categorie: 'Déco', l: 80, p: 22, h: 30, mots: ['étagère murale', 'etagere murale'], accroche: 'mur', bas: 140 },
+  applique: { nom: 'Applique', categorie: 'Déco', l: 20, p: 20, h: 25, mots: ['applique'], accroche: 'mur', bas: 160 },
+  suspension: { nom: 'Suspension', categorie: 'Déco', l: 42, p: 42, h: 80, mots: ['suspension', 'lustre'], accroche: 'plafond' },
+  plante: { nom: 'Grande plante', categorie: 'Déco', l: 45, p: 45, h: 120, mots: ['plante'] },
+  plante_petite: { nom: 'Petite plante', categorie: 'Déco', l: 30, p: 30, h: 50 },
+  tapis_rond: { nom: 'Tapis rond', categorie: 'Déco', l: 160, p: 160, h: 1, mots: ['tapis rond'], plat: true },
 } satisfies Record<string, ModeleMeuble>
 
 export type TypeMeuble = keyof typeof CATALOGUE
@@ -281,7 +305,11 @@ export const COULEURS_CATEGORIE: Record<Categorie, string> = {
   Cuisine: '#d9dadb',
   'Salle de bain': '#cbe3ec',
   Divers: '#ddd7c9',
+  Déco: '#ecd3cb',
 }
+
+/** Accroché au mur ou au plafond (cadre, rideaux, suspension) : rien au sol. */
+export const accroche = (type: string) => (CATALOGUE as Record<string, ModeleMeuble>)[type]?.accroche
 
 // --- Géométrie ----------------------------------------------------------------
 
@@ -541,7 +569,7 @@ export function verifier(plan: Plan, options: { acces?: number | null } = {}): R
   const meubles = liste(plan.meubles)
   const r: Remarque[] = []
   if (!pieces.length) return r
-  const pleins = meubles.filter((m) => !modele(m.type).plat)
+  const pleins = meubles.filter((m) => !modele(m.type).plat && !accroche(m.type))
 
   // Un meuble posé entièrement à côté du plan attend d'être placé : une seule remarque pour tous.
   const aPlacer: Meuble[] = []
@@ -644,7 +672,7 @@ export function verifier(plan: Plan, options: { acces?: number | null } = {}): R
     const ou = entree.mesure ? `le passage mesuré en visite (porte, escalier) laisse ${entree.libre} cm` : `la porte d’entrée laisse environ ${entree.libre} cm`
     const conseil = entree.mesure ? '' : ', et mesurer l’escalier'
     for (const m of meubles) {
-      if (modele(m.type).plat || FIXES.has(m.type)) continue
+      if (modele(m.type).plat || accroche(m.type) || FIXES.has(m.type)) continue
       if (!passeLaPorte(m, entree.libre))
         r.push({
           texte: `${m.nom} : ${Math.min(m.l, m.p, m.h)} cm au plus fin, ${ou}. Prendre un modèle démontable ou livré en kit${conseil}.`,
@@ -671,9 +699,23 @@ export function gene(plan: Plan, m: Meuble): string | null {
   if (!dansLesPieces(b, pieces)) return 'Dépasse du mur'
   // Un tapis se glisse sous tout le reste.
   if (modele(m.type).plat) return null
+  const sorte = modele(m.type)
+  if (sorte.accroche === 'mur' && m.type !== 'rideaux') {
+    // Accroché à la hauteur d'une fenêtre ou d'une porte du mur où il est.
+    const bas = sorte.bas ?? 0
+    for (const o of liste(plan.ouvertures)) {
+      const p = plan.pieces?.[o.piece]
+      if (!p) continue
+      const l = ligneOuverture(o, p)
+      const bande: Boite = l.o === 'h' ? { x1: l.a, y1: l.c - 12, x2: l.b, y2: l.c + 12 } : { x1: l.c - 12, y1: l.a, x2: l.c + 12, y2: l.b }
+      const t = OUVERTURES[o.type]
+      if (recouvre(b, bande) && bas < t.haut && bas + m.h > t.bas) return o.type === 'fenetre' || o.type === 'porte_fenetre' ? 'Devant une fenêtre' : 'Devant une porte'
+    }
+  }
+  if (sorte.accroche) return null
   const es = emprises(m)
   for (const x of liste(plan.meubles)) {
-    if (x.id === m.id || modele(x.type).plat || glisseSous(m, x) || glisseSous(x, m)) continue
+    if (x.id === m.id || modele(x.type).plat || accroche(x.type) || glisseSous(m, x) || glisseSous(x, m)) continue
     if (emprises(x).some((e) => es.some((f) => recouvre(e, f)))) return `Touche ${article(x.nom)}`
   }
   for (const o of liste(plan.ouvertures)) {
@@ -749,7 +791,7 @@ export function pointsAVerifier(a: { plan?: Plan; checklist?: Record<string, boo
 
 // --- Formes sur le plan ----------------------------------------------------------
 
-const RONDS = new Set<string>(['table_ronde', 'pouf', 'lampadaire', 'plante'])
+const RONDS = new Set<string>(['table_ronde', 'pouf', 'lampadaire', 'plante', 'plante_petite', 'tapis_rond', 'suspension'])
 
 /**
  * Le contour d'un meuble vu de dessus : un cercle pour ce qui est rond, un L
@@ -968,20 +1010,29 @@ export function nouveauMeuble(type: TypeMeuble, x: number, y: number, achat?: st
 }
 
 /** Ce qui n'est pas un meuble à poser, même si un mot y ressemble (« tapis de bain », « housse de canapé »). */
-const PAS_UN_MEUBLE = ['tapis de bain', 'salle de bain', 'housse', 'coussin', 'plaid', 'linge de lit', 'couette', 'rideau', 'luminaire', 'ampoule', 'lampe de chevet']
+const PAS_UN_MEUBLE = ['tapis de bain', 'salle de bain', 'housse', 'coussin', 'plaid', 'linge de lit', 'couette', 'luminaire', 'ampoule', 'lampe de chevet', 'cadre de lit']
 
 /** Le modèle du catalogue qui correspond à un objet de la liste « Meubler ». */
 export function modeleDepuisNom(nom: string): TypeMeuble | null {
   const n = nom.toLowerCase().replace(/[’']/g, '’')
   if (PAS_UN_MEUBLE.some((x) => n.includes(x)) && !/table de chevet|tables de chevet/.test(n)) return null
-  // Le premier objet nommé (« Bureau + chaise » est un bureau) ; à égalité, le plus précis (« table basse » avant « table »).
-  let choix: { t: TypeMeuble; ou: number; long: number } | null = null
-  for (const [t, m] of Object.entries(CATALOGUE) as [TypeMeuble, ModeleMeuble][])
+  // Un meuble avant la déco (« Miroir, range-chaussures » : le meuble à chaussures) ; puis le premier
+  // objet nommé (« Bureau + chaise » est un bureau) ; à égalité, le plus précis (« table basse » avant « table »).
+  return trouves(n)[0]?.t ?? null
+}
+
+/** Les objets du catalogue nommés dans un texte (en minuscules), du plus probable au moins probable. */
+function trouves(n: string): { t: TypeMeuble; ou: number; long: number }[] {
+  const r: { t: TypeMeuble; ou: number; long: number }[] = []
+  for (const [t, m] of Object.entries(CATALOGUE) as [TypeMeuble, ModeleMeuble][]) {
+    let mieux: { t: TypeMeuble; ou: number; long: number } | null = null
     for (const mot of m.mots ?? []) {
       const ou = n.indexOf(mot.replace(/'/g, '’'))
-      if (ou >= 0 && (!choix || ou < choix.ou || (ou === choix.ou && mot.length > choix.long))) choix = { t, ou, long: mot.length }
+      if (ou >= 0 && (!mieux || ou < mieux.ou || (ou === mieux.ou && mot.length > mieux.long))) mieux = { t, ou, long: mot.length }
     }
-  return choix?.t ?? null
+    if (mieux) r.push(mieux)
+  }
+  return r.sort((a, b) => Number(!!accroche(a.t)) - Number(!!accroche(b.t)) || a.ou - b.ou || b.long - a.long)
 }
 
 /**
@@ -998,6 +1049,8 @@ export function meublesDepuisNom(nom: string): TypeMeuble[] {
   const combien = chiffres ? Math.min(8, Number(chiffres[1] ?? chiffres[2])) : /\bchaises?\b/.test(n) ? 1 : 0
   // « 4 chaises » : quatre ; « Table + 2 chaises » : la table et deux chaises.
   for (let i = t === 'chaise' ? 1 : 0; i < combien; i++) r.push('chaise')
+  // La déco nommée avec un meuble l'accompagne : « Miroir, range-chaussures ».
+  for (const x of trouves(n.replace(/[’']/g, '’'))) if (x.t !== t && accroche(x.t) && !r.includes(x.t)) r.push(x.t)
   return r
 }
 
@@ -1051,6 +1104,36 @@ export function aimanterMeuble(plan: Plan, m: Meuble, x: number, y: number): { x
     x: choisir(x, [g != null ? g + demiL : null, d != null ? d - demiL : null], (c) => pieceEn(plan, c, y)?.id === ici),
     y: choisir(y, [h != null ? h + demiP : null, bas != null ? bas - demiP : null], (c) => pieceEn(plan, x, c)?.id === ici),
   }
+}
+
+/** La rotation qui met le dos d'un meuble contre ce mur (0 = façade vers le bas du plan). */
+export const DOS_AU_MUR: Record<Cote, Rotation> = { n: 0, e: 90, s: 180, o: 270 }
+
+/**
+ * Position (et sens) d'un meuble déplacé. Un objet accroché au mur se colle,
+ * dos au mur, au mur le plus proche de sa pièce ; des rideaux se centrent sur
+ * la fenêtre toute proche. Les autres meubles : `aimanterMeuble`, sens gardé.
+ */
+export function aimanter(plan: Plan, m: Meuble, x: number, y: number): { x: number; y: number; rot: Rotation } {
+  const sorte = accroche(m.type)
+  if (sorte === 'plafond') return { x: arrondi(x), y: arrondi(y), rot: m.rot }
+  if (sorte !== 'mur') return { ...aimanterMeuble(plan, m, x, y), rot: m.rot }
+  const pc = pieceEn(plan, x, y)
+  if (!pc) return { x: arrondi(x), y: arrondi(y), rot: m.rot }
+  const distances: Record<Cote, number> = { n: y - pc.y, s: pc.y + pc.p - y, o: x - pc.x, e: pc.x + pc.l - x }
+  const cote = (['n', 's', 'o', 'e'] as Cote[]).sort((a, b) => distances[a] - distances[b])[0]
+  const horizontal = cote === 'n' || cote === 's'
+  const [debut, long] = horizontal ? [pc.x, pc.l] : [pc.y, pc.p]
+  let le = horizontal ? x : y
+  if (m.type === 'rideaux')
+    for (const o of liste(plan.ouvertures)) {
+      if (o.piece !== pc.id || o.cote !== cote || (o.type !== 'fenetre' && o.type !== 'porte_fenetre')) continue
+      const l = ligneOuverture(o, pc)
+      if (Math.abs((l.a + l.b) / 2 - le) < m.l / 2 + 30) le = (l.a + l.b) / 2
+    }
+  le = Math.min(Math.max(arrondi(le), debut + m.l / 2), debut + long - m.l / 2)
+  const contre = cote === 'n' ? pc.y + m.p / 2 : cote === 's' ? pc.y + pc.p - m.p / 2 : cote === 'o' ? pc.x + m.p / 2 : pc.x + pc.l - m.p / 2
+  return horizontal ? { x: le, y: contre, rot: DOS_AU_MUR[cote] } : { x: contre, y: le, rot: DOS_AU_MUR[cote] }
 }
 
 // --- Exemple ----------------------------------------------------------------------

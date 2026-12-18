@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  aimanter,
   aimanterMeuble,
   etalonner,
   reprendreMeubles,
@@ -335,7 +336,11 @@ describe('plan : modifications et aimantation', () => {
     expect(meublesDepuisNom('Chaises x4')).toEqual(['chaise', 'chaise', 'chaise', 'chaise'])
     expect(meublesDepuisNom('2 chaises de bureau')).toEqual(['chaise', 'chaise'])
     expect(meublesDepuisNom('Chaise')).toEqual(['chaise'])
-    expect(meublesDepuisNom('Rideaux')).toEqual([])
+    expect(meublesDepuisNom('Rideaux occultants')).toEqual(['rideaux'])
+    // Le meuble d'abord, la déco nommée avec lui l'accompagne.
+    expect(meublesDepuisNom('Miroir, porte-manteaux, range-chaussures')).toEqual(['chaussures', 'miroir'])
+    expect(modeleDepuisNom('Affiches et cadres')).toBe('cadres')
+    expect(modeleDepuisNom('Suspension du salon')).toBe('suspension')
   })
 })
 
@@ -380,5 +385,35 @@ describe('plan : place libre pendant qu’on fait glisser', () => {
     expect(gene(plan, { ...nouveauMeuble('commode', 440, 80), id: 'co' })).toBe('Bloque une porte')
     // Le meuble ne se gêne pas lui-même.
     expect(gene(plan, plan.meubles!.t)).toBeNull()
+  })
+})
+
+describe('plan : déco accrochée', () => {
+  it('colle un objet mural dos au mur le plus proche, et centre les rideaux sur la fenêtre', () => {
+    const p = exemple()
+    const cadre = { ...nouveauMeuble('cadre', 0, 0), id: 'c' }
+    expect(aimanter(p, cadre, 300, 30)).toEqual({ x: 300, y: 1.5, rot: 0 })
+    expect(aimanter(p, cadre, 580, 200)).toEqual({ x: 598.5, y: 200, rot: 90 })
+    expect(aimanter(p, cadre, 20, 200)).toEqual({ x: 1.5, y: 200, rot: 270 })
+    expect(aimanter(p, cadre, 300, 400)).toEqual({ x: 300, y: 418.5, rot: 180 })
+    // Pas plus loin que le bout du mur.
+    expect(aimanter(p, cadre, 10, 2)).toEqual({ x: 25, y: 1.5, rot: 0 })
+    const rideaux = { ...nouveauMeuble('rideaux', 0, 0), id: 'r' }
+    expect(aimanter(p, rideaux, 440, 40)).toEqual({ x: 460, y: 7.5, rot: 0 })
+    // Les autres meubles gardent leur sens.
+    const canape = { ...nouveauMeuble('canape3', 0, 0), id: 'k', rot: 90 as const }
+    expect(aimanter(p, canape, 300, 200).rot).toBe(90)
+  })
+
+  it('ne gêne ni le passage ni les autres meubles, mais pas devant une fenêtre', () => {
+    const p = exemple()
+    const canape = { ...nouveauMeuble('canape3', 300, 46), id: 'k' }
+    const cadre = { ...nouveauMeuble('cadre', 300, 1.5), id: 'c' }
+    const avec = { ...p, meubles: { ...p.meubles, k: canape, c: cadre } }
+    expect(gene(avec, cadre)).toBeNull()
+    expect(verifier(avec).filter((r) => r.ids.includes('c'))).toEqual([])
+    expect(gene(avec, { ...cadre, x: 460 })).toBe('Devant une fenêtre')
+    // Les rideaux, eux, vont devant la fenêtre.
+    expect(gene(avec, { ...nouveauMeuble('rideaux', 460, 7.5), id: 'r' })).toBeNull()
   })
 })

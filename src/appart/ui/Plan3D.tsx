@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
-  aimanterMeuble,
+  accroche,
+  aimanter,
   assiseAngle,
   battant,
   bornes,
@@ -16,6 +17,7 @@ import {
   HAUTEUR,
   liste,
   ligneOuverture,
+  modele,
   murs,
   nouveauMeuble,
   OUVERTURES,
@@ -33,6 +35,8 @@ import { CAP, capDeFenetre, fenetreReference, instantParis, leverCoucher, nomCap
 
 const MURS_BAS = 110
 const EPAISSEUR = 10
+/** Un objet accroché est posé contre la face du mur, à un demi-mur du bord de la pièce. */
+const RETRAIT = EPAISSEUR / 2 + 0.5
 
 const C = {
   mur: '#f3f0ea',
@@ -60,7 +64,7 @@ type Matieres = (couleur: string, options?: { verre?: boolean; brillant?: boolea
 /** Les matières, créées une fois par couleur (et par sol) puis réutilisées. */
 function fabrique(renderer: THREE.WebGLRenderer, cache: Map<string, THREE.Material>): Matieres {
   return (couleur, options) => {
-    const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.lumineux ? ':l' : ''}${options?.sol ? `:${options.sol}` : ''}`
+    const k = `${couleur}${options?.verre ? ':v' : ''}${options?.mat ? ':m' : ''}${options?.invisible ? ':i' : ''}${options?.lumineux ? ':l' : ''}${options?.brillant ? ':b' : ''}${options?.sol ? `:${options.sol}` : ''}`
     let mat = cache.get(k)
     if (!mat && options?.sol) {
       const t = new THREE.CanvasTexture(dessinerMotif(options.sol, couleur))
@@ -79,7 +83,7 @@ function fabrique(renderer: THREE.WebGLRenderer, cache: Map<string, THREE.Materi
         ? new THREE.MeshBasicMaterial({ color: couleur })
         : options?.verre
         ? new THREE.MeshPhysicalMaterial({ color: couleur, transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false })
-        : new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.8 })
+        : new THREE.MeshStandardMaterial({ color: couleur, roughness: options?.brillant ? 0.08 : 0.8 })
       cache.set(k, mat)
     }
     return mat
@@ -208,7 +212,7 @@ function ecran(g: THREE.Group, m: Matieres, l: number, h: number, p: number, x: 
   g.add(mesh)
 }
 
-function boite(g: THREE.Group, m: Matieres, l: number, h: number, p: number, couleur: string, x = 0, y = h / 2, z = 0, options?: { verre?: boolean }) {
+function boite(g: THREE.Group, m: Matieres, l: number, h: number, p: number, couleur: string, x = 0, y = h / 2, z = 0, options?: Parameters<Matieres>[1]) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(l, 0.5), Math.max(h, 0.5), Math.max(p, 0.5)), m(couleur, options))
   mesh.position.set(x, y, z)
   mesh.castShadow = !options?.verre
@@ -238,10 +242,35 @@ function pieds(g: THREE.Group, m: Matieres, l: number, p: number, h: number, cou
 /** Une teinte un peu plus claire, pour les coussins sur un canapé de la même couleur. */
 const eclaircir = (c: string) => `#${new THREE.Color(c).offsetHSL(0, -0.04, 0.09).getHexString()}`
 
-function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
+/** Les affiches des cadres : un fond, un disque et un aplat, en trois palettes. */
+const AFFICHES = [
+  ['#efe7da', '#c8704b', '#7f9b86'],
+  ['#e8edf0', '#2f4858', '#e0b15c'],
+  ['#f4ede3', '#b5523b', '#d8c2a2'],
+]
+
+/** Un cadre et son affiche, contre le mur (z : la face du mur). */
+function affiche(g: THREE.Group, m: Matieres, l: number, h: number, x: number, y: number, z: number, n: number, bordure: string) {
+  boite(g, m, l, h, 2.5, bordure, x, y, z + 1.25)
+  boite(g, m, l - 5, h - 5, 0.6, '#f8f6f1', x, y, z + 2.6)
+  const [fond, a, b] = AFFICHES[n % AFFICHES.length]
+  const il = l - 13
+  const ih = h - 13
+  boite(g, m, il, ih, 0.4, fond, x, y, z + 3)
+  const disque = cylindre(g, m, Math.min(il, ih) * 0.24, 0.4, a, x - il * 0.14, y + ih * 0.14, z + 3.3)
+  disque.rotation.x = Math.PI / 2
+  boite(g, m, il * 0.46, ih * 0.34, 0.4, b, x + il * 0.12, y - ih * 0.18, z + 3.4)
+}
+
+/**
+ * H : la hauteur sous plafond (une suspension y est accrochée) ; coupe : la
+ * hauteur des murs coupés, au-dessus de laquelle on ne dessine rien.
+ */
+function modele3d(meuble: Meuble, m: Matieres, H = HAUTEUR, coupe = Infinity): THREE.Group {
   const g = new THREE.Group()
   const { l, p, h } = meuble
   const arriere = -p / 2
+  const bas = modele(meuble.type as TypeMeuble).bas ?? 0
   // Couleur choisie par le couple, sinon celle du modèle.
   const k = meuble.couleur
   switch (meuble.type) {
@@ -288,7 +317,7 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
     case 'lampadaire': {
       cylindre(g, m, 13, 3, C.noir, 0, 1.5, 0)
       cylindre(g, m, 1.2, h - 30, C.noir, 0, (h - 30) / 2, 0)
-      cylindre(g, m, 17, 28, '#efe6d2', 0, h - 14, 0, 12)
+      cylindre(g, m, 17, 28, '#efe6d2', 0, h - 14, 0, 12).userData.abatJour = 3
       break
     }
     case 'buffet':
@@ -358,7 +387,7 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       boite(g, m, l, h, p, k ?? C.bois)
       cylindre(g, m, 6, 3, C.noir, 0, h + 1.5, 0)
       cylindre(g, m, 1, 22, C.noir, 0, h + 13, 0)
-      cylindre(g, m, 12, 16, '#efe6d2', 0, h + 30, 0, 8)
+      cylindre(g, m, 12, 16, '#efe6d2', 0, h + 30, 0, 8).userData.abatJour = 1
       break
     }
     case 'armoire':
@@ -481,13 +510,98 @@ function modele3d(meuble: Meuble, m: Matieres): THREE.Group {
       boite(g, m, 4, 4, 48, C.noir, 34, 98, 0)
       break
     }
-    case 'plante': {
-      cylindre(g, m, 14, 30, C.pot, 0, 15, 0, 17)
+    case 'plante':
+    case 'plante_petite': {
+      const pot = Math.min(30, h * 0.35)
+      const r = Math.min(l, p) * 0.32
+      cylindre(g, m, r * 0.82, pot, C.pot, 0, pot / 2, 0, r)
       const feuillage = new THREE.Mesh(new THREE.IcosahedronGeometry(Math.min(l, p) * 0.55, 1), m(C.vert))
-      feuillage.position.set(0, 30 + (h - 30) * 0.55, 0)
-      feuillage.scale.set(1, (h - 30) / (Math.min(l, p) * 1.1), 1)
+      feuillage.position.set(0, pot + (h - pot) * 0.55, 0)
+      feuillage.scale.set(1, (h - pot) / (Math.min(l, p) * 1.1), 1)
       feuillage.castShadow = true
       g.add(feuillage)
+      break
+    }
+    case 'tapis_rond': {
+      const r = Math.min(l, p) / 2
+      const fond = k ?? C.tapis
+      cylindre(g, m, r, 1, fond, 0, 0.5, 0)
+      cylindre(g, m, r - 12, 1.2, eclaircir(fond), 0, 0.6, 0)
+      break
+    }
+    case 'rideaux': {
+      // Une tringle, et deux pans ouverts de part et d'autre de la fenêtre, plissés.
+      const tissu = k ?? '#e6ddcf'
+      const z = arriere + RETRAIT + 5
+      if (h <= coupe) cylindre(g, m, 1.1, l + 12, C.noir, 0, h - 4, z).rotation.z = Math.PI / 2
+      const pan = Math.min(l * 0.3, 70)
+      const n = Math.max(4, Math.round(pan / 6))
+      const r = pan / n / 1.5
+      const haut = Math.min(h - 8, coupe - 1)
+      for (const s of [-1, 1])
+        for (let i = 0; i < n; i++) cylindre(g, m, r, haut, tissu, s * (l / 2 - pan + (pan * (i + 0.5)) / n), haut / 2 + 1, z + (i % 2 ? 1.6 : -1.6))
+      break
+    }
+    case 'cadre':
+    case 'cadres': {
+      const z = arriere + RETRAIT
+      const bordure = k ?? '#2b2a28'
+      if (meuble.type === 'cadre') affiche(g, m, l, h, 0, bas + h / 2, z, 0, bordure)
+      else {
+        // Trois cadres : un grand au milieu, deux plus petits de chaque côté.
+        const w = (l - 10) / 3.4
+        affiche(g, m, w, h * 0.78, -l / 2 + w / 2, bas + h / 2, z, 1, bordure)
+        affiche(g, m, w * 1.4, h, -l / 2 + w + 5 + w * 0.7, bas + h / 2, z, 0, bordure)
+        affiche(g, m, w, h * 0.78, l / 2 - w / 2, bas + h / 2, z, 2, bordure)
+      }
+      break
+    }
+    case 'miroir': {
+      const z = arriere + RETRAIT
+      const haut = Math.min(h, coupe - bas)
+      boite(g, m, l, haut, 2.5, k ?? '#b8925a', 0, bas + haut / 2, z + 1.25)
+      boite(g, m, l - 5, haut - (haut < h ? 2.5 : 5), 0.6, '#dbe6ea', 0, bas + haut / 2 - (haut < h ? 1.25 : 0), z + 2.8, { brillant: true })
+      break
+    }
+    case 'etagere_murale': {
+      const z = arriere + RETRAIT
+      const d = p - RETRAIT
+      boite(g, m, l, 2.5, d, k ?? C.boisClair, 0, bas + 1.25, z + d / 2)
+      for (const s of [-1, 1]) boite(g, m, 2, 9, d - 4, C.noir, s * (l / 2 - 12), bas - 4.5, z + (d - 4) / 2)
+      // Quelques livres debout, un vase, une petite plante.
+      const livres = ['#b5523b', '#3d6a8a', '#d9b44a', '#5e7d4f']
+      for (let i = 0; i < 4; i++) {
+        const hl = 17 + ((i * 5) % 7)
+        boite(g, m, 3, hl, d - 6, livres[i], -l / 2 + 6 + i * 3.4, bas + 2.5 + hl / 2, z + d / 2)
+      }
+      cylindre(g, m, 3.5, 14, '#d8c7b0', 2, bas + 9.5, z + d / 2, 2.2)
+      cylindre(g, m, 5, 9, C.pot, l / 2 - 12, bas + 7, z + d / 2, 6)
+      const feuilles = new THREE.Mesh(new THREE.IcosahedronGeometry(8, 1), m(C.vert))
+      feuilles.position.set(l / 2 - 12, bas + 17, z + d / 2)
+      feuilles.castShadow = true
+      g.add(feuilles)
+      break
+    }
+    case 'applique': {
+      const z = arriere + RETRAIT
+      const bras = p - RETRAIT - 10
+      boite(g, m, 9, 14, 1.5, C.noir, 0, bas + 7, z + 0.75)
+      boite(g, m, 1.6, 1.6, bras, C.noir, 0, bas + 8, z + bras / 2)
+      cylindre(g, m, 9, 14, k ?? '#efe6d2', 0, bas + 15, z + bras, 6).userData.abatJour = 1.4
+      break
+    }
+    case 'suspension': {
+      // Le fil depuis le plafond, l'abat-jour, et l'ampoule dessous.
+      const abat = 22
+      const fil = Math.max(20, h - abat)
+      const y0 = H - fil - abat
+      cylindre(g, m, 0.4, fil, C.noir, 0, H - fil / 2, 0)
+      cylindre(g, m, 6, 2, C.blanc, 0, H - 1, 0)
+      cylindre(g, m, l / 2, abat, k ?? '#3c4a40', 0, y0 + abat / 2, 0, 5)
+      const ampoule = new THREE.Mesh(new THREE.SphereGeometry(4.5, 16, 12), m('#fff6e6'))
+      ampoule.position.set(0, y0 + 2, 0)
+      ampoule.userData.abatJour = 6
+      g.add(ampoule)
       break
     }
     default:
@@ -524,6 +638,7 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
   const coupe = mursBas ? MURS_BAS : H
 
   const pieces = liste(plan.pieces)
+  const meubles = liste(plan.meubles)
   for (const p of pieces) {
     const teinte = (p.revetement && REVETEMENTS[p.revetement]?.couleur) ?? TYPES_PIECE[p.type]?.sol3d ?? '#bbb'
     const motif = motifDu(p)
@@ -541,8 +656,9 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
       haut.castShadow = soleil
       haut.receiveShadow = false
     } else if (soleil && p.type !== 'balcon') ecran(g, m, p.l + EPAISSEUR, 2, p.p + EPAISSEUR, p.x + p.l / 2, H + 1, p.y + p.p / 2)
-    // Le soir : un plafonnier au milieu de chaque pièce, plus fort dans les grandes.
-    if (soir && p.type !== 'balcon' && p.l * p.p >= 15000) {
+    // Le soir : un plafonnier au milieu de chaque pièce, plus fort dans les grandes (sauf si l'on y a mis une suspension).
+    const suspendue = meubles.some((x) => x.type === 'suspension' && x.x >= p.x && x.x <= p.x + p.l && x.y >= p.y && x.y <= p.y + p.p)
+    if (soir && !suspendue && p.type !== 'balcon' && p.l * p.p >= 15000) {
       const lampe = new THREE.PointLight(AMPOULE, 5 + (p.l * p.p) / 40000, 0, 2)
       // Un peu sous le plafond : la lumière d'un plafonnier part vers le bas.
       lampe.position.set(p.x + p.l / 2, H - 60, p.y + p.p / 2)
@@ -617,21 +733,27 @@ function construire(plan: Plan, mursBas: boolean, m: Matieres, plafond = false, 
     }
   }
 
-  for (const meuble of liste(plan.meubles)) {
-    const modele = modele3d(meuble, m)
-    // Lampadaire allumé : l'abat-jour brille, et éclaire autour de lui.
-    if (soir && meuble.type === 'lampadaire') {
-      const abatJour = new THREE.Mesh(new THREE.CylinderGeometry(12.3, 17.3, 28.4, 24), m('#ffd89a', { lumineux: true }))
-      abatJour.position.set(0, meuble.h - 14, 0)
-      modele.add(abatJour)
-      const lampe = new THREE.PointLight(AMPOULE, 3, 0, 2)
-      lampe.position.set(0, meuble.h - 14, 0)
-      modele.add(lampe)
+  for (const meuble of meubles) {
+    // Murs coupés : ce qui est accroché au-dessus de la coupe disparaît avec eux.
+    const sorte = modele(meuble.type as TypeMeuble)
+    if (sorte.accroche && (sorte.accroche === 'plafond' ? H - meuble.h : (sorte.bas ?? 0)) >= coupe) continue
+    const objet = modele3d(meuble, m, H, coupe)
+    // Le soir, les lampes sont allumées : l'abat-jour brille, et éclaire autour de lui.
+    if (soir) {
+      const lampes: THREE.PointLight[] = []
+      objet.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || !o.userData.abatJour) return
+        o.material = m('#ffd89a', { lumineux: true })
+        const lampe = new THREE.PointLight(AMPOULE, o.userData.abatJour as number, 0, 2)
+        lampe.position.copy(o.position)
+        lampes.push(lampe)
+      })
+      for (const lampe of lampes) objet.add(lampe)
     }
-    modele.position.set(meuble.x, 0, meuble.y)
-    modele.rotation.y = (-meuble.rot * Math.PI) / 180
-    modele.userData.meuble = meuble.id
-    g.add(modele)
+    objet.position.set(meuble.x, 0, meuble.y)
+    objet.rotation.y = (-meuble.rot * Math.PI) / 180
+    objet.userData.meuble = meuble.id
+    g.add(objet)
   }
   return g
 }
@@ -732,6 +854,7 @@ function studio() {
 }
 
 const RAYONS: { id: Categorie; icone: string }[] = [
+  { id: 'Déco', icone: '🖼️' },
   { id: 'Salon', icone: '🛋️' },
   { id: 'Chambre', icone: '🛏️' },
   { id: 'Cuisine', icone: '🍳' },
@@ -1015,12 +1138,15 @@ export default function Plan3D({
       while (o && !o.userData.meuble) o = o.parent
       return o
     }
-    let prise: { objet: THREE.Object3D; pointeur: number; depart: { x: number; y: number }; p0: THREE.Vector3; x0: number; z0: number; bouge: boolean } | null =
+    let prise: { objet: THREE.Object3D; pointeur: number; depart: { x: number; y: number }; p0: THREE.Vector3; x0: number; z0: number; r0: number; bouge: boolean } | null =
       null
     let vide: { pointeur: number; x: number; y: number } | null = null
     const lacher = (annuler: boolean) => {
       if (!prise) return
-      if (annuler) prise.objet.position.set(prise.x0, 0, prise.z0)
+      if (annuler) {
+        prise.objet.position.set(prise.x0, 0, prise.z0)
+        prise.objet.rotation.y = prise.r0
+      }
       vider(e.calque)
       setAlerte(null)
       contour.current?.update()
@@ -1042,7 +1168,7 @@ export default function Plan3D({
       vide = null
       // Avant OrbitControls (écouteur en capture) : la vue ne tourne pas pendant qu'on déplace.
       e.controls.enabled = false
-      prise = { objet, pointeur: ev.pointerId, depart: { x: ev.clientX, y: ev.clientY }, p0, x0: objet.position.x, z0: objet.position.z, bouge: false }
+      prise = { objet, pointeur: ev.pointerId, depart: { x: ev.clientX, y: ev.clientY }, p0, x0: objet.position.x, z0: objet.position.z, r0: objet.rotation.y, bouge: false }
       canvas.setPointerCapture(ev.pointerId)
     }
     const bouge = (ev: PointerEvent) => {
@@ -1057,9 +1183,11 @@ export default function Plan3D({
       // Aimanté contre les murs dès maintenant : on voit où il se posera, et si la place est libre.
       const plan = dernierPlan.current
       const meuble = plan.meubles?.[prise.objet.userData.meuble as string]
-      const pos = meuble ? aimanterMeuble(plan, meuble, x, y) : { x, y }
+      // Un cadre, des rideaux : dos au mur le plus proche.
+      const pos = meuble ? aimanter(plan, meuble, x, y) : { x, y, rot: 0 as const }
       prise.objet.position.x = pos.x
       prise.objet.position.z = pos.y
+      if (meuble) prise.objet.rotation.y = (-pos.rot * Math.PI) / 180
       if (meuble) {
         const ici = { ...meuble, ...pos }
         const k = gene(plan, ici)
@@ -1308,8 +1436,14 @@ export default function Plan3D({
     if (volant.current) volant.current.style.display = 'none'
   }
 
+  /** Murs coupés à 1 m : un cadre ou une suspension n'y aurait pas de place, on les remonte. */
+  function monterPour(type: TypeMeuble) {
+    if (accroche(type) && vue === 'ensemble' && mursBas) setMursBas(false)
+  }
+
   /** Toucher une vignette : le meuble arrive dans la pièce où l'on se tient, ou là où il va d'habitude. */
   function ajouter(type: TypeMeuble) {
+    monterPour(type)
     const e = moteur.current
     const ici = vue === 'yeux' && e ? { x: e.camera.position.x * 100, y: e.camera.position.z * 100 } : undefined
     onAjouter?.(type, ici)
@@ -1345,10 +1479,11 @@ export default function Plan3D({
     if (sol && s.objet) {
       // Sur la vue : le meuble au sol, aimanté contre les murs, son emprise verte ou rouge.
       const plan = dernierPlan.current
-      const pos = aimanterMeuble(plan, s.neuf, sol.x, sol.y)
+      const pos = aimanter(plan, s.neuf, sol.x, sol.y)
       const ici = { ...s.neuf, ...pos }
       s.pose = pos
       s.objet.position.set(pos.x, 0, pos.y)
+      s.objet.rotation.y = (-pos.rot * Math.PI) / 180
       s.objet.visible = true
       const k = gene(plan, ici)
       montrerEmprise(e, ici, !k)
@@ -1376,7 +1511,10 @@ export default function Plan3D({
     if (!s.partie) return
     // Le clic qui suit le lâcher ne doit pas ajouter un deuxième meuble.
     vientDeGlisser.current = true
-    if (s.pose) onAjouter?.(s.neuf.type as TypeMeuble, s.pose, true)
+    if (s.pose) {
+      monterPour(s.neuf.type as TypeMeuble)
+      onAjouter?.(s.neuf.type as TypeMeuble, s.pose, true)
+    }
   }
 
   /** L'image de la vue, envoyée par le partage du téléphone, ou téléchargée. */

@@ -4,7 +4,9 @@
 // chaises autour de la table, électroménager à côté de la cuisine).
 
 import {
+  accroche,
   boite,
+  DOS_AU_MUR,
   boitePiece,
   bornes,
   pieceEn,
@@ -28,11 +30,8 @@ import {
 
 export type Pose = Pick<Meuble, 'x' | 'y' | 'rot'>
 
-/** La rotation qui met le dos du meuble contre ce mur (0 = façade vers le bas du plan). */
-const DOS_AU_MUR: Record<Cote, Rotation> = { n: 0, e: 90, s: 180, o: 270 }
-
 /** Ce qui se met devant un autre meuble sans le gêner : on s'y assoit, on y pose un verre, on marche dessus. */
-const LEGERS = new Set<string>(['chaise', 'table_basse', 'pouf', 'tapis', 'lampadaire', 'plante', 'chevet'])
+const LEGERS = new Set<string>(['chaise', 'table_basse', 'pouf', 'tapis', 'tapis_rond', 'lampadaire', 'plante', 'plante_petite', 'chevet'])
 const CANAPES = new Set<string>(['canape3', 'canape2', 'canape_angle'])
 const LITS = new Set<string>(['lit160', 'lit140', 'lit90'])
 const TABLES = new Set<string>(['table4', 'table6', 'table_ronde'])
@@ -54,7 +53,7 @@ function degagement(type: string): number {
 const reserve = (type: string) => (CANAPES.has(type) ? 180 : degagement(type))
 
 /** Ceux que la vérification ne compte pas dans les passages (on s'assoit, on pose). */
-const ASSIS = new Set<string>(['chaise', 'table_basse', 'chevet', 'pouf', 'lampadaire', 'plante'])
+const ASSIS = new Set<string>(['chaise', 'table_basse', 'chevet', 'pouf', 'lampadaire', 'plante', 'plante_petite'])
 
 /** Écart libre entre deux boîtes qui se font face (null si elles ne se font pas face). */
 function ecartFace(a: Boite, b: Boite): number | null {
@@ -102,7 +101,7 @@ interface Contexte {
 
 function contexte(plan: Plan, sauf?: string): Contexte {
   const meubles = liste(plan.meubles).filter((m) => m.id !== sauf)
-  const pleins = meubles.filter((m) => !modele(m.type).plat)
+  const pleins = meubles.filter((m) => !modele(m.type).plat && !accroche(m.type))
   const portes: Boite[] = []
   const fenetres: Boite[] = []
   for (const o of liste(plan.ouvertures)) {
@@ -306,8 +305,69 @@ function autourDeLaTable(ctx: Contexte, m: Meuble, table: Meuble): Pose | null {
   return p ?? null
 }
 
+/**
+ * La déco accrochée : rideaux devant une fenêtre, suspension au-dessus de la
+ * table (sinon au milieu), cadres et miroir au mur, au-dessus des meubles bas,
+ * ni devant une porte ou une fenêtre, ni sur un autre objet accroché.
+ */
+function deco(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
+  const pb = boitePiece(pc)
+  const ici = ctx.meubles.filter((x) => {
+    const c = centre(boite(x))
+    return c.x >= pb.x1 && c.x <= pb.x2 && c.y >= pb.y1 && c.y <= pb.y2
+  })
+  const memes = ctx.meubles.filter((x) => x.type === m.type)
+  if (m.type === 'suspension') {
+    const table = ici.find((x) => TABLES.has(x.type))
+    const c = table ? { x: table.x, y: table.y } : centre(pb)
+    if (memes.some((x) => Math.hypot(x.x - c.x, x.y - c.y) < 80)) return null
+    return { x: demi(c.x), y: demi(c.y), rot: 0 }
+  }
+  if (m.type === 'rideaux') {
+    for (const o of liste(ctx.plan.ouvertures)) {
+      if (o.piece !== pc.id || (o.type !== 'fenetre' && o.type !== 'porte_fenetre')) continue
+      const l = ligneOuverture(o, pc)
+      const milieu = (l.a + l.b) / 2 - (o.cote === 'n' || o.cote === 's' ? pc.x : pc.y)
+      const p = contreLesMurs(pc, m, [o.cote]).sort((a, b) => Math.abs(a.t - milieu) - Math.abs(b.t - milieu))[0]
+      if (p && !memes.some((x) => Math.hypot(x.x - p.x, x.y - p.y) < 60)) return { x: p.x, y: p.y, rot: p.rot }
+    }
+    return null
+  }
+  const bas = modele(m.type).bas ?? 0
+  const accroches = ctx.meubles.filter((x) => accroche(x.type) === 'mur').flatMap(emprises)
+  const libre = (b: Boite) =>
+    dedans(b, pb) &&
+    !ctx.portes.some((z) => recouvre(b, z)) &&
+    !ctx.fenetres.some((z) => recouvre(b, z)) &&
+    !ctx.obstacles.some((o) => o.m.h > bas && recouvre(b, o.b)) &&
+    !accroches.some((a) => recouvre(b, a))
+  // Au-dessus du canapé ou de la tête de lit pour les cadres, du bureau pour l'étagère, à côté du lit pour l'applique.
+  const reperes = (m.type === 'cadre' || m.type === 'cadres'
+    ? ici.filter((x) => CANAPES.has(x.type) || LITS.has(x.type) || x.type === 'buffet')
+    : m.type === 'etagere_murale'
+      ? ici.filter((x) => x.type === 'bureau' || x.type === 'meuble_tv')
+      : m.type === 'applique'
+        ? ici.filter((x) => x.type === 'chevet')
+        : []
+  ).map(boite)
+  let choix: Pose | null = null
+  let mieux = Infinity
+  for (const p of contreLesMurs(pc, m)) {
+    const b = boite({ ...m, ...p })
+    if (!libre(b)) continue
+    const mur = longueurMur(pc, p.cote)
+    const s = reperes.length ? Math.min(...reperes.map((r) => ecart(b, r) * 3 + Math.hypot(centre(b).x - centre(r).x, centre(b).y - centre(r).y))) : Math.abs(p.t - mur / 2) - 0.3 * mur
+    if (s < mieux - 1e-9) {
+      mieux = s
+      choix = { x: p.x, y: p.y, rot: p.rot }
+    }
+  }
+  return choix
+}
+
 /** Une place pour ce meuble dans cette pièce, ou null. */
 function dansLaPiece(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
+  if (accroche(m.type)) return deco(ctx, m, pc)
   const pb = boitePiece(pc)
   const ici = ctx.meubles.filter((x) => {
     const c = centre(boite(x))
@@ -347,7 +407,8 @@ function dansLaPiece(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
     })
   }
 
-  if ((type === 'table_basse' || type === 'tapis') && canape && canape.type !== 'canape_angle') {
+  const tapis = type === 'tapis' || type === 'tapis_rond'
+  if ((type === 'table_basse' || tapis) && canape && canape.type !== 'canape_angle') {
     const bc = boite(canape)
     const rots: Rotation[] = type === 'tapis' ? [((canape.rot + 90) % 360) as Rotation, canape.rot] : [canape.rot]
     const sens = { 0: { x: 0, y: 1 }, 90: { x: -1, y: 0 }, 180: { x: 0, y: -1 }, 270: { x: 1, y: 0 } }[canape.rot]
@@ -358,7 +419,7 @@ function dansLaPiece(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
       const b = boite({ ...m, x: 0, y: 0, rot })
       const prof = sens.x ? b.x2 - b.x1 : b.y2 - b.y1
       // La table basse à 40 cm du canapé ; le tapis glissé de 20 cm dessous.
-      for (const g of type === 'tapis' ? [-20, -10, 0] : [40, 35, 45, 30, 50]) {
+      for (const g of tapis ? [-20, -10, 0] : [40, 35, 45, 30, 50]) {
         const d = g + prof / 2
         poses.push({ x: demi(bord.x + sens.x * d), y: demi(bord.y + sens.y * d), rot })
       }
@@ -406,12 +467,12 @@ function dansLaPiece(ctx: Contexte, m: Meuble, pc: Piece): Pose | null {
     }
   }
 
-  if (['armoire', 'dressing', 'bibliotheque', 'lampadaire', 'plante', 'frigo', 'douche', 'baignoire', 'lavabo', 'wc'].includes(type) || CUISINE.has(type))
+  if (['armoire', 'dressing', 'bibliotheque', 'lampadaire', 'plante', 'plante_petite', 'frigo', 'douche', 'baignoire', 'lavabo', 'wc'].includes(type) || CUISINE.has(type))
     return meilleur(ctx, m, pb, murs, (_p, b) => auCoin(b, pb))
 
   if (LEGERS.has(type) || type === 'fauteuil') {
     const cp = centre(pb)
-    return meilleur(ctx, m, pb, [...murs, ...auMilieu(pc, m)], (_p, b) => (type === 'tapis' ? Math.hypot(centre(b).x - cp.x, centre(b).y - cp.y) : auCoin(b, pb)))
+    return meilleur(ctx, m, pb, [...murs, ...auMilieu(pc, m)], (_p, b) => (tapis ? Math.hypot(centre(b).x - cp.x, centre(b).y - cp.y) : auCoin(b, pb)))
   }
 
   return meilleur(ctx, m, pb, murs, milieuMur)
@@ -472,8 +533,10 @@ export function trouverPlace(plan: Plan, m: Meuble, voulues: TypePiece[] = [], d
 const ORDRE: string[] = [
   'lit160', 'lit140', 'canape_angle', 'canape3', 'canape2', 'table_basse', 'meuble_tv', 'armoire', 'dressing', 'plan_travail', 'evier', 'cuisiniere', 'frigo', 'lave_vaisselle',
   'lave_linge', 'seche_linge', 'table6', 'table4', 'table_ronde', 'buffet', 'bureau', 'bibliotheque', 'commode', 'lit90',
-  'fauteuil', 'velo', 'console', 'chaussures', 'banc', 'bloc', 'chevet', 'chaise', 'tapis', 'pouf',
-  'lampadaire', 'plante',
+  'fauteuil', 'velo', 'console', 'chaussures', 'banc', 'bloc', 'chevet', 'chaise', 'tapis', 'tapis_rond', 'pouf',
+  'lampadaire', 'plante', 'plante_petite',
+  // La déco en dernier, au-dessus des meubles et autour d'eux.
+  'rideaux', 'suspension', 'cadres', 'cadre', 'miroir', 'etagere_murale', 'applique',
 ]
 const rang = (t: string) => (ORDRE.includes(t) ? ORDRE.indexOf(t) : ORDRE.indexOf('bloc'))
 
