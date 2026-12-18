@@ -89,6 +89,17 @@ les données.
   d'annonce, un T2 d'exemple partagé entre nous deux où poser la liste, en
   plan et en 3D ; une fois le logement trouvé, ces meubles se reprennent
   dans son plan (douche, WC et cuisine restent dans l'exemple).
+- **✨ Idées déco** (onglet Préparer › Idées déco) : on colle le lien d'un
+  tableau Pinterest public (ou d'un profil, d'une épingle, d'un lien court
+  `pin.it`), ou on envoie jusqu'à 8 captures d'écran, et Claude en tire le
+  style commun : palette, matières, peinture conseillée pour le séjour et
+  la chambre, et 6 à 10 idées concrètes pour un T2 en location (pièce, prix
+  indicatif, épingles d'origine, ce qui est déjà dans notre liste). Une idée
+  ou toutes passent dans la liste « Meubler » d'un geste, et **Essayer en
+  3D** repeint les murs, recolore les meubles et pose les objets proposés
+  dans le plan (le T2 d'exemple, ou celui d'une annonce depuis la carte
+  « Nos idées déco » du plan) ; ↶ revient en arrière et les meubles déjà
+  achetés gardent leur couleur. Les analyses sont gardées pour nous deux.
 - **Fenêtre d'emménagement** (janvier–février 2027 par défaut) : chaque
   annonce indique si elle se libère trop tôt (loyer payé pour rien), trop
   tard ou pile au bon moment.
@@ -188,6 +199,13 @@ Le code est public ; **les données ne le sont pas.**
   Le message est chiffré pour chaque téléphone (Web Push) ; la clé privée
   qui signe les envois reste côté serveur (`appart_vapid`, lisible avec la
   seule clé service).
+- Les idées déco passent par la fonction
+  [`appart-deco`](supabase/functions/appart-deco/) : seuls les membres du
+  foyer peuvent l'appeler, au plus **10 analyses par 24 h** pour le foyer.
+  La clé de l'API Claude n'existe que dans les secrets de la fonction
+  (`ANTHROPIC_API_KEY`) : elle ne passe jamais par le navigateur ni par le
+  dépôt. Chaque appel est noté avec son coût (`appart_ia`), et l'écran
+  affiche le total du mois.
 - On rejoint un foyer avec son code d'invitation, et un foyer accepte
   **deux membres au plus** : une fois complet, le code ne permet plus
   d'entrer. Le lien envoyé depuis « Nous » (`…/Moving-In/?invitation=CODE`)
@@ -210,6 +228,16 @@ Le code est public ; **les données ne le sont pas.**
    seules au premier appel.
 3. **GitHub Pages** : *Settings → Pages → Source : GitHub Actions*. Chaque
    poussée sur `main` passe les tests puis publie le site.
+4. **Idées déco** : la fonction
+   [`supabase/functions/appart-deco`](supabase/functions/appart-deco/) est
+   déployée (sans vérification JWT automatique, comme `appart-notifier`).
+   Pour l'activer : sur [console.anthropic.com](https://console.anthropic.com),
+   acheter un peu de crédit (*Billing*, 5 $ suffisent pour des dizaines
+   d'analyses, environ 0,10 $ chacune ; une limite de dépense mensuelle se
+   règle dans *Limits*) et créer une clé (*API Keys*), puis dans Supabase :
+   *Edge Functions → Secrets → Add new secret*, nom `ANTHROPIC_API_KEY`,
+   valeur la clé. L'écran « Idées déco » le détecte tout seul. Ce crédit est
+   séparé de l'abonnement Claude Pro.
 
 ## Développer
 
