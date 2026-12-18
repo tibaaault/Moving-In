@@ -534,3 +534,62 @@ begin
     alter publication supabase_realtime add table public.appart_cartons;
   end if;
 end $$;
+
+-- ============================================================================
+--  Idées déco : Claude regarde un tableau Pinterest (fonction appart-deco) et
+--  en tire un style, une palette et des idées. Seule la fonction écrit (clé
+--  service) ; les membres lisent et peuvent effacer.
+-- ============================================================================
+create table if not exists public.appart_inspirations (
+  id         uuid primary key default gen_random_uuid(),
+  foyer_id   uuid not null references public.appart_foyers on delete cascade,
+  -- Le tableau Pinterest, ou null pour des captures envoyées.
+  source     text check (source is null or char_length(source) <= 500),
+  -- [{ vignette, lien, titre }] : les épingles regardées, dans l'ordre.
+  epingles   jsonb not null default '[]'::jsonb,
+  -- L'analyse de Claude (voir supabase/functions/appart-deco/analyse.ts).
+  resultat   jsonb not null,
+  modele     text,
+  created_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists appart_inspirations_foyer_idx on public.appart_inspirations (foyer_id, created_at desc);
+revoke all on public.appart_inspirations from anon, authenticated;
+grant select, delete on public.appart_inspirations to authenticated;
+alter table public.appart_inspirations enable row level security;
+drop policy if exists "appart inspirations lues par le foyer" on public.appart_inspirations;
+create policy "appart inspirations lues par le foyer" on public.appart_inspirations
+  for select to authenticated using (public.appart_est_membre(foyer_id));
+drop policy if exists "appart inspirations effacées par le foyer" on public.appart_inspirations;
+create policy "appart inspirations effacées par le foyer" on public.appart_inspirations
+  for delete to authenticated using (public.appart_est_membre(foyer_id));
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'appart_inspirations'
+  ) then
+    alter publication supabase_realtime add table public.appart_inspirations;
+  end if;
+end $$;
+
+-- Chaque appel à l'API Claude : pour le plafond par 24 h, et pour voir ce
+-- que ça coûte. Écrit par la fonction seulement, lu par les membres.
+create table if not exists public.appart_ia (
+  id         bigint generated always as identity primary key,
+  foyer_id   uuid not null references public.appart_foyers on delete cascade,
+  user_id    uuid references auth.users on delete set null,
+  modele     text,
+  entree     integer not null default 0,
+  sortie     integer not null default 0,
+  -- En dollars, au tarif public de l'API.
+  cout       numeric(10, 4) not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists appart_ia_foyer_idx on public.appart_ia (foyer_id, created_at desc);
+revoke all on public.appart_ia from anon, authenticated;
+grant select on public.appart_ia to authenticated;
+alter table public.appart_ia enable row level security;
+drop policy if exists "appart ia lue par le foyer" on public.appart_ia;
+create policy "appart ia lue par le foyer" on public.appart_ia
+  for select to authenticated using (public.appart_est_membre(foyer_id));
