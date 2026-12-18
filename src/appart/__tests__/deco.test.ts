@@ -141,6 +141,12 @@ describe('appliquer une idée déco au plan', () => {
     expect(inspirer(apres, analyse).bilan.ajoutes).toEqual([])
   })
 
+  it('ignore un objet inconnu', () => {
+    const plan = exemple()
+    const bizarre = { ...analyse, idees: [{ ...analyse.idees[0], objet: 'aucun' as never }] }
+    expect(inspirer(plan, bizarre).bilan.ajoutes).toEqual([])
+  })
+
   it('ne touche pas à nos vrais meubles', () => {
     const plan = exemple()
     const canape = liste(plan.meubles).find((m) => m.type === 'canape3')!

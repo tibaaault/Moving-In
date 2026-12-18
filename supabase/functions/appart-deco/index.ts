@@ -178,7 +178,8 @@ async function analyser(
   titres: string[],
   achats: string[],
 ): Promise<{ analyse: unknown; modele: string; entree: number; sortie: number }> {
-  const client = new Anthropic({ apiKey: cle, timeout: 140_000, maxRetries: 1 })
+  // Supabase coupe une fonction au bout de 150 s : on laisse la place à la lecture de Pinterest.
+  const client = new Anthropic({ apiKey: cle, timeout: 120_000, maxRetries: 0 })
   const contenu: Anthropic.Beta.BetaContentBlockParam[] = []
   images.forEach((img, i) => {
     const titre = titres[i] ? ` : ${titres[i]}` : ''

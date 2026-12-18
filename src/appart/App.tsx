@@ -36,7 +36,7 @@ type Vue =
   | { type: 'visite'; annonce: Annonce }
   | { type: 'edl'; annonce: Annonce }
   | { type: 'plan'; annonce: Annonce }
-  | { type: 'essai'; annonce: Annonce }
+  | { type: 'essai'; annonce: Annonce; inspiration?: string }
 
 const TITRES: Record<Onglet, string> = {
   annonces: 'Annonces',
@@ -396,7 +396,7 @@ export default function App() {
     return (
       <Screen title="Essayer nos meubles" onBack={() => setVue({ type: 'onglet' })}>
         <Suspense fallback={<EnChargement />}>
-          <PlanAppart ctx={ctx} annonce={vue.annonce} essai />
+          <PlanAppart ctx={ctx} annonce={vue.annonce} essai inspiration={vue.inspiration} />
         </Suspense>
       </Screen>
     )
@@ -435,7 +435,7 @@ export default function App() {
           {onglet === 'comparer' && <Comparer ctx={ctx} onOuvrir={ouvrir} />}
           {onglet === 'budget' && <Budget ctx={ctx} />}
           {onglet === 'preparer' && (
-            <Preparer ctx={ctx} section={section} onSection={setSection} onEssai={() => setVue({ type: 'essai', annonce: annonceEssai(ctx.donnees.foyer) })} />
+            <Preparer ctx={ctx} section={section} onSection={setSection} onEssai={(inspiration) => setVue({ type: 'essai', annonce: annonceEssai(ctx.donnees.foyer), inspiration })} />
           )}
           {onglet === 'foyer' && <Nous ctx={ctx} />}
         </div>

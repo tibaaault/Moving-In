@@ -10,6 +10,7 @@ import type { Ctx } from './contexte'
 import { Case, copier, Titre } from './kit'
 import { Bail } from './Bail'
 import { Cartons } from './Cartons'
+import { Deco } from './Deco'
 import { JourJ } from './JourJ'
 import { Meubler } from './Meubler'
 
@@ -25,9 +26,10 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'cartons', label: 'Cartons' },
   { id: 'jourj', label: 'Jour J' },
   { id: 'meubler', label: 'Meubler' },
+  { id: 'deco', label: 'Idées déco' },
 ]
 
-export function Preparer({ ctx, section, onSection, onEssai }: { ctx: Ctx; section: Section; onSection: (s: Section) => void; onEssai: () => void }) {
+export function Preparer({ ctx, section, onSection, onEssai }: { ctx: Ctx; section: Section; onSection: (s: Section) => void; onEssai: (inspiration?: string) => void }) {
   const setSection = onSection
   return (
     <div>
@@ -52,7 +54,8 @@ export function Preparer({ ctx, section, onSection, onEssai }: { ctx: Ctx; secti
       {section === 'demenagement' && <Demenagement ctx={ctx} />}
       {section === 'cartons' && <Cartons ctx={ctx} />}
       {section === 'jourj' && <JourJ ctx={ctx} />}
-      {section === 'meubler' && <Meubler ctx={ctx} onEssai={onEssai} />}
+      {section === 'meubler' && <Meubler ctx={ctx} onEssai={() => onEssai()} />}
+      {section === 'deco' && <Deco ctx={ctx} onEssayer={(id) => onEssai(id)} />}
     </div>
   )
 }

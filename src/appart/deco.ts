@@ -3,7 +3,7 @@
 // idée dans la liste « Meubler ».
 
 import type { Analyse, Idee, PieceIdee } from '../../supabase/functions/appart-deco/analyse.ts'
-import { liste, modele, nouveauMeuble, TEINTABLES, type Meuble, type Modif, type Piece, type Plan, type TypeMeuble, type TypePiece } from './plan'
+import { CATALOGUE, liste, modele, nouveauMeuble, TEINTABLES, type Meuble, type Modif, type Piece, type Plan, type TypeMeuble, type TypePiece } from './plan'
 import { trouverPlace } from './placement'
 import type { Achat, Priorite } from './types'
 
@@ -116,7 +116,7 @@ export function inspirer(plan: Plan, a: Analyse, gardes: ReadonlySet<string> = n
   const vus = new Set<TypeMeuble>()
   for (const i of a.idees) {
     const type = i.objet as TypeMeuble | null
-    if (!type || vus.has(type)) continue
+    if (!type || !(type in CATALOGUE) || vus.has(type)) continue
     vus.add(type)
     const voulues = PIECES_PLAN[i.piece]
     const deja = liste(courant.meubles).some((m) => {

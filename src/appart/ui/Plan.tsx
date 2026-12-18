@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card } from '../../ui/components'
 import { creerAchats, majAchat, majEssai, majPlan, urlsPhotos } from '../db'
 import { coutPlan, dimensionsValides, texteDimensions } from '../meubler'
+import { inspirer, texteBilan } from '../deco'
 import { ID_ESSAI, oublierPlanEssai, planEssaiNeuf } from '../essai'
 import { esquisser, gabaritDe, nomType, type Gabarit } from '../esquisse'
 import { placerTous, trouverPlace } from '../placement'
@@ -186,7 +187,7 @@ const PIECES_ACHAT: Record<string, TypePiece[]> = {
 }
 
 /** `essai` : le T2 d'exemple du foyer (voir essai.ts), enregistré avec le foyer plutôt qu'une annonce. */
-export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce: Annonce; essai?: boolean }) {
+export function PlanAppart({ ctx, annonce, essai = false, inspiration }: { ctx: Ctx; annonce: Annonce; essai?: boolean; inspiration?: string }) {
   const vivante = ctx.donnees.annonces.find((a) => a.id === annonce.id) ?? annonce
   const essaiEnBase = ctx.donnees.foyer.essai
   // Tant que l'essai n'est pas en base, celui d'ici (T2 vide ou essai du téléphone) fait foi.
@@ -330,6 +331,31 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
   const acces = largeurNotee(typeof notee === 'string' ? notee : null)
   const remarques = useMemo(() => verifier(plan, { acces }), [plan, acces])
   const dispositions = Object.entries(plan.dispositions ?? {}).sort(([, a], [, c]) => a.le.localeCompare(c.le))
+  // Idées déco (onglet Préparer › Idées déco) : murs, couleurs et objets proposés, d'un geste qu'on peut annuler.
+  const inspirations = ctx.donnees.inspirations
+  const [idee, setIdee] = useState(inspiration ?? inspirations[0]?.id ?? '')
+  const [bilanIdee, setBilanIdee] = useState<string | null>(null)
+  function essayerIdee(id: string) {
+    const i = inspirations.find((x) => x.id === id)
+    if (!i || !liste(plan.pieces).length) return
+    // Nos vrais meubles (achetés, ou déjà à nous) gardent leur couleur.
+    const gardes = new Set(ctx.donnees.achats.filter((a) => a.statut === 'achete' || a.statut === 'deja').map((a) => a.id))
+    const { modif, bilan } = inspirer(plan, i.resultat, gardes)
+    appliquer(modif)
+    setBilanIdee(`« ${i.resultat.titre} » : ${texteBilan(bilan)}`)
+    setVue('3d')
+    // Le résultat est sous les cartes : on descend jusqu'à la vue.
+    setTimeout(() => barreVue.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+  }
+  const barreVue = useRef<HTMLDivElement>(null)
+  // Venu de « Essayer en 3D » : l'idée s'applique dès que le plan est là, une seule fois.
+  const ideeAppliquee = useRef(false)
+  useEffect(() => {
+    if (!inspiration || ideeAppliquee.current || !liste(plan.pieces).length) return
+    ideeAppliquee.current = true
+    essayerIdee(inspiration)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inspiration, plan.pieces])
   const actuelle = useMemo(() => dispositionActuelle(plan), [plan])
   const lesMurs = useMemo(() => murs(plan), [plan])
   const fond = plan.fond
@@ -887,7 +913,36 @@ export function PlanAppart({ ctx, annonce, essai = false }: { ctx: Ctx; annonce:
           </button>
         </Card>
       )}
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      {inspirations.length > 0 && (
+        <Card className="space-y-2 !p-4">
+          <p className="text-sm">
+            <b>✨ Nos idées déco</b> : peinture, couleurs des meubles et objets proposés, en un geste (↶ pour revenir).
+          </p>
+          <div className="flex gap-2">
+            <select
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-2 text-sm"
+              value={idee}
+              onChange={(e) => setIdee(e.target.value)}
+              aria-label="Idée déco à essayer"
+            >
+              {inspirations.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.resultat.titre}
+                </option>
+              ))}
+            </select>
+            <Button className="!min-h-11 shrink-0 !px-4 text-sm" onClick={() => essayerIdee(idee)} disabled={!idee}>
+              Essayer
+            </Button>
+          </div>
+          {bilanIdee && (
+            <p className="text-xs text-muted" role="status">
+              {bilanIdee}
+            </p>
+          )}
+        </Card>
+      )}
+      <div ref={barreVue} className="flex scroll-mt-16 flex-wrap items-center gap-2 text-sm">
         <div className="flex overflow-hidden rounded-lg border border-line">
           {(['plan', '3d'] as const).map((v) => (
             <button
