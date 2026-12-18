@@ -68,6 +68,18 @@ les données.
   d'été comprise), avec une boussole sur le plan. **🌙 Soir** : nuit
   dehors, plafonniers et lampadaires allumés, pour voir l'ambiance d'une
   soirée d'hiver (à Lille, il fait nuit à 17 h en janvier).
+  **🛋️ Meubler en 3D** : un catalogue en images par rayon (Salon, Chambre,
+  Cuisine, Salle de bain, Déco…) s'ouvre sous la vue ; on touche un meuble
+  pour le poser à une place libre, ou on le fait glisser jusqu'à l'endroit
+  voulu, avec son emprise au sol en vert (ça passe) ou en rouge (« Touche
+  le canapé », « Bloque une porte »). Rayon **🖼️ Déco** : rideaux qui se
+  calent sur les fenêtres, cadres, miroir, étagère murale, applique et
+  suspension qui s'accrochent au mur ou au plafond, plantes, tapis rond.
+  Les meubles ont des coussins, du tissu, du bois, un plaid. La pastille
+  **🛒 ≈ X €** fait le compte des meubles posés (prix noté dans « Meubler »,
+  sinon un prix indicatif d'entrée de gamme). **🧍 Nous deux** pose nos
+  silhouettes à l'échelle (taille réglée dans « Nous ») pour voir la hauteur
+  d'une armoire ou d'une étagère, et **⤢** passe la 3D en plein écran.
   L'application signale ce qui coince :
   passage de moins de 60 cm, porte qui heurte un meuble, fenêtre masquée,
   meuble haut collé au radiateur,
