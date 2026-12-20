@@ -96,6 +96,9 @@ describe('meubler', () => {
     expect(b.faits).toBe(2)
     expect(b.total).toBe(4)
     expect(b.jour1Restants).toBe(1)
+    // Ce qu'on a déjà ne compte ni dans le dépensé ni dans le reste.
+    expect(b.aNous).toBe(1)
+    expect(b.economise).toBe(150)
   })
 
   it('ne repropose pas ce qui est déjà dans la liste', () => {

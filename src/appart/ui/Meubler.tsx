@@ -85,6 +85,14 @@ export function Meubler({ ctx, onEssai }: { ctx: Ctx; onEssai?: () => void }) {
               <span className="text-muted">Déjà dépensé</span>
               <span className="tabular-nums">{euros(b.depense)}</span>
             </div>
+            {b.aNous > 0 && (
+              <div className="mt-1 flex items-baseline justify-between text-sm">
+                <span className="text-muted">
+                  On l’a déjà : {b.aNous} objet{b.aNous > 1 ? 's' : ''}
+                </span>
+                <span className="text-muted tabular-nums">{b.economise > 0 ? `≈ ${euros(b.economise)} économisés` : '0 €'}</span>
+              </div>
+            )}
             <div className="mt-3">
               <ProgressBar value={b.total ? b.faits / b.total : 0} />
             </div>
@@ -206,21 +214,36 @@ function LigneAchat({
   const maj = (p: Partial<Achat>) => setBrouillon((x) => ({ ...x, ...p }))
   const [dims, setDims] = useState<{ l?: number | null; p?: number | null; h?: number | null }>(a.dimensions ?? {})
   const taille = texteDimensions(a.dimensions)
+  /** Case cochée : acheté, ou on l'avait déjà ? Le prix ne compte que pour un achat. */
+  const [reglage, setReglage] = useState(false)
+  const [paye, setPaye] = useState<number | null>(a.prix_reel)
+  const regler = (statut: 'achete' | 'deja') =>
+    void agir(() => majAchat(a.id, statut === 'achete' ? { statut, prix_reel: paye ?? a.prix_reel } : { statut })).then(() => setReglage(false))
 
   return (
     <div className="border-b border-line py-1.5 last:border-0">
       <div className="flex min-h-11 items-center gap-3">
         <input
           type="checkbox"
-          aria-label={`${a.nom} : acheté`}
-          checked={fait}
-          onChange={(e) => void agir(() => majAchat(a.id, { statut: e.target.checked ? 'achete' : 'a_acheter' }))}
+          aria-label={`${a.nom} : réglé (acheté, ou on l’a déjà)`}
+          aria-expanded={fait ? undefined : reglage}
+          checked={fait || reglage}
+          onChange={(e) => {
+            if (fait) void agir(() => majAchat(a.id, { statut: 'a_acheter' }))
+            else setReglage(e.target.checked)
+          }}
           className="h-5 w-5 shrink-0 accent-[var(--color-accent)]"
         />
         <button className="min-w-0 flex-1 text-left" onClick={onOuvrir}>
           <span className={`text-sm ${fait ? 'text-muted line-through' : ''}`}>{a.nom}</span>
           <span className="mt-0.5 block text-xs text-muted">
-            {a.statut === 'deja' ? 'On l’a déjà' : a.statut === 'trouve' ? 'Repéré' : PRIORITES.find((p) => p.id === a.priorite)?.label}
+            {a.statut === 'deja'
+              ? 'On l’a déjà'
+              : a.statut === 'achete'
+                ? 'Acheté'
+                : a.statut === 'trouve'
+                  ? 'Repéré'
+                  : PRIORITES.find((p) => p.id === a.priorite)?.label}
             {a.prix_reel != null && a.statut !== 'deja' ? ' · prix réel' : ''}
             {taille ? ` · ${taille}` : ''}
             {bloquees.length > 0 && <span className="text-wrong"> · ne passe pas partout</span>}
@@ -228,6 +251,29 @@ function LigneAchat({
         </button>
         <span className={`text-sm tabular-nums ${fait ? 'text-muted' : ''}`}>{a.statut === 'deja' ? '—' : euros(prix)}</span>
       </div>
+      {reglage && !fait && (
+        <div className="mb-2 ml-8 rounded-xl bg-accent-soft/60 p-3" role="group" aria-label={`Réglé comment : ${a.nom}`}>
+          <div className="grid grid-cols-2 gap-2">
+            <Button className="!min-h-11 !px-2 !text-sm" onClick={() => regler('achete')}>
+              🛒 On l’a acheté
+            </Button>
+            <Button variant="ghost" className="!min-h-11 !px-2 !text-sm" onClick={() => regler('deja')}>
+              🏠 On l’avait déjà
+            </Button>
+          </div>
+          <div className="mt-2 flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <ChampNombre label="Prix payé, si acheté" suffixe="€" valeur={paye} onChange={setPaye} />
+            </div>
+            <button className="h-11 shrink-0 px-2 text-sm text-muted" onClick={() => setReglage(false)}>
+              Annuler
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            « On l’avait déjà » ne compte pas dans le dépensé{prix ? ` (${euros(prix)} de moins à sortir)` : ''}.
+          </p>
+        </div>
+      )}
       {ouvert && (
         <div className="space-y-3 pt-2 pb-3">
           {a.notes && <p className="text-xs leading-relaxed text-muted">{a.notes}</p>}

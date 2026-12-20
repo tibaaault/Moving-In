@@ -85,6 +85,10 @@ export interface Bilan {
   reste: number
   depense: number
   jour1Restants: number
+  /** Ce qu'on a déjà : ni dépensé ni à acheter. */
+  aNous: number
+  /** Ce que ça aurait coûté de l'acheter (prix estimé). */
+  economise: number
 }
 
 const FAITS: StatutAchat[] = ['achete', 'deja']
@@ -98,16 +102,22 @@ export function bilanAchats(achats: Achat[]): Bilan {
   let depense = 0
   let faits = 0
   let jour1Restants = 0
+  let aNous = 0
+  let economise = 0
   for (const a of achats) {
     if (estFait(a)) {
       faits++
       if (a.statut === 'achete') depense += a.prix_reel ?? a.prix_estime ?? 0
+      else {
+        aNous++
+        economise += a.prix_estime ?? 0
+      }
     } else {
       reste += a.prix_reel ?? a.prix_estime ?? 0
       if (a.priorite === 'jour1') jour1Restants++
     }
   }
-  return { total: achats.length, faits, reste, depense, jour1Restants }
+  return { total: achats.length, faits, reste, depense, jour1Restants, aNous, economise }
 }
 
 /** Ce que coûtent les meubles posés sur un plan. */
