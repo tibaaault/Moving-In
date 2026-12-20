@@ -18,6 +18,20 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const configure = Boolean(url && key)
 
+/**
+ * L'adresse d'arrivée, lue avant que Supabase ne la nettoie : retour du lien
+ * « mot de passe oublié » (…#access_token=…&type=recovery), ou lien périmé.
+ */
+const arrivee = typeof location === 'undefined' ? '' : `${location.hash.slice(1)}&${location.search.slice(1)}`
+export const retourDeLien = {
+  recuperation: /(^|&)type=recovery(&|$)/.test(arrivee),
+  erreur: /(^|&)error_code=otp_expired(&|$)/.test(arrivee)
+    ? 'Ce lien a expiré ou a déjà servi : redemandez-en un.'
+    : /(^|&)error=/.test(arrivee)
+      ? 'Ce lien ne marche pas : redemandez-en un.'
+      : null,
+}
+
 export const supabase = configure
   ? createClient(url!, key!, { auth: { persistSession: true, autoRefreshToken: true } })
   : null
@@ -39,6 +53,10 @@ export function traduis(message: string): string {
   if (/Code inconnu/i.test(message)) return 'Ce code d’invitation n’existe pas.'
   if (/Espace complet/i.test(message)) return 'Cet espace a déjà ses deux membres.'
   if (/Failed to fetch|NetworkError/i.test(message)) return 'Pas de connexion internet.'
+  if (/email rate limit/i.test(message)) return 'Trop d’e-mails envoyés pour l’instant : réessayez dans une heure.'
+  if (/rate limit|security purposes|only request this after/i.test(message)) return 'Une demande vient de partir : attendez une minute avant de réessayer.'
+  if (/should be different from the old/i.test(message)) return 'Choisissez un mot de passe différent de l’ancien.'
+  if (/session missing|session_not_found|JWT expired/i.test(message)) return 'La session a expiré : redemandez un lien.'
   return message
 }
 
@@ -70,6 +88,18 @@ export async function inscription(email: string, motDePasse: string, prenom: str
   if (error) throw new Error(traduis(error.message))
   if (!data.session)
     throw new Error('Compte créé : confirmez votre e-mail (lien reçu par mail), puis revenez ici et connectez-vous.')
+}
+
+/** Envoie par e-mail le lien pour choisir un nouveau mot de passe. */
+export async function motDePasseOublie(email: string) {
+  const { error } = await db().auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` })
+  if (error) throw new Error(traduis(error.message))
+}
+
+/** Le nouveau mot de passe du compte connecté (aussi celui de Lang). */
+export async function changerMotDePasse(motDePasse: string) {
+  const { error } = await db().auth.updateUser({ password: motDePasse })
+  if (error) throw new Error(traduis(error.message))
 }
 
 export async function deconnexion() {

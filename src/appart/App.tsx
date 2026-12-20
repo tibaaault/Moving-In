@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { Screen } from '../ui/components'
-import { charger, configure, ecouterFoyer, ecrireCache, executer, lireCache, monFoyer, surChangement, utilisateur, type Donnees } from './db'
+import { charger, configure, ecouterFoyer, ecrireCache, executer, lireCache, monFoyer, retourDeLien, surChangement, utilisateur, type Donnees } from './db'
 import { appliquer, ecrireFile, estHorsLigne, lireFile, mettreEnAttente, type NouvelleOperation, type Operation } from './attente'
 import { lireVues, marquerVue } from './vues'
 import { aujourdhui, type Section } from './etapes'
@@ -16,7 +16,7 @@ import type { Annonce } from './types'
 import { Annonces } from './ui/Annonces'
 import { Budget } from './ui/Budget'
 import { Comparer } from './ui/Comparer'
-import { Bienvenue, Connexion } from './ui/Connexion'
+import { Bienvenue, Connexion, NouveauMotDePasse } from './ui/Connexion'
 import type { Ctx } from './ui/contexte'
 import { Detail } from './ui/Detail'
 import { Preparer } from './ui/Preparer'
@@ -54,6 +54,8 @@ export default function App() {
   const [onglet, setOnglet] = useState<Onglet>('annonces')
   const [section, setSection] = useState<Section>('dossier')
   const [vue, setVue] = useState<Vue>({ type: 'onglet' })
+  // Arrivé·e par le lien « mot de passe oublié » : on demande le nouveau avant tout.
+  const [nouveauMdp, setNouveauMdp] = useState(retourDeLien.recuperation)
 
   useEffect(() => {
     if (!configure) return
@@ -322,6 +324,7 @@ export default function App() {
     return <p className="p-8 text-center text-muted">Supabase n’est pas configuré pour cette version.</p>
   if (user === undefined) return <Chargement />
   if (user === null) return <Connexion invitation={invitation} />
+  if (nouveauMdp) return <NouveauMotDePasse onFini={() => setNouveauMdp(false)} />
   if (foyerId === undefined) return <Chargement erreur={erreur} />
   if (foyerId === null)
     return (

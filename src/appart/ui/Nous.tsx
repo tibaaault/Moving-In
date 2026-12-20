@@ -11,6 +11,7 @@ import { Champ, Choix, copier, Titre } from './kit'
 import { annoncesCsv, sauvegardeJson, telecharger } from '../export'
 import { aujourdhui } from '../etapes'
 import { Notifications } from './Notifications'
+import { FormulaireMotDePasse } from './Connexion'
 
 /** Lieux de travail déjà connus, pour ne pas avoir à chercher l'adresse. */
 const LIEUX_CONNUS = [{ label: 'Decathlon Campus', adresse: '4 boulevard de Mons, 59650 Villeneuve-d’Ascq' }]
@@ -263,10 +264,44 @@ export function Nous({ ctx }: { ctx: Ctx }) {
         <p className="mt-2 text-xs text-muted">Les photos restent dans l’application : la sauvegarde ne contient que leurs noms.</p>
       </Card>
 
+      <MotDePasse />
+
       <div className="mt-8 space-y-2 text-center text-sm">
         <a href="https://tibaaault.github.io/Lang/" className="block text-accent">Ouvrir Lang</a>
         <button className="text-muted" onClick={() => void deconnexion()}>Se déconnecter</button>
       </div>
     </div>
+  )
+}
+
+/** Changer son mot de passe (le même compte que Lang). */
+function MotDePasse() {
+  const [ouvert, setOuvert] = useState(false)
+  const [fait, setFait] = useState(false)
+  return (
+    <>
+      <Titre>Mot de passe</Titre>
+      <Card className="!p-4">
+        {ouvert ? (
+          <FormulaireMotDePasse
+            onFini={() => {
+              setOuvert(false)
+              setFait(true)
+            }}
+          />
+        ) : (
+          <>
+            {fait && (
+              <p className="mb-2 text-sm" role="status">
+                ✅ Nouveau mot de passe enregistré, ici comme dans Lang.
+              </p>
+            )}
+            <Button variant="ghost" className="w-full !min-h-11" onClick={() => setOuvert(true)} aria-expanded={false}>
+              Changer mon mot de passe
+            </Button>
+          </>
+        )}
+      </Card>
+    </>
   )
 }

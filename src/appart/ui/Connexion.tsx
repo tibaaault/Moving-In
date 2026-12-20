@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Card } from '../../ui/components'
-import { connexion, creerFoyer, deconnexion, inscription, rejoindre } from '../db'
+import { changerMotDePasse, connexion, creerFoyer, deconnexion, inscription, motDePasseOublie, rejoindre, retourDeLien } from '../db'
 import { Champ } from './kit'
 
 function Entete() {
@@ -15,19 +15,24 @@ function Entete() {
 
 export function Connexion({ invitation }: { invitation?: string | null }) {
   // Invité·e : on suppose qu'il faut d'abord créer son compte.
-  const [mode, setMode] = useState<'connexion' | 'inscription'>(invitation ? 'inscription' : 'connexion')
+  const [mode, setMode] = useState<'connexion' | 'inscription' | 'oubli'>(invitation ? 'inscription' : 'connexion')
   const [email, setEmail] = useState('')
   const [mdp, setMdp] = useState('')
   const [prenom, setPrenom] = useState('')
   const [busy, setBusy] = useState(false)
-  const [erreur, setErreur] = useState<string | null>(null)
+  // Un lien « mot de passe oublié » périmé ramène ici avec son erreur.
+  const [erreur, setErreur] = useState<string | null>(retourDeLien.erreur)
+  const [envoye, setEnvoye] = useState(false)
 
   async function valider(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
     setErreur(null)
     try {
-      if (mode === 'connexion') await connexion(email.trim(), mdp)
+      if (mode === 'oubli') {
+        await motDePasseOublie(email.trim())
+        setEnvoye(true)
+      } else if (mode === 'connexion') await connexion(email.trim(), mdp)
       else await inscription(email.trim(), mdp, prenom.trim())
     } catch (err) {
       setErreur((err as Error).message)
@@ -37,7 +42,7 @@ export function Connexion({ invitation }: { invitation?: string | null }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-lg px-5 pb-10">
+    <main className="mx-auto w-full max-w-lg px-5 pb-10">
       <Entete />
       {invitation && (
         <p className="mb-4 rounded-2xl bg-accent-soft p-4 text-sm" role="status">
@@ -46,39 +51,157 @@ export function Connexion({ invitation }: { invitation?: string | null }) {
         </p>
       )}
       <Card>
-        <form onSubmit={valider} className="space-y-4">
-          {mode === 'inscription' && (
-            <Champ label="Prénom" value={prenom} onChange={(e) => setPrenom(e.target.value)} required />
-          )}
-          <Champ label="E-mail" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <Champ
-            label="Mot de passe"
-            type="password"
-            autoComplete={mode === 'connexion' ? 'current-password' : 'new-password'}
-            minLength={6}
-            value={mdp}
-            onChange={(e) => setMdp(e.target.value)}
-            required
-          />
-          {erreur && <p className="text-sm text-wrong">{erreur}</p>}
-          <Button className="w-full" disabled={busy}>
-            {mode === 'connexion' ? 'Se connecter' : 'Créer mon compte'}
-          </Button>
-        </form>
+        {mode === 'oubli' && envoye ? (
+          <div className="space-y-3 text-sm leading-relaxed" role="status">
+            <p className="font-medium">📬 Regardez vos e-mails</p>
+            <p>
+              Si un compte existe pour <strong>{email.trim()}</strong>, un lien vient de partir (pensez aux courriers
+              indésirables). Ouvrez-le <strong>sur ce téléphone</strong> : l’application vous demandera un nouveau mot de passe.
+            </p>
+            <p className="text-muted">
+              Si le lien ouvre Lang plutôt que cette application, revenez ici : vous serez connecté·e, et le mot de passe se
+              change dans « Nous ».
+            </p>
+          </div>
+        ) : (
+          <form onSubmit={valider} className="space-y-4">
+            {mode === 'oubli' && (
+              <p className="text-sm text-muted">
+                Indiquez l’e-mail du compte : vous recevrez un lien pour choisir un nouveau mot de passe. Vos annonces et
+                votre espace restent comme ils sont.
+              </p>
+            )}
+            {mode === 'inscription' && (
+              <Champ label="Prénom" value={prenom} onChange={(e) => setPrenom(e.target.value)} required />
+            )}
+            <Champ label="E-mail" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            {mode !== 'oubli' && (
+              <Champ
+                label="Mot de passe"
+                type="password"
+                autoComplete={mode === 'connexion' ? 'current-password' : 'new-password'}
+                minLength={6}
+                value={mdp}
+                onChange={(e) => setMdp(e.target.value)}
+                required
+              />
+            )}
+            {erreur && (
+              <p className="text-sm text-wrong" role="alert">
+                {erreur}
+              </p>
+            )}
+            <Button className="w-full" disabled={busy}>
+              {mode === 'oubli' ? (busy ? 'Envoi…' : 'Recevoir le lien') : mode === 'connexion' ? 'Se connecter' : 'Créer mon compte'}
+            </Button>
+          </form>
+        )}
+        {mode === 'connexion' && (
+          <button
+            className="mt-3 w-full text-center text-sm text-muted underline"
+            onClick={() => {
+              setMode('oubli')
+              setErreur(null)
+              setEnvoye(false)
+            }}
+          >
+            Mot de passe oublié ?
+          </button>
+        )}
         <button
           className="mt-4 w-full text-center text-sm text-accent"
           onClick={() => {
-            setMode(mode === 'connexion' ? 'inscription' : 'connexion')
+            setMode(mode === 'inscription' ? 'connexion' : mode === 'oubli' ? 'connexion' : 'inscription')
             setErreur(null)
+            setEnvoye(false)
           }}
         >
-          {mode === 'connexion' ? 'Pas encore de compte ? En créer un' : 'Déjà un compte ? Se connecter'}
+          {mode === 'connexion' ? 'Pas encore de compte ? En créer un' : mode === 'oubli' ? '← Revenir à la connexion' : 'Déjà un compte ? Se connecter'}
         </button>
       </Card>
       <p className="mt-4 text-center text-xs leading-relaxed text-muted">
         Les comptes sont les mêmes que ceux de Lang : si vous en avez un, utilisez-le.
       </p>
-    </div>
+    </main>
+  )
+}
+
+/** Deux champs pour un nouveau mot de passe ; `onFini` une fois enregistré. */
+export function FormulaireMotDePasse({ onFini, bouton = 'Enregistrer' }: { onFini: () => void; bouton?: string }) {
+  const [mdp, setMdp] = useState('')
+  const [mdp2, setMdp2] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [erreur, setErreur] = useState<string | null>(null)
+
+  async function valider(e: React.FormEvent) {
+    e.preventDefault()
+    if (mdp !== mdp2) return setErreur('Les deux mots de passe ne sont pas les mêmes.')
+    setBusy(true)
+    setErreur(null)
+    try {
+      await changerMotDePasse(mdp)
+      onFini()
+    } catch (err) {
+      setErreur((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={valider} className="space-y-4">
+      <Champ
+        label="Nouveau mot de passe"
+        aide="6 caractères au moins. Il vaut aussi pour Lang."
+        type="password"
+        autoComplete="new-password"
+        minLength={6}
+        value={mdp}
+        onChange={(e) => setMdp(e.target.value)}
+        required
+      />
+      <Champ label="Le même, encore une fois" type="password" autoComplete="new-password" minLength={6} value={mdp2} onChange={(e) => setMdp2(e.target.value)} required />
+      {erreur && (
+        <p className="text-sm text-wrong" role="alert">
+          {erreur}
+        </p>
+      )}
+      <Button className="w-full" disabled={busy}>
+        {busy ? 'Enregistrement…' : bouton}
+      </Button>
+    </form>
+  )
+}
+
+/** Retour du lien « mot de passe oublié » : on est connecté·e, reste à choisir le nouveau. */
+export function NouveauMotDePasse({ onFini }: { onFini: () => void }) {
+  const [fait, setFait] = useState(false)
+  return (
+    <main className="mx-auto w-full max-w-lg px-5 pb-10">
+      <Entete />
+      <Card className="space-y-4">
+        {fait ? (
+          <>
+            <p className="text-sm leading-relaxed" role="status">
+              ✅ C’est enregistré. Ce mot de passe sert maintenant pour vous connecter, ici comme dans Lang.
+            </p>
+            <Button className="w-full" onClick={onFini}>
+              Continuer
+            </Button>
+          </>
+        ) : (
+          <>
+            <h2 className="font-semibold">Choisir un nouveau mot de passe</h2>
+            <FormulaireMotDePasse onFini={() => setFait(true)} />
+          </>
+        )}
+      </Card>
+      {!fait && (
+        <button className="mt-4 w-full text-center text-sm text-muted" onClick={onFini}>
+          Plus tard
+        </button>
+      )}
+    </main>
   )
 }
 
@@ -148,7 +271,7 @@ export function Bienvenue({
   )
 
   return (
-    <div className="mx-auto w-full max-w-lg px-5 pb-10">
+    <main className="mx-auto w-full max-w-lg px-5 pb-10">
       <Entete />
       <Card className="space-y-4">
         <Champ label="Votre prénom" value={prenom} onChange={(e) => setPrenom(e.target.value)} />
@@ -168,6 +291,6 @@ export function Bienvenue({
       <button className="mt-6 w-full text-center text-sm text-muted" onClick={() => void deconnexion()}>
         Se déconnecter
       </button>
-    </div>
+    </main>
   )
 }
